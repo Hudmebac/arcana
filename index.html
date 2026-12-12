@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Guardians of Arcana — a stylized fantasy action-adventure. Explore the Whispering Forest, fuse elemental magic, and restore the Guardian of Earth." />
+  <title>Guardians of Arcana</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/node_modules/three/build/three.module.js",
+        "three/addons/": "/node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="view" aria-label="Guardians of Arcana"></canvas>
+    <div id="grade"></div>
+
+    <div id="hud"></div>
+    <div id="boss-ui"></div>
+    <div id="reticle"><span class="dot"></span></div>
+    <div id="lockon" aria-hidden="true"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span class="lname"></span><span class="ldist"></span></div>
+    <div id="prompt"></div>
+    <div id="toasts"></div>
+    <div id="damage-layer"></div>
+    <div id="letterbox"><i class="lb-top"></i><i class="lb-bottom"></i></div>
+    <div id="flash"></div>
+    <div id="vignette"></div>
+    <div id="screens"></div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

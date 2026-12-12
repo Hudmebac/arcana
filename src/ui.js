@@ -1,0 +1,911 @@
+// Guardians of Arcana — interface: HUD, screens, codex, map, dialogue.
+import {
+  ELEMENTS, FUSIONS, fusionFor, QUEST_STAGES, BESTIARY, LORE, STORY,
+  HAIR_COLORS, HAIR_STYLES, ROBES, TRIMS, SKIN_TONES, ORIGINS, lookColors, REGION,
+  SPELL_RANKS, REGIONS, OUTER_REGIONS,
+} from "./data.js";
+
+const svg = (inner, w = 24) => `<svg viewBox="0 0 ${w} ${w}" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+
+const ICONS = {
+  fire: svg('<path d="M12 2.8c2 3.4 5.2 5 5.2 9a5.2 5.2 0 0 1-10.4 0c0-2.1 1-3.4 2.3-4.6 0 1.3.6 2.4 1.7 2.9C12 7.8 11 5.2 12 2.8Z"/><path d="M12 13.4c1.3 1.5 1.7 2.4 1.7 3.4a1.8 1.8 0 0 1-3.6 0c0-1 .6-2 1.9-3.4Z"/>'),
+  storm: svg('<path d="M13.4 2.6 5.8 13.4h5.1l-1.1 8 7.9-11.3h-5.3l1-7.5Z"/>'),
+  water: svg('<path d="M2.8 8.6c3-2.8 6.2 2.8 9.2 0s6.2 2.8 9.2 0"/><path d="M2.8 15.4c3-2.8 6.2 2.8 9.2 0s6.2 2.8 9.2 0"/>'),
+  earth: svg('<path d="M2.4 19.4 8.8 6.8l3.6 6.2 2.6-3.4 6.6 9.8H2.4Z"/><path d="M6 15.4h4.2"/>'),
+  light: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2.2M12 19.8V22M2 12h2.2M19.8 12H22M5 5l1.6 1.6M17.4 17.4 19 19M19 5l-1.6 1.6M6.6 17.4 5 19"/>'),
+  shadow: svg('<path d="M15.8 3.6a8.4 8.4 0 1 0 4.6 13.2 7.2 7.2 0 0 1-4.6-13.2Z"/><path d="M18.4 4.6v3M16.9 6.1h3"/>'),
+  fusion: svg('<path d="M8.4 3.6 14 12l-5.6 8.4L2.8 12 8.4 3.6Z"/><path d="M15.6 3.6 21.2 12l-5.6 8.4L10 12l5.6-8.4Z"/>'),
+  book: svg('<path d="M3.4 5.2c2.8-1 5.2-.8 8.6 1.2 3.4-2 5.8-2.2 8.6-1.2v13.4c-2.8-1-5.2-.8-8.6 1.2-3.4-2-5.8-2.2-8.6-1.2V5.2Z"/><path d="M12 6.4v13.4"/>'),
+  map: svg('<path d="M2.8 6.2 9 4l6 2.2L21.2 4v13.8L15 20l-6-2.2L2.8 20V6.2Z"/><path d="M9 4v13.8M15 6.2V20"/>'),
+  pause: svg('<path d="M9 4.5v15M15 4.5v15" stroke-width="2.2"/>'),
+  sound: svg('<path d="M4 9.4h3.4L12 5.6v12.8L7.4 14.6H4V9.4Z"/><path d="M15.4 9a4 4 0 0 1 0 6M17.8 6.6a7.4 7.4 0 0 1 0 10.8"/>'),
+  mute: svg('<path d="M4 9.4h3.4L12 5.6v12.8L7.4 14.6H4V9.4Z"/><path d="m15.4 9.4 4.6 5.2M20 9.4l-4.6 5.2"/>'),
+  wolf: svg('<path d="M3.6 4.6 7 7.4h10l3.4-2.8v5.8c0 4.6-3.8 8-8.4 10-4.6-2-8.4-5.4-8.4-10V4.6Z"/><path d="M8.8 11.6h.02M15.2 11.6h.02M10.6 15.2c.8.7 2 .7 2.8 0"/>'),
+  crystal: svg('<path d="M12 2.8 19 9l-7 12.2L5 9l7-6.2Z"/><path d="M5 9h14M12 2.8 9 9l3 12.2L15 9l-3-6.2Z"/>'),
+  spark: svg('<path d="M12 2.6c.7 4.2 2.6 6.1 6.8 6.8-4.2.7-6.1 2.6-6.8 6.8-.7-4.2-2.6-6.1-6.8-6.8 4.2-.7 6.1-2.6 6.8-6.8Z"/><path d="M18.6 15.4c.3 2 1.2 2.9 3.2 3.2-2 .3-2.9 1.2-3.2 3.2-.3-2-1.2-2.9-3.2-3.2 2-.3 2.9-1.2 3.2-3.2Z"/>'),
+  gate: svg('<path d="M4 21V10.4a8 8 0 0 1 16 0V21"/><path d="M8 21v-9.8a4 4 0 0 1 8 0V21"/><path d="M2.4 21h19.2"/>'),
+  seal: svg('<circle cx="12" cy="12" r="8.6"/><path d="M12 5.4 17 12l-5 6.6L7 12l5-6.6Z"/>'),
+  boss: svg('<path d="M12 2.6 20.4 7v10L12 21.4 3.6 17V7L12 2.6Z"/><path d="M8.4 11.4c1-1.4 2.2-2 3.6-2s2.6.6 3.6 2c-1 1.6-2.2 2.4-3.6 2.4s-2.6-.8-3.6-2.4Z"/><circle cx="12" cy="11.4" r=".9"/>'),
+  staff: svg('<path d="M7 21 14.4 6.4"/><circle cx="16" cy="5" r="2.6"/><path d="M16 1.4v1M16 7.6v1M12.4 5h1M18.6 5h1"/>'),
+  check: svg('<path d="m4.6 12.6 4.6 4.8 10.2-10.8"/>'),
+  lock: svg('<rect x="5" y="10.4" width="14" height="10" rx="1.6"/><path d="M8.4 10.4V7.8a3.6 3.6 0 0 1 7.2 0v2.6"/>'),
+  arrow: svg('<path d="M4 12h15M13.6 5.8 20 12l-6.4 6.2"/>'),
+  heart: svg('<path d="M12 20.4S3.6 15 3.6 9.2a4.6 4.6 0 0 1 8.4-2.6 4.6 4.6 0 0 1 8.4 2.6c0 5.8-8.4 11.2-8.4 11.2Z"/>'),
+};
+
+export class UI {
+  constructor() {
+    this.root = document.getElementById("screens");
+    this.hudEl = document.getElementById("hud");
+    this.toastEl = document.getElementById("toasts");
+    this.dmgEl = document.getElementById("damage-layer");
+    this.promptEl = document.getElementById("prompt");
+    this.bossEl = document.getElementById("boss-ui");
+    this.letterboxEl = document.getElementById("letterbox");
+    this.flashEl = document.getElementById("flash");
+    this.reticleEl = document.getElementById("reticle");
+    this.lockonEl = document.getElementById("lockon");
+    this.vignetteEl = document.getElementById("vignette");
+    this.handlers = {};
+    this.currentScreen = null;
+    this.lookDraft = null;
+    this.codexTab = "elements";
+    this.mapBuilt = false;
+    this.dialogue = null;
+    this.savedState = null;
+    this.buildHUD();
+    this.bindGlobal();
+  }
+
+  on(action, fn) { this.handlers[action] = fn; return this; }
+  emit(action, payload) { if (this.handlers[action]) this.handlers[action](payload); }
+
+  bindGlobal() {
+    document.addEventListener("click", (e) => {
+      const el = e.target.closest("[data-act]");
+      if (!el) return;
+      const act = el.dataset.act;
+      if (el.disabled) return;
+      if (act === "resume") { this.emit("resume"); return; }
+      if (act === "close" || act === "closeScreens") { this.closeScreens(); this.emit("screenClose"); return; }
+      this.emit(act, { ...el.dataset, el });
+    });
+  }
+
+  /* ---------------- HUD ---------------- */
+  buildHUD() {
+    this.hudEl.innerHTML = `
+      <div class="vitals">
+        <div class="sigil"><span class="lvl" id="hud-level">1</span><span class="lbl">Arcana</span></div>
+        <div class="bars">
+          <div class="who"><span class="name" id="hud-name">Aster</span><span class="role" id="hud-origin">Shrine-Born</span></div>
+          <div class="bar hp"><i id="hud-hp"></i><span id="hud-hp-text">100 / 100</span></div>
+          <div class="bar mana"><i id="hud-mana"></i></div>
+        </div>
+      </div>
+      <div class="quest" id="hud-quest"></div>
+      <div class="area" id="hud-area"><span class="aname"></span><span class="asub"></span></div>
+      <div class="hud-tools">
+        <div class="crystals">${ICONS.crystal}<span id="hud-crystals">0</span></div>
+        <button class="orb-btn" data-act="codex" title="Codex (C)" aria-label="Open codex">${ICONS.book}</button>
+        <button class="orb-btn" data-act="map" title="Map (M)" aria-label="Open map">${ICONS.map}</button>
+        <button class="orb-btn" data-act="pause" title="Pause (Esc)" aria-label="Pause">${ICONS.pause}</button>
+      </div>
+      <div class="attune-frame">
+        <div class="rune" id="rune-a" data-rune="a" title="Key 1"></div>
+        <div class="fusion" id="hud-fusion">
+          <div class="shape"></div>
+          <div class="fname" id="hud-fusion-name">Fusion</div>
+          <div class="fkey" id="hud-fusion-key">F · Fusion</div>
+        </div>
+        <div class="rune" id="rune-b" data-rune="b" title="Key 2"></div>
+      </div>
+      <div class="stamina"><i id="hud-stamina"></i></div>
+      <div class="companion-chip hidden" id="hud-companion"><span class="gem"></span><span id="hud-companion-name">Spirit Wolf</span></div>
+    `;
+    this.hudCache = {
+      level: this.hudEl.querySelector("#hud-level"),
+      name: this.hudEl.querySelector("#hud-name"),
+      origin: this.hudEl.querySelector("#hud-origin"),
+      hp: this.hudEl.querySelector("#hud-hp"),
+      hpText: this.hudEl.querySelector("#hud-hp-text"),
+      mana: this.hudEl.querySelector("#hud-mana"),
+      crystals: this.hudEl.querySelector("#hud-crystals"),
+      quest: this.hudEl.querySelector("#hud-quest"),
+      area: this.hudEl.querySelector("#hud-area"),
+      areaName: this.hudEl.querySelector("#hud-area .aname"),
+      areaSub: this.hudEl.querySelector("#hud-area .asub"),
+      runeA: this.hudEl.querySelector("#rune-a"),
+      runeB: this.hudEl.querySelector("#rune-b"),
+      fusion: this.hudEl.querySelector("#hud-fusion"),
+      fusionName: this.hudEl.querySelector("#hud-fusion-name"),
+      fusionKey: this.hudEl.querySelector("#hud-fusion-key"),
+      stamina: this.hudEl.querySelector("#hud-stamina"),
+      companion: this.hudEl.querySelector("#hud-companion"),
+      companionName: this.hudEl.querySelector("#hud-companion-name"),
+    };
+  }
+
+  showHUD(on = true) { this.hudEl.classList.toggle("show", on); }
+  showReticle(on) { this.reticleEl.classList.toggle("show", on); }
+
+  setVitals(s) {
+    const c = this.hudCache;
+    if (!c) return;
+    c.level.textContent = s.level;
+    c.name.textContent = s.name;
+    c.origin.textContent = s.origin;
+    c.hp.style.width = `${Math.max(0, Math.min(100, (s.hp / s.maxHp) * 100))}%`;
+    c.hpText.textContent = `${Math.ceil(Math.max(0, s.hp))} / ${s.maxHp}`;
+    c.mana.style.width = `${Math.max(0, Math.min(100, (s.mana / s.maxMana) * 100))}%`;
+    c.stamina.style.width = `${Math.max(0, Math.min(100, s.stamina))}%`;
+    c.crystals.textContent = s.crystals;
+    this.vignetteEl.classList.toggle("low", s.hp / s.maxHp < 0.3 && s.hp > 0);
+  }
+
+  setQuest(stageIndex, info = {}) {
+    const stage = QUEST_STAGES[Math.min(stageIndex, QUEST_STAGES.length - 1)];
+    let progress = "";
+    if (stageIndex === 1) progress = `${info.cleansed || 0} / 3 blooms cleansed`;
+    if (stageIndex === 3 && info.bossHp !== undefined) progress = `Terragorn · ${Math.ceil(info.bossHp)}%`;
+    if (stageIndex >= 5) progress = info.restored ? "Terragorn restored" : "";
+    this.hudCache.quest.innerHTML = `
+      <div class="chapter">${stage.chapter}</div>
+      <div class="objective">${stage.objective}</div>
+      ${progress ? `<div class="progress">${progress}</div>` : ""}
+    `;
+  }
+
+  setArea(name, sub = "") {
+    const c = this.hudCache;
+    if (!c || !c.area) return;
+    if (c.areaName.textContent === name) return;
+    c.areaName.textContent = name;
+    c.areaSub.textContent = sub;
+    c.area.classList.remove("pulse");
+    void c.area.offsetWidth;
+    c.area.classList.add("pulse");
+  }
+
+  setLoadout(slotA, slotB, fusion) {
+    const c = this.hudCache;
+    const paint = (el, id) => {
+      const e = ELEMENTS[id] || ELEMENTS.fire;
+      el.style.setProperty("--rune-color", e.css);
+      el.innerHTML = `<div class="ename">${e.name}</div>${ICONS[id] || ICONS.fire}<span class="kbd">${el === c.runeA ? "1" : "2"}</span>`;
+      el.classList.add("active");
+    };
+    paint(c.runeA, slotA);
+    paint(c.runeB, slotB);
+    c.fusionName.textContent = fusion ? fusion.name : "No fusion";
+    c.fusionKey.textContent = fusion ? "F · Fusion" : "Needs two elements";
+    c.fusion.classList.toggle("ready", !!fusion);
+  }
+
+  setFusionCooldown(seconds) {
+    const c = this.hudCache;
+    if (!c) return;
+    if (seconds > 0) {
+      c.fusion.classList.add("cooling");
+      c.fusion.classList.remove("ready");
+      c.fusionKey.textContent = `Recharging · ${Math.ceil(seconds)}s`;
+    } else {
+      c.fusion.classList.remove("cooling");
+      c.fusion.classList.add("ready");
+      c.fusionKey.textContent = "F · Fusion";
+    }
+  }
+
+  setRuneCooldown(slot, cd) {
+    const c = this.hudCache;
+    if (!c) return;
+    const el = slot === 0 ? c.runeA : c.runeB;
+    const cooling = (cd || 0) > 0.02;
+    if (el.classList.contains("cooling") !== cooling) el.classList.toggle("cooling", cooling);
+  }
+
+  // A short flare on the rune that just fired, so the two hands read apart.
+  flashRune(slot) {
+    const c = this.hudCache;
+    if (!c) return;
+    const el = slot === 0 ? c.runeA : c.runeB;
+    const timers = (this.runeTimers = this.runeTimers || []);
+    clearTimeout(timers[slot]);
+    el.classList.add("firing");
+    timers[slot] = setTimeout(() => el.classList.remove("firing"), 190);
+  }
+
+  // Projected bracket over the locked foe: corners, name, distance.
+  setLockOn(info) {
+    const el = this.lockonEl;
+    if (!el) return;
+    if (!info) {
+      if (el.classList.contains("show")) el.classList.remove("show");
+      return;
+    }
+    const name = el.querySelector(".lname");
+    const dist = el.querySelector(".ldist");
+    el.classList.add("show");
+    el.classList.toggle("boss", !!info.boss);
+    el.style.left = `${info.x.toFixed(1)}px`;
+    el.style.top = `${info.y.toFixed(1)}px`;
+    el.style.setProperty("--box", `${Math.round(info.size)}px`);
+    if (name.textContent !== info.name) name.textContent = info.name;
+    const range = `${Math.round(info.dist)} m`;
+    if (dist.textContent !== range) dist.textContent = range;
+  }
+
+  setCompanion(name, color) {
+    const c = this.hudCache;
+    if (!c) return;
+    c.companion.classList.toggle("hidden", !name);
+    if (name) {
+      c.companionName.textContent = name;
+      c.companion.style.setProperty("--c", color);
+    }
+  }
+
+  setPrompt(key, text) {
+    if (!key) { this.promptEl.classList.remove("show"); return; }
+    this.promptEl.innerHTML = `<span class="key">${key}</span><span class="txt">${text}</span>`;
+    this.promptEl.classList.add("show");
+  }
+
+  toast(text, kind = "") {
+    const el = document.createElement("div");
+    el.className = `toast ${kind}`;
+    el.innerHTML = text;
+    this.toastEl.appendChild(el);
+    while (this.toastEl.children.length > 4) this.toastEl.firstElementChild.remove();
+    setTimeout(() => {
+      el.classList.add("out");
+      setTimeout(() => el.remove(), 500);
+    }, 4800);
+  }
+
+  damageAt(x, y, text, kind = "") {
+    if (x < -100 || y < -100) return;
+    const el = document.createElement("div");
+    el.className = `dmg ${kind}`;
+    el.textContent = text;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    this.dmgEl.appendChild(el);
+    setTimeout(() => el.remove(), 1000);
+  }
+
+  boss(show, data = {}) {
+    this.bossEl.classList.toggle("show", show);
+    if (!show) return;
+    if (!this.bossEl.dataset.built || (data.name && data.name !== this.bossName)) {
+      this.bossName = data.name;
+      this.bossEl.dataset.built = "1";
+      this.bossEl.innerHTML = `
+        <div class="boss-sub">${data.subtitle || "Guardian of Earth"}</div>
+        <div class="boss-name">${data.name || "Terragorn"}</div>
+        <div class="boss-track"><i id="boss-fill"></i></div>`;
+      this.bossFill = this.bossEl.querySelector("#boss-fill");
+    }
+    if (data.frac !== undefined && this.bossFill) this.bossFill.style.width = `${Math.max(0, data.frac * 100)}%`;
+  }
+
+  letterbox(on) { this.letterboxEl.classList.toggle("on", on); }
+
+  flash(color = "#fff7e0", strength = 0.5, duration = 700) {
+    this.flashEl.style.background = color;
+    try {
+      this.flashEl.animate([{ opacity: strength }, { opacity: 0 }], { duration, easing: "ease-out" });
+    } catch { this.flashEl.style.opacity = 0; }
+  }
+
+  closeScreens() {
+    for (const s of this.root.querySelectorAll(".screen")) s.classList.remove("open");
+    this.currentScreen = null;
+    this.stopDialogue();
+    this.letterbox(false);
+    this.showHUD(true);
+  }
+
+  showScreen(name) {
+    for (const s of this.root.querySelectorAll(".screen")) s.classList.toggle("open", s.dataset.screen === name);
+    this.currentScreen = name;
+    this.showHUD(name === "dialogue" || name === "restore" ? false : true);
+  }
+
+  screen(name) { this.showScreen(name); }
+
+  /* ---------------- title ---------------- */
+  showTitle(hasSave, savedName) {
+    this.root.querySelectorAll('.screen[data-screen="title"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen title open";
+    el.dataset.screen = "title";
+    el.innerHTML = `
+      <div class="title-inner">
+        <div class="title-eyebrow">A tale of the Whispering Forest</div>
+        <h1 class="title-logo">Guardians<br><em>of Arcana</em></h1>
+        <div class="title-rule"></div>
+        <p class="title-copy">Six Guardians hold the world together. One of them is dreaming badly.
+          Walk the old forest, <b>fuse the elements</b>, and call a friend home.</p>
+        <div class="title-actions">
+          ${hasSave
+            ? `<button class="btn primary" data-act="continueGame">Continue · ${savedName || "Aster"}</button>
+               <button class="btn" data-act="newGame">New Journey</button>`
+            : `<button class="btn primary" data-act="newGame">Begin the Journey</button>`}
+          <button class="btn ghost small" data-act="titleCodex">The Arcana</button>
+        </div>
+        ${hasSave ? `<div class="saved-note">A journey already begun waits at the shrine glade.</div>` : `<div class="saved-note">A quiet adventure for curious mages, ages 10 and up.</div>`}
+      </div>
+      <div class="title-foot">
+        <span><kbd>WASD</kbd> Walk</span>
+        <span><kbd>LMB</kbd> Look · <kbd>RMB</kbd> Turn</span>
+        <span><kbd>1</kbd>/<kbd>2</kbd> Cast</span>
+        <span><kbd>F</kbd> Fuse</span>
+        <span><kbd>Esc</kbd> Pause</span>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("title");
+    this.showHUD(false);
+    this.currentScreen = "title";
+  }
+
+  hideTitle() {
+    const t = this.root.querySelector('.screen[data-screen="title"]');
+    if (t) t.classList.remove("open");
+    this.currentScreen = null;
+  }
+
+  /* ---------------- customize ---------------- */
+  showCustomize(look) {
+    this.lookDraft = { ...look };
+    this.root.querySelectorAll('.screen[data-screen="customize"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen customize open";
+    el.dataset.screen = "customize";
+    el.innerHTML = `
+      <div class="customize-panel">
+        <div class="kicker">Shape your mage</div>
+        <h2 class="cust-title">Who answers<br>the forest?</h2>
+        <p class="cust-sub">Two Attunements, one name, and a very old forest that has been waiting for someone exactly like you.</p>
+
+        <div class="field">
+          <div class="field-label">Your name</div>
+          <input class="name-input" id="cust-name" maxlength="16" value="${escapeHtml(look.name)}" autocomplete="off" spellcheck="false" />
+        </div>
+
+        <div class="field">
+          <div class="field-label">Where you began</div>
+          <div class="chips" id="origin-chips">
+            ${ORIGINS.map((o) => `<button class="chip ${o.id === look.origin ? "on" : ""}" data-set="origin" data-value="${o.id}" title="${o.desc}">${o.name}</button>`).join("")}
+          </div>
+          <p class="cust-note" id="origin-note" style="margin-top:10px">${ORIGINS.find((o) => o.id === look.origin).desc} <span style="color:var(--gold)">${ORIGINS.find((o) => o.id === look.origin).perk}</span></p>
+        </div>
+
+        <div class="field">
+          <div class="field-label">Robe colour</div>
+          <div class="swatches" id="robe-swatches">
+            ${ROBES.map((r) => `<button class="swatch ${r.id === look.robe ? "on" : ""}" data-set="robe" data-value="${r.id}" title="${r.name}" style="background:${hex(r.color)}"></button>`).join("")}
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">Trim</div>
+          <div class="swatches" id="trim-swatches">
+            ${TRIMS.map((t) => `<button class="swatch ${t.id === look.trim ? "on" : ""}" data-set="trim" data-value="${t.id}" title="${t.name}" style="background:${hex(t.color)}"></button>`).join("")}
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">Hair</div>
+          <div class="swatches" id="hair-swatches" style="margin-bottom:10px">
+            ${HAIR_COLORS.map((h) => `<button class="swatch ${h.id === look.hair ? "on" : ""}" data-set="hair" data-value="${h.id}" title="${h.name}" style="background:${hex(h.color)}"></button>`).join("")}
+          </div>
+          <div class="chips" id="style-chips">
+            ${HAIR_STYLES.map((h) => `<button class="chip ${h.id === look.style ? "on" : ""}" data-set="style" data-value="${h.id}">${h.name}</button>`).join("")}
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">Skin</div>
+          <div class="swatches" id="skin-swatches">
+            ${SKIN_TONES.map((s) => `<button class="swatch ${s.id === look.skin ? "on" : ""}" data-set="skin" data-value="${s.id}" title="${s.name}" style="background:${hex(s.color)}"></button>`).join("")}
+          </div>
+        </div>
+
+        <div class="cust-actions">
+          <button class="btn primary" data-act="beginGame">Enter the Forest</button>
+          <button class="link-btn" data-act="backToTitle">Return to title</button>
+        </div>
+        <p class="cust-note" style="margin-top:16px">You can change your robes later at the shrine.</p>
+      </div>
+      <div class="stage-caption">
+        <div class="cap-kicker">Your mage</div>
+        <div class="cap-name" id="cap-name">${escapeHtml(look.name)}</div>
+        <div class="cap-role" id="cap-origin">${ORIGINS.find((o) => o.id === look.origin).name}</div>
+      </div>
+      <div class="stage-hint">Your choices appear live · The mage turns to show them</div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("customize");
+    this.showHUD(false);
+
+    const panel = el.querySelector(".customize-panel");
+    panel.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-set]");
+      if (!b) return;
+      const key = b.dataset.set, value = b.dataset.value;
+      this.lookDraft[key] = value;
+      const group = b.parentElement;
+      group.querySelectorAll(".chip, .swatch").forEach((n) => n.classList.toggle("on", n === b));
+      if (key === "origin") {
+        const o = ORIGINS.find((x) => x.id === value);
+        el.querySelector("#cap-origin").textContent = o.name;
+        el.querySelector("#origin-note").innerHTML = `${o.desc} <span style="color:var(--gold)">${o.perk}</span>`;
+      }
+      this.emit("lookChange", { ...this.lookDraft });
+    });
+    el.querySelector("#cust-name").addEventListener("input", (e) => {
+      const v = e.target.value.replace(/[<>]/g, "").slice(0, 16);
+      this.lookDraft.name = v;
+      el.querySelector("#cap-name").textContent = v || "The mage";
+      this.emit("lookChange", { ...this.lookDraft });
+    });
+    el.querySelector("#cust-name").addEventListener("keydown", (e) => { if (e.key === "Enter") this.emit("beginGame"); });
+    setTimeout(() => el.querySelector("#cust-name").focus(), 350);
+  }
+
+  /* ---------------- codex ---------------- */
+  openCodex(state) {
+    this.savedState = state;
+    this.root.querySelectorAll('.screen[data-screen="codex"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen dim";
+    el.dataset.screen = "codex";
+    el.innerHTML = `
+      <div class="codex-wrap">
+        <div class="screen-head">
+          <div>
+            <div class="kicker">The Arcana</div>
+            <h2 class="screen-title">Codex</h2>
+            <p class="subtitle" style="margin-top:10px">Everything a young mage has learned, and a few things the forest has not told you yet.</p>
+          </div>
+          <button class="close-x" data-act="close" aria-label="Close codex">✕</button>
+        </div>
+        <div class="codex-tabs" id="codex-tabs">
+          ${[["elements", "Attunements"], ["fusions", "Fusions"], ["bestiary", "Bestiary"], ["lore", "Lore"]].map(([id, label]) =>
+            `<button class="codex-tab ${id === this.codexTab ? "on" : ""}" data-tab="${id}">${label}</button>`).join("")}
+        </div>
+        <div class="codex-list" id="codex-list"></div>
+        <div class="codex-note" id="codex-note"></div>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("codex");
+    el.querySelector("#codex-tabs").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-tab]");
+      if (!b) return;
+      this.codexTab = b.dataset.tab;
+      el.querySelectorAll(".codex-tab").forEach((n) => n.classList.toggle("on", n === b));
+      this.renderCodex(el, state);
+    });
+    this.renderCodex(el, state);
+  }
+
+  renderCodex(el, state) {
+    const list = el.querySelector("#codex-list");
+    const note = el.querySelector("#codex-note");
+    const owned = state.elements || ["fire", "storm"];
+    if (this.codexTab === "elements") {
+      list.innerHTML = ELEMENT_ORDER_LOCAL.map((id) => {
+        const e = ELEMENTS[id];
+        const on = owned.includes(id);
+        return entry(e.id, e.name, on ? e.title : "Not yet attuned", e.blurb, on ? "" : "Sealed", e.css, !on);
+      }).join("");
+      note.innerHTML = `Fusions are made by holding two Attunements at once. <b>Your loadout can be changed in the pause menu</b> once you have more than two.`;
+    } else if (this.codexTab === "fusions") {
+      list.innerHTML = FUSIONS.map((f) => {
+        const a = ELEMENTS[f.pair[0]], b = ELEMENTS[f.pair[1]];
+        const ready = owned.includes(f.pair[0]) && owned.includes(f.pair[1]);
+        const meta = `${a.name} + ${b.name} · ${f.kind.toUpperCase()}`;
+        const desc = ready ? f.desc : `Sealed until you carry both ${a.name} and ${b.name}.`;
+        return entry(f.id, f.name, meta, desc, ready ? `${f.cost} mana · ${f.cooldown}s recharge` : "Undiscovered", f.css, !ready);
+      }).join("");
+      note.innerHTML = `A fusion is an argument the elements enjoy having. <b>Press F</b> to cast the fusion of your two equipped Attunements.`;
+    } else if (this.codexTab === "bestiary") {
+      const known = state.bestiary || ["blightling", "hound", "wisp"];
+      list.innerHTML = BESTIARY.map((b) => entry(b.id, b.name, b.meta, b.desc, known.includes(b.id) ? b.fx : "Not yet encountered", b.id === "terragorn" ? "#b2e39a" : b.id === "wolf" ? "#7fe2ee" : "#c3a6ff", !known.includes(b.id))).join("");
+      note.innerHTML = `Corruption is grief that forgot to end. <b>The forest does not ask you to hate it.</b>`;
+    } else {
+      list.innerHTML = LORE.map((l) => entry(l.id, l.name, l.meta, l.desc, "", "#e6c98f")).join("");
+      note.innerHTML = `“The Arcana is not a thing you have. It is a conversation you keep having.” — Elder Maren`;
+    }
+  }
+
+  openMap(state) {
+    this.root.querySelectorAll('.screen[data-screen="map"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen dim";
+    el.dataset.screen = "map";
+    const st = state || this.savedState || {};
+    const blooms = st.blooms || [false, false, false];
+    const pos = (x, z) => ({ left: `${50 + x * 0.84}%`, top: `${10 + ((20 - z) / 172) * 86}%` });
+
+    const markers = [];
+    markers.push(marker("The Shrine Glade", pos(0, -6), "gold"));
+    blooms.forEach((done, i) => markers.push(marker(`Bloom ${["I", "II", "III"][i]}`, pos([-26, 28, -4][i], [-34, -46, -64][i]), done ? "done" : "violet")));
+    markers.push(marker(st.brambles ? "Burned Thicket" : "Burned Thicket", pos(38, -14), st.brambles ? "done" : ""));
+    markers.push(marker(st.vaultOpen ? "Deep Root Vault" : "Sealed Vault", pos(-44, -70), st.vaultOpen ? "done" : ""));
+    markers.push(marker(st.gateOpen ? "Sunken Sanctum" : "Sanctum Gate", pos(0, -98), st.gateOpen ? "gold" : ""));
+    markers.push(marker(st.restored ? "Terragorn Restored" : "Guardian's Arena", pos(0, -124), st.restored ? "done" : "violet"));
+    const outerRows = OUTER_REGIONS.map((id) => {
+      const r = REGIONS[id];
+      const open = !!(st.regions && st.regions[id]);
+      return mapRow(r.name, open, open ? "Ward open" : `Level ${r.reqLevel}`);
+    }).join("");
+
+    el.innerHTML = `
+      <div class="map-wrap">
+        <div class="screen-head">
+          <div>
+            <div class="kicker">${REGION.name}</div>
+            <h2 class="screen-title">The Forest Map</h2>
+            <p class="subtitle" style="margin-top:10px">${REGION.blurb}</p>
+          </div>
+          <button class="close-x" data-act="close" aria-label="Close map">✕</button>
+        </div>
+        <div class="map-body">
+          <div class="map-canvas">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="mapglow" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#8fd8b0" stop-opacity="0.10"/>
+                  <stop offset="100%" stop-color="#0a1a14" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <rect width="100" height="100" fill="url(#mapglow)"/>
+              <path d="M14 60 C18 40 34 30 48 34 C62 20 82 26 88 44 C96 62 84 78 70 82 C58 94 38 92 28 82 C16 78 10 70 14 60Z" fill="none" stroke="rgba(150,200,160,0.14)" stroke-width="0.5"/>
+              <path d="M20 52 C30 44 36 52 44 46 C52 40 60 48 68 42" fill="none" stroke="rgba(150,200,160,0.12)" stroke-width="0.4"/>
+              <path d="M20 66 C30 58 38 68 48 60 C58 52 66 62 78 54" fill="none" stroke="rgba(150,200,160,0.1)" stroke-width="0.4"/>
+              <path d="M68 22 C74 32 70 44 76 54 C80 62 76 74 70 84" fill="none" stroke="rgba(111,216,196,0.28)" stroke-width="0.5"/>
+              <path d="M50 92 C50 78 50 66 50 54 C50 44 50 34 50 22" fill="none" stroke="rgba(230,201,143,0.35)" stroke-width="0.45" stroke-dasharray="1.2 1.6"/>
+              <ellipse cx="70" cy="20" rx="7" ry="4.4" fill="rgba(90,180,180,0.18)" stroke="rgba(140,230,220,0.3)" stroke-width="0.3"/>
+              <circle cx="50" cy="17" r="5.2" fill="rgba(230,201,143,0.08)" stroke="rgba(230,201,143,0.4)" stroke-width="0.4"/>
+              <circle cx="50" cy="85" r="9" fill="rgba(160,110,240,0.08)" stroke="rgba(180,140,255,0.3)" stroke-width="0.4"/>
+              <text x="50" y="9.5" text-anchor="middle" fill="rgba(244,236,216,0.4)" font-size="2.6" letter-spacing="0.8">WHISPERING FOREST</text>
+              <text x="50" y="97" text-anchor="middle" fill="rgba(195,166,255,0.5)" font-size="2.4" letter-spacing="0.8">TO THE CRYSTAL CAVERNS</text>
+            </svg>
+            ${markers.join("")}
+          </div>
+          <div class="map-side">
+            <h3>${REGION.name}</h3>
+            <p>${REGION.blurb}</p>
+            <div class="map-list">
+              ${mapRow("Cleanse the corruption blooms", blooms.filter(Boolean).length === 3, `${blooms.filter(Boolean).length} / 3`)}
+              ${mapRow("Free the Burned Thicket", st.brambles, st.brambles ? "Freed" : "Brambled")}
+              ${mapRow("Open the Deep Root vault", st.vaultOpen, st.vaultOpen ? "Open" : "Sealed")}
+              ${mapRow("Enter the Sunken Sanctum", st.gateOpen, st.gateOpen ? "Open" : "Closed")}
+              ${mapRow("Restore Terragorn", st.restored, st.restored ? "Restored" : st.bossDefeated ? "Ready" : "Unknown")}
+            </div>
+            <div class="divider" style="margin:26px 0"></div>
+            <div class="field-label">Beyond the wood</div>
+            <div class="map-list">${outerRows}</div>
+            <div class="divider" style="margin:26px 0"></div>
+            <div class="field-label">Legend</div>
+            <div class="map-item" style="border:none;padding:6px 0"><span class="dotmark on"></span><span class="mitem">Key place</span></div>
+            <div class="map-item" style="border:none;padding:6px 0"><span class="dotmark" style="background:#c3a6ff;box-shadow:0 0 10px #c3a6ff"></span><span class="mitem">Corruption</span></div>
+            <div class="map-item" style="border:none;padding:6px 0"><span class="dotmark" style="background:#b2e39a;box-shadow:0 0 10px #b2e39a"></span><span class="mitem">Healed / complete</span></div>
+          </div>
+        </div>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("map");
+  }
+
+  /* ---------------- pause ---------------- */
+  openPause(state) {
+    this.root.querySelectorAll('.screen[data-screen="pause"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen dim";
+    el.dataset.screen = "pause";
+    const loadout = state.loadout || ["fire", "storm"];
+    const owned = state.elements || ["fire", "storm"];
+    const rows = [0, 1].map((slot) => `
+      <div class="field" style="margin-top:14px">
+        <div class="field-label">Attunement ${slot === 0 ? "I" : "II"} · ${slot === 0 ? "Key 1" : "Key 2"}</div>
+        <div class="chips" data-slot="${slot}">
+          ${owned.map((id) => {
+            const e = ELEMENTS[id];
+            const on = loadout[slot] === id;
+            return `<button class="chip ${on ? "on" : ""}" data-loadout="${id}" data-slot="${slot}" style="${on ? `border-color:${e.css};color:${e.css}` : ""}">${e.name}</button>`;
+          }).join("")}
+        </div>
+      </div>`).join("");
+    const fusion = fusionFor(loadout[0], loadout[1]);
+    const ranks = state.ranks || {};
+    const trainRows = owned.map((id) => {
+      const e = ELEMENTS[id];
+      const rank = ranks[id] || 1;
+      const maxed = rank >= SPELL_RANKS.max;
+      const cost = maxed ? 0 : SPELL_RANKS.cost[rank] || 0;
+      const poor = state.crystals < cost;
+      const gain = Math.round((SPELL_RANKS.power[rank] / SPELL_RANKS.power[rank - 1] - 1) * 100);
+      return `<div class="train-row">
+        <span class="train-name" style="color:${e.css}">${e.name} <b>${SPELL_RANKS.label[rank - 1] || "I"}</b></span>
+        <span class="train-desc">${maxed ? "Mastered" : `Rank ${SPELL_RANKS.label[rank]} · +${gain}% power · ${cost} crystals`}</span>
+        <button class="btn small ${poor ? "ghost" : ""}" data-act="trainSpell" data-element="${id}" ${maxed ? "disabled" : ""}>${maxed ? "—" : "Train"}</button>
+      </div>`;
+    }).join("");
+    el.innerHTML = `
+      <div class="pause-wrap">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start">
+          <div>
+            <div class="kicker">A moment to breathe</div>
+            <h2 class="pause-title">Paused</h2>
+          </div>
+          <button class="close-x" data-act="resume" aria-label="Resume">✕</button>
+        </div>
+        <p class="pause-sub">${state.area || REGION.name} · ${state.name || "Aster"}, ${state.origin || "Shrine-Born"}.<br>Take your time. The forest is patient.</p>
+
+        <div class="field-label">Controls</div>
+        <div class="controls">
+          <div class="control"><kbd>WASD</kbd> Walk</div>
+          <div class="control"><kbd>Shift</kbd> Sprint</div>
+          <div class="control"><kbd>Space</kbd> Dodge</div>
+          <div class="control"><kbd>LMB</kbd> Look around</div>
+          <div class="control"><kbd>RMB</kbd> Turn the mage</div>
+          <div class="control"><kbd>LMB</kbd> + <kbd>RMB</kbd> Walk where you look</div>
+          <div class="control"><kbd>1</kbd> Cast ${ELEMENTS[loadout[0]].name}</div>
+          <div class="control"><kbd>2</kbd> Cast ${ELEMENTS[loadout[1]].name}</div>
+          <div class="control"><kbd>F</kbd> Fusion</div>
+          <div class="control"><kbd>Tab</kbd> Lock on / next target</div>
+          <div class="control"><kbd>MMB</kbd> Lock / release</div>
+          <div class="control"><kbd>E</kbd> Interact / cleanse</div>
+          <div class="control"><kbd>C</kbd> Codex &nbsp; <kbd>M</kbd> Map</div>
+        </div>
+
+        <div class="field-label" style="margin-top:26px">Loadout</div>
+        ${rows}
+        <div class="field-label" style="margin-top:22px">Attunement training</div>
+        <div class="train-list">${trainRows}</div>
+        <div class="cust-note" style="margin-top:10px">Armour in the Emberfall and the Caverns shrugs off untrained spells.</div>
+        <div class="cust-note" style="margin-top:14px">Fusion ready: <span style="color:var(--gold)">${fusion ? fusion.name : "none"}</span> ${fusion ? `· ${fusion.cost} mana` : ""}</div>
+
+        <div class="pause-actions" style="margin-top:34px">
+          <button class="btn primary" data-act="resume">Resume</button>
+          <button class="btn small" data-act="saveGame">Save journey</button>
+          <button class="btn small" data-act="toggleMute">${state.muted ? "Sound off" : "Sound on"}</button>
+          <button class="btn small ghost" data-act="quitToTitle">Return to title</button>
+        </div>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("pause");
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-loadout]");
+      if (!b) return;
+      const slot = Number(b.dataset.slot);
+      const id = b.dataset.loadout;
+      const next = [...loadout];
+      if (next[1 - slot] === id) next[1 - slot] = next[slot];
+      next[slot] = id;
+      this.emit("loadoutChange", next);
+      this.openPause({ ...state, loadout: next });
+    });
+  }
+
+  /* ---------------- dialogue ---------------- */
+  showDialogue({ speaker, role, lines, id }) {
+    this.stopDialogue();
+    this.root.querySelectorAll('.screen[data-screen="dialogue"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen";
+    el.dataset.screen = "dialogue";
+    el.innerHTML = `
+      <div class="dialogue" data-act="dialogueNext">
+        <div class="speaker">${escapeHtml(speaker)}<small>${escapeHtml(role || "")}</small></div>
+        <div class="line" id="dialogue-line"></div>
+        <div class="advance"><span class="line-rule"></span><span id="dialogue-hint">Click or press Space</span></div>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("dialogue");
+    this.showHUD(false);
+    this.letterbox(true);
+    this.dialogue = { el, lines, index: 0, id, typing: false, timer: null, full: "" };
+    el.addEventListener("click", () => this.advanceDialogue());
+    this.renderDialogueLine();
+  }
+
+  renderDialogueLine() {
+    const d = this.dialogue;
+    if (!d) return;
+    const line = d.lines[d.index];
+    if (!line) return;
+    const text = typeof line === "string" ? line : line.text;
+    const speakerEl = d.el.querySelector(".speaker");
+    const roleEl = d.el.querySelector(".speaker small");
+    if (typeof line !== "string") {
+      speakerEl.childNodes[0].nodeValue = line.speaker;
+      roleEl.textContent = line.role || "";
+    } else {
+      speakerEl.childNodes[0].nodeValue = d.speaker || "";
+      roleEl.textContent = d.role || "";
+    }
+    d.full = text;
+    d.typing = true;
+    let i = 0;
+    const out = d.el.querySelector("#dialogue-line");
+    out.textContent = "";
+    const hint = d.el.querySelector("#dialogue-hint");
+    hint.textContent = "Click to hurry";
+    clearInterval(d.timer);
+    d.timer = setInterval(() => {
+      i += 2;
+      out.textContent = d.full.slice(0, i) + (i < d.full.length ? "▍" : "");
+      if (i >= d.full.length) {
+        clearInterval(d.timer);
+        d.typing = false;
+        out.textContent = d.full;
+        hint.textContent = d.index < d.lines.length - 1 ? "Click or press Space" : "Click to continue";
+      }
+    }, 16);
+  }
+
+  advanceDialogue() {
+    const d = this.dialogue;
+    if (!d) return;
+    if (d.typing) {
+      clearInterval(d.timer);
+      d.typing = false;
+      d.el.querySelector("#dialogue-line").textContent = d.full;
+      d.el.querySelector("#dialogue-hint").textContent = d.index < d.lines.length - 1 ? "Click or press Space" : "Click to continue";
+      return;
+    }
+    if (d.index < d.lines.length - 1) {
+      d.index++;
+      this.renderDialogueLine();
+    } else {
+      const id = d.id;
+      this.stopDialogue();
+      this.closeScreens();
+      this.emit("dialogueDone", { id });
+    }
+  }
+
+  stopDialogue() {
+    if (this.dialogue && this.dialogue.timer) clearInterval(this.dialogue.timer);
+    this.dialogue = null;
+  }
+
+  get dialogueOpen() { return !!this.dialogue; }
+
+  /* ---------------- cinematics ---------------- */
+  showRestore() {
+    this.root.querySelectorAll('.screen[data-screen="restore"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen";
+    el.dataset.screen = "restore";
+    el.innerHTML = `
+      <div class="cinematic-wrap" style="background:radial-gradient(ellipse at 50% 20%, rgba(120,200,130,0.10), transparent 62%)">
+        <div class="cinematic-kicker">Guardian restored</div>
+        <h2 class="cinematic-title">Terragorn</h2>
+        <div class="cinematic-role">The Root of the World · Guardian of Earth</div>
+        <p class="quote">“${STORY.guardian[2]}”</p>
+        <p class="quote-2">${STORY.guardian[3]}</p>
+        <div class="reward-list">
+          <div class="reward">
+            <div class="rglyph">${ICONS.earth}</div>
+            <div class="rkicker">Attunement</div>
+            <div class="rname">Earth</div>
+            <div class="rdesc">The Deep Root answers to you. Stone Fist rises where you will it.</div>
+          </div>
+          <div class="reward">
+            <div class="rglyph">${ICONS.heart}</div>
+            <div class="rkicker">Guardian gift</div>
+            <div class="rname">Heart of the Forest</div>
+            <div class="rdesc">A seed of Terragorn's own heart. It is warm, and it is listening.</div>
+          </div>
+          <div class="reward">
+            <div class="rglyph">${ICONS.spark}</div>
+            <div class="rkicker">Mage's growth</div>
+            <div class="rname">+25 Max Mana</div>
+            <div class="rdesc">The Arcana makes room for itself. Your fusions hit a little harder now.</div>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div class="cinematic-actions">
+          <button class="btn primary" data-act="restoreContinue">Continue</button>
+        </div>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("restore");
+    this.showHUD(false);
+    this.letterbox(true);
+  }
+
+  showEpilogue(state) {
+    this.root.querySelectorAll('.screen[data-screen="epilogue"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen dim";
+    el.dataset.screen = "epilogue";
+    const secrets = [state.brambles, state.vaultOpen].filter(Boolean).length;
+    el.innerHTML = `
+      <div class="cinematic-wrap">
+        <div class="cinematic-kicker">Epilogue</div>
+        <h2 class="cinematic-title">The World<br>Breathes Again</h2>
+        <div class="cinematic-role">${REGION.name}</div>
+        <p class="quote">“The roots are loud today,” Maren says, and smiles. “They are arguing about the sun. I think they missed him.”</p>
+        <p class="quote-2">Terragorn stands in the sanctum with moss growing warm on his shoulders, and the whole forest leans toward him again. In the north, beyond the gate, something blue is glowing between the stones — the Crystal Caverns, waiting.</p>
+        <div class="reward-list">
+          <div class="reward"><div class="rkicker">Blooms cleansed</div><div class="rname">${(state.blooms || []).filter(Boolean).length} / 3</div></div>
+          <div class="reward"><div class="rkicker">Secrets found</div><div class="rname">${secrets} / 2</div></div>
+          <div class="reward"><div class="rkicker">Starlight gathered</div><div class="rname">${state.crystals || 0}</div></div>
+        </div>
+        <div class="divider"></div>
+        <div class="cinematic-actions">
+          <button class="btn primary" data-act="keepExploring">Keep Exploring</button>
+          <button class="btn" data-act="quitToTitle">Return to Title</button>
+        </div>
+        <div class="saved-note">Next: ${REGION.next} · a region still sleeping</div>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("epilogue");
+    this.showHUD(false);
+    this.letterbox(true);
+  }
+
+  showDeath() {
+    this.root.querySelectorAll('.screen[data-screen="death"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen dim";
+    el.dataset.screen = "death";
+    el.innerHTML = `
+      <div class="death-wrap">
+        <div class="cinematic-kicker">The forest is gentle</div>
+        <h2>The roots catch you</h2>
+        <p>You wake at the shrine with moss in your hair and Maren's hand on your shoulder. Nothing is lost — only a little time.</p>
+        <div class="cinematic-actions" style="margin-top:26px">
+          <button class="btn primary" data-act="revive">Return to the Glade</button>
+        </div>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("death");
+    this.showHUD(false);
+    this.letterbox(true);
+  }
+}
+
+/* helpers */
+const ELEMENT_ORDER_LOCAL = ["fire", "storm", "water", "earth", "light", "shadow"];
+
+function entry(id, name, meta, desc, fx, accent, locked = false) {
+  return `<article class="entry ${locked ? "locked" : ""}" style="--accent:${accent || "#e6c98f"}">
+    <div class="glyph">${ICONS[id] || ICONS.spark}</div>
+    <div>
+      <h4>${escapeHtml(name)} ${locked ? `<span style="opacity:.5;font-family:var(--sans);font-size:9px;letter-spacing:.2em;vertical-align:middle"> · ${ICONS.lock ? "" : ""}SEALED</span>` : ""}</h4>
+      <div class="meta">${escapeHtml(meta)}</div>
+      <p>${escapeHtml(desc)}</p>
+      ${fx ? `<div class="fx">${escapeHtml(fx)}</div>` : ""}
+    </div>
+  </article>`;
+}
+
+function marker(label, pos, kind) {
+  return `<div class="map-marker" style="left:${pos.left};top:${pos.top}">
+    <div class="pin ${kind || ""}"></div><span>${escapeHtml(label)}</span>
+  </div>`;
+}
+
+function mapRow(label, done, state) {
+  return `<div class="map-item"><span class="dotmark ${done ? "on" : ""}"></span><span class="mitem">${label}</span><span class="mstate">${state}</span></div>`;
+}
+
+function hex(n) { return `#${n.toString(16).padStart(6, "0")}`; }
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}

@@ -1,0 +1,452 @@
+// Guardians of Arcana — content: elements, fusions, hero options, story, bestiary.
+
+export const SAVE_KEY = "guardians-of-arcana-v2";
+
+export const ELEMENT_ORDER = ["fire", "storm", "water", "earth", "light", "shadow"];
+
+export const ELEMENTS = {
+  fire: {
+    id: "fire", name: "Fire", title: "The Ember", color: 0xff8a4c, css: "#ff9a5c",
+    soft: "#ffd0a8", dark: "#8a3a18",
+    blurb: "Warmth that remembers the sun. Ember Lance sears a single path and leaves it burning.",
+    spell: { name: "Ember Lance", power: 17, cost: 10, speed: 30, radius: 1.5, cd: 0.5, kick: 0.16, flare: 2.7, spin: 1.2, trail: 1.3 },
+  },
+  storm: {
+    id: "storm", name: "Storm", title: "The Tempest", color: 0x9db9ff, css: "#a9c0ff",
+    soft: "#dbe6ff", dark: "#3d4a8a",
+    blurb: "The sky's quick temper. Arc Bolt leaps from your staff faster than thought.",
+    spell: { name: "Arc Bolt", power: 13, cost: 8, speed: 46, radius: 1.1, cd: 0.44, kick: 0.07, flare: 2.0, spin: 7, trail: 0.75 },
+  },
+  water: {
+    id: "water", name: "Water", title: "The Tide", color: 0x6fd8e8, css: "#7fe2ee",
+    soft: "#c8f6fb", dark: "#2a6a78",
+    blurb: "Patience with teeth. Tide Dart slows what it touches, and the sea always returns.",
+    spell: { name: "Tide Dart", power: 12, cost: 8, speed: 34, radius: 1.3, cd: 0.5, kick: 0.09, flare: 2.2, spin: 2.6, trail: 1.15 },
+  },
+  earth: {
+    id: "earth", name: "Earth", title: "The Deep Root", color: 0xa6d98c, css: "#b2e39a",
+    soft: "#e2f6d4", dark: "#3f6a38",
+    blurb: "The promise underneath everything. Stone Fist rises where you command it.",
+    spell: { name: "Stone Fist", power: 24, cost: 14, speed: 18, radius: 2.4, cd: 0.75, kick: 0.24, flare: 3.1, spin: 0.8, trail: 1.5 },
+  },
+  light: {
+    id: "light", name: "Light", title: "The Dawn", color: 0xffe3a0, css: "#ffeaa8",
+    soft: "#fff8de", dark: "#8a6a28",
+    blurb: "Gently, everything is seen. Gleam pierces in a straight and shining line.",
+    spell: { name: "Gleam", power: 21, cost: 12, speed: 60, radius: 0.9, cd: 0.6, kick: 0.1, flare: 2.4, spin: 4.5, trail: 0.65 },
+  },
+  shadow: {
+    id: "shadow", name: "Shadow", title: "The Quiet", color: 0xb795ff, css: "#c3a6ff",
+    soft: "#e6d9ff", dark: "#4a3570",
+    blurb: "Not every dark thing is cruel. Umbral Bolt drinks a little of what it touches and gives it back to you.",
+    spell: { name: "Umbral Bolt", power: 19, cost: 12, speed: 32, radius: 1.2, cd: 0.5, kick: 0.12, flare: 2.5, spin: 1.8, trail: 1.25 },
+  },
+};
+
+export const STARTING_ELEMENTS = ["fire", "storm"];
+
+// ---------------- regions ----------------
+// Four areas share one continuous world. Each has its own palette, weather,
+// enemy roster and fixed difficulty: enemies do NOT scale with the player's
+// level, so levels and spell ranks are what carry you deeper.
+export const REGIONS = {
+  forest: {
+    id: "forest", name: "Whispering Forest", subtitle: "The old wood",
+    center: { x: 0, z: -40 }, radius: 88, reqLevel: 1,
+    hp: 1, dmg: 1, xp: 1, armor: 0,
+    fog: 0xc9d8c4, fogDensity: 0.0048, sky: 0xc9d8c4,
+    skyTop: 0x6f9ec4, skyMid: 0xc9d8c8, skyBottom: 0xf4e6c6, sunOpacity: 0.62,
+    hemiSky: 0xd9ecff, hemiGround: 0x66705a, sun: 0xffe9c8, sunI: 2.35,
+    enemies: ["blightling", "hound", "wisp"],
+    blurb: "A green hush of old trees, shy fireflies, and one very tired Guardian.",
+  },
+  marsh: {
+    id: "marsh", name: "Gloomroot Marsh", subtitle: "Where the river forgets",
+    center: { x: -126, z: 14 }, radius: 74, reqLevel: 4,
+    ward: { x: -64, z: 10 },
+    hp: 1.8, dmg: 1.25, xp: 1.6, armor: 0,
+    fog: 0x93a894, fogDensity: 0.0086, sky: 0xa2b7a0,
+    skyTop: 0x7a9388, skyMid: 0xa8bda8, skyBottom: 0xd2d8bd, sunOpacity: 0.38,
+    hemiSky: 0xc2d8c4, hemiGround: 0x44543e, sun: 0xd9e6c0, sunI: 1.9,
+    enemies: ["fencrawler", "fencrawler", "blightling"], pack: 7,
+    blurb: "Black water, drowned roots, and lanterns nobody lit.",
+  },
+  ember: {
+    id: "ember", name: "Emberfall Wastes", subtitle: "The sky remembers fire",
+    center: { x: 132, z: -28 }, radius: 76, reqLevel: 7,
+    ward: { x: 68, z: -10 },
+    hp: 2.6, dmg: 1.5, xp: 2.1, armor: 6,
+    fog: 0xd6b49c, fogDensity: 0.0064, sky: 0xd8bda8,
+    skyTop: 0x8a5946, skyMid: 0xd0b1a0, skyBottom: 0xf3cfa2, sunOpacity: 0.72,
+    hemiSky: 0xffd8b8, hemiGround: 0x60443a, sun: 0xffc890, sunI: 2.1,
+    enemies: ["ashwraith", "hound", "ashwraith"], pack: 7,
+    blurb: "Cracked ash flats under a low red sun. Nothing here is cool to the touch.",
+  },
+  caverns: {
+    id: "caverns", name: "Crystal Caverns", subtitle: "The deep answering light",
+    center: { x: 0, z: -226 }, radius: 72, reqLevel: 11,
+    ward: { x: 0, z: -162 },
+    hp: 3.6, dmg: 1.7, xp: 2.8, armor: 14,
+    fog: 0x8fb2c4, fogDensity: 0.0092, sky: 0x5f7d98,
+    skyTop: 0x1b2b3d, skyMid: 0x44657c, skyBottom: 0x93b7c4, sunOpacity: 0.28,
+    hemiSky: 0xbde9ff, hemiGround: 0x34464e, sun: 0xcae8ff, sunI: 1.62,
+    enemies: ["shardsentry", "wisp", "shardsentry"], pack: 6,
+    blurb: "A cathedral of blue stone, where the light arrives a hundred years late.",
+  },
+};
+
+// The regions beyond the forest, in the order the story points to them.
+export const OUTER_REGIONS = ["marsh", "ember", "caverns"];
+
+// Spell training: crystals buy ranks, ranks cut through armour.
+export const SPELL_RANKS = {
+  max: 3,
+  cost: [0, 10, 24],           // crystal cost to reach rank 2 / 3
+  power: [1, 1.3, 1.65],       // damage multiplier by rank (index 0 = rank 1)
+  label: ["I", "II", "III"],
+  armourPierce: 8,             // rank * this is the armour it offsets
+};
+
+const F = (a, b) => [a, b].sort((x, y) => ELEMENT_ORDER.indexOf(x) - ELEMENT_ORDER.indexOf(y));
+
+function fusion(id, name, pair, kind, color, css, power, cost, cooldown, desc, extra = {}) {
+  const [a, b] = F(pair[0], pair[1]);
+  return { id, name, pair: [a, b], kind, color, css, power, cost, cooldown, desc, ...extra };
+}
+
+export const FUSIONS = [
+  fusion("firestorm", "Firestorm", ["fire", "storm"], "meteor", 0xffa06a, "#ffb27a", 26, 40, 7,
+    "Three burning stars fall where you point. The forest remembers to be afraid of the sky.",
+    { hits: 3, radius: 4.2 }),
+  fusion("steamveil", "Steam Veil", ["fire", "water"], "vortex", 0xcfe8e4, "#d8efec", 7, 28, 6,
+    "A scalding mist that clings and blinds. Enemies inside are slowed; you are harder to see.",
+    { radius: 4.6, ticks: 4 }),
+  fusion("magmabloom", "Magma Bloom", ["fire", "earth"], "burst", 0xff9a5c, "#ffad74", 52, 32, 6,
+    "The ground opens its mouth and exhales. A short-range eruption that leaves embers blooming.",
+    { radius: 4.6 }),
+  fusion("solarburst", "Solar Burst", ["fire", "light"], "nova", 0xffd88a, "#ffe3a0", 46, 34, 7,
+    "You become, for a heartbeat, the middle of the morning. A radiant nova that mends you as it burns.",
+    { radius: 6.4, heal: 18 }),
+  fusion("cinderveil", "Cinder Veil", ["fire", "shadow"], "dash", 0xd07ca0, "#e08cb0", 28, 24, 5,
+    "Step through the space between sparks. Nothing can follow where you go, but the embers do.",
+    { radius: 2.8 }),
+  fusion("frozenwave", "Frozen Wave", ["water", "storm"], "wave", 0x9fe8ff, "#b2f0ff", 32, 30, 6,
+    "A wall of cold that rolls forward and roots the wicked in place.",
+    { radius: 3.0, slow: 3 }),
+  fusion("magneticshock", "Magnetic Shock", ["earth", "storm"], "chain", 0xbfe08a, "#cdeaa0", 27, 30, 6,
+    "Stone remembers lightning. The bolt finds one enemy, then another, then another.",
+    { targets: 4, stun: 1.6 }),
+  fusion("stormhalo", "Storm Halo", ["storm", "light"], "orbit", 0xd6e0ff, "#e2eaff", 13, 34, 8,
+    "Three small tempests orbit you like loyal bees, stinging anything that comes close.",
+    { duration: 7, count: 3 }),
+  fusion("voidtempest", "Void Tempest", ["storm", "shadow"], "vortex", 0xb08cff, "#c3a6ff", 11, 38, 8,
+    "A quiet hurricane with a hungry eye. It pulls, it holds, it takes.",
+    { radius: 4.4, ticks: 6, pull: 5 }),
+  fusion("verdanttide", "Verdant Tide", ["water", "earth"], "healzone", 0x9fe3b0, "#b2efc2", 20, 28, 7,
+    "Warm rain with the smell of cut grass. Stand in it and the forest puts you back together.",
+    { radius: 4.2, heal: 26 }),
+  fusion("prismrain", "Prism Rain", ["water", "light"], "rain", 0xc6f0ff, "#d6f7ff", 11, 32, 7,
+    "Sunlight through rain — a soft storm of bright needles that slows everything beneath it.",
+    { radius: 5.0, ticks: 6, slow: 2 }),
+  fusion("abyssaltide", "Abyssal Tide", ["water", "shadow"], "wave", 0x9a8ae0, "#ae9ff0", 36, 30, 7,
+    "A tide from somewhere far below. It takes a little of their strength and lends it to you.",
+    { radius: 3.2, lifesteal: 0.4 }),
+  fusion("radiantbulwark", "Radiant Bulwark", ["earth", "light"], "shield", 0xffe6a8, "#fff0c0", 60, 26, 9,
+    "The patience of stone, gilded. A shield of warm light that holds far more than it should.",
+    { duration: 8, shield: 60 }),
+  fusion("umbralroot", "Umbral Root", ["earth", "shadow"], "roots", 0xb59ad8, "#c8aee8", 22, 28, 6,
+    "Roots that learned to grow in the dark. They hold, and they keep what they hold.",
+    { radius: 4.4, hold: 2.6 }),
+  fusion("primearcana", "Prime Arcana", ["light", "shadow"], "beam", 0xffe9c0, "#fff2d0", 95, 55, 12,
+    "Both halves of the same truth, spoken at once. A line of white fire that remembers everything.",
+    { radius: 1.2 }),
+];
+
+export const FUSION_MAP = Object.fromEntries(FUSIONS.map((f) => [f.id, f]));
+export function fusionFor(a, b) {
+  if (!a || !b || a === b) return null;
+  const key = F(a, b).join("+");
+  return FUSIONS.find((f) => f.pair.join("+") === key) || null;
+}
+
+// ---------------- hero ----------------
+export const SKIN_TONES = [
+  { id: "porcelain", name: "Porcelain", color: 0xf5d6bd },
+  { id: "warm", name: "Warm", color: 0xe3b08a },
+  { id: "honey", name: "Honey", color: 0xc98d5f },
+  { id: "umber", name: "Umber", color: 0x8f5a3c },
+  { id: "deep", name: "Deep", color: 0x5d3928 },
+];
+
+export const HAIR_COLORS = [
+  { id: "chestnut", name: "Chestnut", color: 0x5a3324 },
+  { id: "raven", name: "Raven", color: 0x241d24 },
+  { id: "sable", name: "Sable", color: 0x4a352c },
+  { id: "sunlit", name: "Sunlit", color: 0xb07a3c },
+  { id: "silver", name: "Silver", color: 0xbfc0bd },
+  { id: "moss", name: "Moss", color: 0x4a6b4a },
+];
+
+export const HAIR_STYLES = [
+  { id: "wanderer", name: "Wanderer" },
+  { id: "braid", name: "Braid" },
+  { id: "curls", name: "Curls" },
+  { id: "topknot", name: "Topknot" },
+  { id: "hood", name: "Runehood" },
+];
+
+export const ROBES = [
+  { id: "fern", name: "Fern", color: 0x2f6b52, trim: 0xe6c98f },
+  { id: "twilight", name: "Twilight", color: 0x38466f, trim: 0xd8d2a8 },
+  { id: "ember", name: "Ember", color: 0x7c3a2e, trim: 0xf0c98a },
+  { id: "plum", name: "Plum", color: 0x5c3459, trim: 0xe8c8a2 },
+  { id: "tide", name: "Tide", color: 0x2c5b6b, trim: 0xbfe6e0 },
+  { id: "bark", name: "Bark", color: 0x5a4a32, trim: 0xd9c08a },
+];
+
+export const TRIMS = [
+  { id: "gold", name: "Gold", color: 0xe6c98f },
+  { id: "silver", name: "Silver", color: 0xcfd6da },
+  { id: "teal", name: "Teal", color: 0x7fd8c4 },
+  { id: "ember", name: "Ember", color: 0xffa06a },
+  { id: "moss", name: "Moss", color: 0xa8c98a },
+];
+
+export const ORIGINS = [
+  {
+    id: "shrineborn", name: "Shrine-Born", perk: "+15 max mana",
+    desc: "Raised among the quiet stones. Magic pools in you the way rain pools in a leaf.",
+  },
+  {
+    id: "stormchased", name: "Storm-Chased", perk: "+8% movement speed",
+    desc: "The sky has been following you since you were small. You learned to keep up.",
+  },
+  {
+    id: "rootwalker", name: "Root-Walker", perk: "+20 max health",
+    desc: "You grew up climbing the old roots. The forest still catches you when you fall.",
+  },
+  {
+    id: "starreader", name: "Star-Reader", perk: "Fusions recharge 20% faster",
+    desc: "You read the night like a book. Two stars in particular have been waiting for you.",
+  },
+];
+
+export function defaultLook() {
+  return {
+    name: "Aster",
+    origin: "shrineborn",
+    robe: "fern",
+    trim: "gold",
+    hair: "chestnut",
+    style: "wanderer",
+    skin: "warm",
+  };
+}
+
+export function lookColors(look) {
+  const robe = ROBES.find((r) => r.id === look.robe) || ROBES[0];
+  const trim = TRIMS.find((t) => t.id === look.trim) || TRIMS[0];
+  const hair = HAIR_COLORS.find((h) => h.id === look.hair) || HAIR_COLORS[0];
+  const skin = SKIN_TONES.find((s) => s.id === look.skin) || SKIN_TONES[1];
+  return { robe, trim, hair, skin };
+}
+
+export function originPerk(id) {
+  const o = ORIGINS.find((x) => x.id === id) || ORIGINS[0];
+  return o.perk;
+}
+
+// ---------------- quests ----------------
+export const QUEST_STAGES = [
+  {
+    chapter: "Chapter I · The Whispering Forest", title: "A Forest Asleep",
+    objective: "Speak with Elder Maren at the shrine glade.",
+    hint: "Walk forward, toward the lanterns.",
+  },
+  {
+    chapter: "Chapter I · The Whispering Forest", title: "Three Dark Blooms",
+    objective: "Cleanse the corruption blooms.",
+    hint: "Elder Maren marked them on your map.",
+  },
+  {
+    chapter: "Chapter I · The Whispering Forest", title: "The Sunken Sanctum",
+    objective: "Open the sanctum gate to the north.",
+    hint: "The gate answers to a cleansed forest.",
+  },
+  {
+    chapter: "Chapter II · The Root of the World", title: "A Guardian's Nightmare",
+    objective: "Break the corruption's hold on Terragorn.",
+    hint: "Dodge the shockwaves. Aim for the heart.",
+  },
+  {
+    chapter: "Chapter II · The Root of the World", title: "Restore the Guardian",
+    objective: "Call Terragorn home.",
+    hint: "Stand close to the glowing core and press E.",
+  },
+  {
+    chapter: "Epilogue", title: "The World Breathes Again",
+    objective: "Explore the healing forest.",
+    hint: "The earth answers to you now. The Deep Root vault is open.",
+  },
+  {
+    chapter: "Epilogue", title: "The World Breathes Again",
+    objective: "Explore the healing forest.",
+    hint: "The road to the Crystal Caverns lies beyond the sanctum.",
+  },
+];
+
+export const STORY = {
+  intro: [
+    "The Whispering Forest has gone quiet.",
+    "Not the gentle quiet of snowfall — a held breath, a waiting.",
+    "You are the first mage to answer in a hundred years. Two Attunements burn in you: Fire, and Storm.",
+    "Somewhere beneath the roots, a Guardian is dreaming badly.",
+  ],
+  marenIntro: [
+    { speaker: "Elder Maren", role: "Keeper of the Glade", text: "You came. The forest felt you before I did — a warmth in the roots, like spring arriving early." },
+    { speaker: "Elder Maren", role: "Keeper of the Glade", text: "I am Maren. I keep this glade, and it keeps me. And you... you carry two Attunements. Fire and Storm. The Arcana has not chosen so boldly in a hundred years." },
+    { speaker: "Elder Maren", role: "Keeper of the Glade", text: "Something is poisoning the Whispering Forest. Three corruption blooms — knots of shadow strangling the roots. Cleanse them, and the road north will remember itself." },
+    { speaker: "Elder Maren", role: "Keeper of the Glade", text: "Beyond that road sleeps Terragorn, Guardian of Earth. He is not our enemy. He is our friend, trapped in a nightmare. When you find him... restore him. Do not destroy him." },
+    { speaker: "Elder Maren", role: "Keeper of the Glade", text: "Go gently. The glade will mend you whenever you return. And listen — the roots whisper to those patient enough to hear." },
+  ],
+  marenHints: [
+    "The blooms pulse with a heartbeat not their own. Their guardians will not let you near quietly.",
+    "Fire and Storm are quarrelsome friends. Press F and let them argue — a Firestorm is a fine argument.",
+    "Three blooms. The forest is not asking you to be quick. It is asking you to be thorough.",
+    "The gate north opens when the roots are clean. Stone is stubborn, but grateful.",
+    "He will not know you at first. That is the corruption speaking, not Terragorn.",
+    "The sanctum's heart is exposed when he kneels. Stand close. Put your hand on the light.",
+    "You did what the old orders could not. You reminded a Guardian who he was.",
+    "Earth answers to you now. Try it in your loadout — the Deep Root vault in the west will know you.",
+  ],
+  marenAfter: [
+    "The glade is louder this morning. Can you hear it? Roots, arguing about the sun.",
+    "Terragorn is awake, and the whole forest leans toward him again. Even the stones look relieved.",
+    "The road north is open, past the sanctum. The Crystal Caverns have been waiting a long time for a mage like you.",
+  ],
+  guardian: [
+    "Little light... you burn so quietly.",
+    "I dreamed of stone. Of a weight that would not lift.",
+    "You did not break me. You called me home.",
+    "Earth is yours now. Not as a weapon. As a promise.",
+  ],
+  companion: [
+    "A spirit wolf shakes off a hundred years of brambles and presses its cold nose to your hand.",
+    "The wolf will follow you now. It remembers being loved.",
+    "The spirit wolf circles the clearing once, then settles at your heel.",
+  ],
+  vault: [
+    "The stone door splits along a seam of green light.",
+    "Inside: a seed the size of a heart, still warm. The Heart of the Forest.",
+    "Whatever grows from this will be enormous. Terragorn will want to meet it.",
+  ],
+};
+
+export const BESTIARY = [
+  {
+    id: "blightling", name: "Blightling", meta: "Corruption · Crawler",
+    desc: "A knot of root and shadow with too many legs. It moves in twitches, as if the corruption is still deciding what shape to make.",
+    fx: "Fragile. Never alone.",
+  },
+  {
+    id: "hound", name: "Gloom Hound", meta: "Corruption · Hunter",
+    desc: "A wolf of the forest, wrapped in a bad dream. It is not cruel — it is lost. The violet in its eyes is not its own.",
+    fx: "Charges in a straight line. Dodge sideways.",
+  },
+  {
+    id: "wisp", name: "Thorn Wisp", meta: "Corruption · Sentry",
+    desc: "A seed of corruption that learned to float. It keeps its distance and spits barbs, like a nettle with opinions.",
+    fx: "Ranged. Close the gap or break its line.",
+  },
+  {
+    id: "fencrawler", name: "Fen Crawler", meta: "Marsh · Crawler",
+    desc: "A beetle the size of a dog, shell packed with river mud that never quite dries. It moves in short, patient surges.",
+    fx: "Fast and many-legged. Keep it at staff's length.",
+  },
+  {
+    id: "ashwraith", name: "Ash Wraith", meta: "Wastes · Cinder",
+    desc: "Someone who stayed out in the Emberfall too long. The hood is empty; the embers inside are not.",
+    fx: "Ranged fire. Break line of sight or close fast.",
+  },
+  {
+    id: "shardsentry", name: "Shard Sentry", meta: "Caverns · Armoured",
+    desc: "A sentinel grown, not built. Blue crystal plates shift over a single cold eye, and it has all the time in the world.",
+    fx: "Heavy armour. Train your attunements — low ranks barely scratch it.",
+  },
+  {
+    id: "wolf", name: "Spirit Wolf", meta: "Ally · Companion",
+    desc: "An old guardian of the thicket, freed from a cage of black brambles. Its fur is the colour of moonlight on water.",
+    fx: "Fights beside you. Cannot fall.",
+  },
+  {
+    id: "terragorn", name: "Terragorn", meta: "Guardian · Earth",
+    desc: "The Root of the World. Older than the forest, kinder than he looks, and currently dreaming something terrible. His heart is a green sun in a cage of stone.",
+    fx: "Shockwaves, falling stone, and roots that remember you. Restore, do not destroy.",
+  },
+];
+
+export const LORE = [
+  {
+    id: "guardians", name: "The Guardians", meta: "The old covenant",
+    desc: "Six colossal Guardians hold the world's elements in balance: Fire, Water, Earth, Storm, Light, Shadow. They were not made to be worshipped, but to be befriended — and when they sleep badly, the world has nightmares.",
+  },
+  {
+    id: "arcana", name: "The Arcana", meta: "Magic, plainly",
+    desc: "Arcana is not a substance. It is an agreement between a person and an element. A mage asks; the element answers if it likes the question. Fusions are two elements answering at once.",
+  },
+  {
+    id: "whispering", name: "The Whispering Forest", meta: "Place",
+    desc: "The forest speaks, but slowly, and mostly about weather. Its oldest tree is said to have been the first thing Terragorn ever planted. Maren's glade sits in its shadow.",
+  },
+  {
+    id: "corruption", name: "The Corruption", meta: "Affliction",
+    desc: "Where a Guardian's dream curdles, corruption grows. It is not evil in itself — it is grief that forgot to end. Cleansing a bloom is less an exorcism than a kindness.",
+  },
+  {
+    id: "terragorn", name: "Terragorn", meta: "Guardian of Earth",
+    desc: "The Root of the World, the mountain that walks, the patient one. He has been asleep beneath the Sunken Sanctum since before the village had a name. He is fond of moss, and of small animals.",
+  },
+  {
+    id: "wolves", name: "Spirit Wolves", meta: "Creature",
+    desc: "Not ghosts — more like memories the forest keeps on purpose. They protect old places. A freed spirit wolf will choose a person and follow them for the rest of that person's very long life.",
+  },
+];
+
+export const ENEMIES = {
+  blightling: { name: "Blightling", hp: 51, speed: 2.7, damage: 5, radius: 0.55, xp: 6, starlight: 1, reach: 1.2, attackCd: 2.2, color: 0x8a5cff },
+  hound: { name: "Gloom Hound", hp: 88, speed: 4.0, damage: 8, radius: 0.8, xp: 12, starlight: 2, reach: 1.7, attackCd: 2.7, color: 0x9a7cff },
+  wisp: { name: "Thorn Wisp", hp: 44, speed: 2.3, damage: 6, radius: 0.5, xp: 8, starlight: 2, reach: 14, attackCd: 2.8, color: 0xc07cd8 },
+  // Region enemies. Their region multiplies these further (see REGIONS).
+  fencrawler: { name: "Fen Crawler", hp: 96, speed: 3.3, damage: 9, radius: 0.55, xp: 17, starlight: 2, reach: 1.3, attackCd: 2.0, color: 0x8fd06a },
+  ashwraith: { name: "Ash Wraith", hp: 118, speed: 2.4, damage: 11, radius: 0.6, xp: 24, starlight: 3, reach: 16, attackCd: 2.9, color: 0xff8a4c },
+  shardsentry: { name: "Shard Sentry", hp: 240, speed: 2.1, damage: 15, radius: 0.8, xp: 38, starlight: 4, reach: 2.0, attackCd: 2.5, color: 0x8fd8e8 },
+  // Boss health is set against the +50% spell power a level-6 mage carries:
+  // a plain 1 / 2 rotation burns it down in about 26 seconds.
+  terragorn: { name: "Terragorn", hp: 1140, speed: 2.0, damage: 22, radius: 3.2, xp: 220, starlight: 30, color: 0x9fd08a },
+};
+
+// The forest holds ~717 XP end to end (enemies 84, cleanses 135, brambles 28,
+// wolf 40, relic 60, Terragorn 220, restoration 150) — level 10 by itself.
+// The wards ask for 4 / 7 / 11: the three cleanses cover 4, the forest side
+// content plus a single kill covers 7, and the story plus one marsh pack
+// (155 XP) covers 11. Packs respawn, so a player who skips a fight is never
+// walled in short of the next level.
+export const XP_LEVELS = [0, 30, 80, 145, 210, 270, 350, 450, 570, 700, 850, 1020, 1220];
+
+export const REGION = {
+  name: "The Whispering Forest",
+  blurb: "A green hush of old trees, shy fireflies, and one very tired Guardian.",
+  next: "The Crystal Caverns",
+};
+
+export const INTERACT = {
+  maren: "Speak with Elder Maren",
+  bloom: "Cleanse the corruption bloom",
+  brambles: "Burn the black brambles",
+  wolf: "Free the spirit wolf",
+  gate: "Open the sanctum gate",
+  vault: "Open the Deep Root vault",
+  relic: "Take the Heart of the Forest",
+  shrine: "Rest at the shrine",
+  core: "Restore Terragorn",
+};

@@ -1,0 +1,3022 @@
+// Guardians of Arcana — the vertical slice: Whispering Forest.
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import {
+  SAVE_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
+  ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
+  OUTER_REGIONS,
+} from "./data.js";
+import {
+  createMage, createElder, createTerragorn, createBlightling, createGloomHound,
+  createThornWisp, createSpiritWolf, createFenCrawler, createAshWraith,
+  createShardSentry, glowTexture,
+} from "./characters.js";
+import { World, PLACES, heightAt, regionAt } from "./world.js";
+import { FX } from "./spells.js";
+import { UI } from "./ui.js";
+import { audio } from "./audio.js";
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = (k) => k * k * (3 - 2 * k);
+const angleLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * clamp(t, 0, 1);
+const dist2 = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+
+function segmentDistance(p, a, b) {
+  const ab = b.clone().sub(a);
+  const len = ab.lengthSq();
+  const t = len ? clamp(p.clone().sub(a).dot(ab) / len, 0, 1) : 0;
+  return p.distanceTo(a.clone().addScaledVector(ab, t));
+}
+
+function freshState(look) {
+  const origin = ORIGINS.find((o) => o.id === look.origin) || ORIGINS[0];
+  const state = {
+    version: 2,
+    look: { ...look },
+    level: 1,
+    xp: 0,
+    hp: 100,
+    maxHp: 100,
+    mana: 100,
+    maxMana: 100,
+    elements: ["fire", "storm"],
+    loadout: ["fire", "storm"],
+    blooms: [false, false, false],
+    brambles: false,
+    wolf: false,
+    vaultOpen: false,
+    relic: false,
+    gateOpen: false,
+    bossDefeated: false,
+    restored: false,
+    metMaren: false,
+    stage: 0,
+    crystals: 0,
+    ranks: { fire: 1, storm: 1 },
+    regions: { marsh: false, ember: false, caverns: false },
+    bestiary: ["blightling", "hound", "wisp"],
+    lore: ["guardians", "arcana", "whispering", "corruption"],
+    muted: false,
+  };
+  if (origin.id === "shrineborn") { state.maxMana += 15; }
+  if (origin.id === "rootwalker") { state.maxHp += 20; }
+  state.hp = state.maxHp;
+  state.mana = state.maxMana;
+  return state;
+}
+
+export class Game {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ui = new UI();
+    this.audio = audio;
+    this.mode = "boot";
+    this.time = 0;
+    this.hudT = 0;
+    this.timers = [];
+    this.projectiles = [];
+    this.enemyProjectiles = [];
+    this.zones = [];
+    this.orbits = [];
+    this.enemies = [];
+    this.keys = new Set();
+    this.pointerLocked = false;
+    this.lookHold = 0;
+    this.mouseBtn = { left: false, right: false };
+    this.drag = { active: false, x: 0, y: 0 };
+    this.lockHintShown = false;
+    this.overlayReturn = null;
+    this.shakeAmt = 0;
+    this.shakeT = 0;
+    this.shakeDur = 1;
+    this.lastPrompt = "";
+    this.channel = null;
+    this.near = null;
+    this.hitstop = 0;
+    this.bufferedCast = null;
+    this.stepAcc = 0;
+    this.bobT = 0;
+    this.camKick = 0;
+    this.ambT = 6;
+    this.heartT = 0;
+
+    this.saved = this.loadSave();
+    this.look = this.saved?.look ? { ...this.saved.look } : defaultLook();
+    this.state = this.saved || freshState(this.look);
+    this.player = {
+      pos: V(0, 0, 14), vel: V(), rot: Math.PI, maxHp: 100, hp: 100,
+      maxMana: 100, mana: 100, stamina: 100, castCd: 0, fusionCd: 0,
+      invuln: 0, dodgeT: 0, dodgeCd: 0, dodgeDir: V(), shield: 0, shieldT: 0, sprintRamp: 0,
+      slotCd: [0, 0], speedMult: 1, fusionMult: 1, sprinting: false, hurtT: 0,
+      burn: 0, burnTick: 0,
+    };
+    this.cam = { yaw: 0, pitch: 0.17, dist: 7.2, pos: V(0, 3, 20), init: false };
+    this.camTarget = V(0, 1.5, 0);
+    this.lockTarget = null;
+    this.bossActive = false;
+    this.bossAwakened = false;
+    this.bossMaxHp = ENEMIES.terragorn.hp;
+    this.bossHp = this.bossMaxHp;
+    this.bossPhase = 1;
+    this.bossAttackCd = 2.5;
+    this.wolf = null;
+    this.shieldHandle = null;
+    this.bossHintShown = false;
+    this.cinema = null;
+    this.region = "forest";
+    this.wading = false;
+    this.regionSpawnT = {};
+    this.armourHintT = 0;
+    this.envColors = {};
+    for (const id in REGIONS) {
+      const r = REGIONS[id];
+      this.envColors[id] = {
+        fog: new THREE.Color(r.fog), sky: new THREE.Color(r.sky),
+        hemiSky: new THREE.Color(r.hemiSky), hemiGround: new THREE.Color(r.hemiGround),
+        sun: new THREE.Color(r.sun),
+        top: new THREE.Color(r.skyTop), mid: new THREE.Color(r.skyMid), bottom: new THREE.Color(r.skyBottom),
+      };
+    }
+
+    this.setupRenderer();
+    this.setupScene();
+    this.bindUI();
+    this.bindInput();
+    this.resize();
+    window.addEventListener("resize", () => this.resize());
+    this.showTitleScene();
+  }
+
+  /* ---------------- boot ---------------- */
+  loadSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      if (!data || data.version !== 2 || !data.look) return null;
+      const base = freshState({ ...defaultLook(), ...data.look });
+      return { ...base, ...data, look: { ...base.look, ...data.look } };
+    } catch {
+      return null;
+    }
+  }
+
+  save() {
+    if (!this.state) return;
+    this.state.look = { ...this.look };
+    this.state.hp = Math.max(1, Math.round(this.player.hp));
+    this.state.mana = Math.round(this.player.mana);
+    this.state.maxHp = this.player.maxHp;
+    this.state.maxMana = this.player.maxMana;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ ...this.state, savedAt: Date.now() }));
+      this.saved = { ...this.state };
+    } catch { /* storage full or blocked */ }
+  }
+
+  setupRenderer() {
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.85));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 600);
+    this.camera.position.set(0, 3, 20);
+    this.camera.lookAt(0, 1.2, 0);
+    this.composer = new EffectComposer(this.renderer);
+    if ("samples" in this.composer.renderTarget1) {
+      this.composer.renderTarget1.samples = 4;
+      this.composer.renderTarget2.samples = 4;
+    }
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.45, 0.62, 0.9);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+  }
+
+  setupScene() {
+    this.scene.fog = new THREE.FogExp2(0xc9d8c4, 0.0048);
+    this.scene.background = new THREE.Color(0xc9d8c4);
+
+    this.hemi = new THREE.HemisphereLight(0xd9ecff, 0x66705a, 1.0);
+    this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xffe9c8, 2.35);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.camera.left = -34;
+    this.sun.shadow.camera.right = 34;
+    this.sun.shadow.camera.top = 34;
+    this.sun.shadow.camera.bottom = -34;
+    this.sun.shadow.camera.near = 1;
+    this.sun.shadow.camera.far = 160;
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.025;
+    this.scene.add(this.sun);
+    this.scene.add(this.sun.target);
+    const fill = new THREE.DirectionalLight(0xa9c9ff, 0.46);
+    fill.position.set(-30, 22, -18);
+    this.scene.add(fill);
+
+    this.world = new World(this.scene);
+    this.fx = new FX(this.scene);
+
+    this.mage = createMage(this.look);
+    this.mage.setElement(ELEMENTS.fire.color);
+    this.scene.add(this.mage.group);
+
+    this.elder = createElder();
+    this.elder.group.position.set(PLACES.maren.x, heightAt(PLACES.maren.x, PLACES.maren.z), PLACES.maren.z);
+    this.scene.add(this.elder.group);
+
+    this.terragorn = createTerragorn();
+    this.terragorn.group.position.set(PLACES.terragorn.x, heightAt(PLACES.terragorn.x, PLACES.terragorn.z), PLACES.terragorn.z);
+    this.scene.add(this.terragorn.group);
+    this.terragorn.setMode("dormant");
+  }
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.85));
+    this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
+  }
+
+  showTitleScene() {
+    this.mode = "title";
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.resetActorsForTitle();
+    this.ui.closeScreens();
+    this.ui.savedState = this.uiState();
+    this.ui.showTitle(!!this.saved, this.saved?.look?.name);
+    this.ui.showHUD(false);
+    this.ui.showReticle(false);
+    this.ui.setLockOn(null);
+    this.ui.boss(false);
+    this.ui.setPrompt(null);
+    this.ui.letterbox(false);
+    this.camera.position.set(4.4, 3.2, 12.5);
+    this.camera.lookAt(-1.2, 1.4, 3.8);
+  }
+
+  resetActorsForTitle() {
+    this.clearEnemies();
+    this.clearProjectiles();
+    this.clearWolf();
+    this.ui.setCompanion(null);
+    this.player.pos.set(0, heightAt(0, 4), 4);
+    this.player.hp = this.state.maxHp;
+    this.player.mana = this.state.maxMana;
+    this.mage.applyLook(this.look);
+    this.mage.group.position.copy(this.player.pos);
+    this.mage.group.rotation.y = Math.PI;
+    this.mage.anim.speed = 0;
+    this.elder.group.position.set(PLACES.maren.x, heightAt(PLACES.maren.x, PLACES.maren.z), PLACES.maren.z);
+    this.terragorn.group.position.set(PLACES.terragorn.x, heightAt(PLACES.terragorn.x, PLACES.terragorn.z), PLACES.terragorn.z);
+    this.terragorn.setMode("dormant");
+    this.world.setArenaBarrier(false);
+  }
+
+  /* ---------------- interface wiring ---------------- */
+  bindUI() {
+    this.ui.on("newGame", () => this.newGame());
+    this.ui.on("backToTitle", () => this.showTitleScene());
+    this.ui.on("continueGame", () => this.continueGame());
+    this.ui.on("beginGame", () => this.beginGame());
+    this.ui.on("lookChange", (look) => {
+      this.look = { ...look };
+      this.mage.applyLook(look);
+      this.ui.savedState = this.uiState();
+    });
+    this.ui.on("codex", () => this.openCodex());
+    this.ui.on("map", () => this.openMap());
+    this.ui.on("titleCodex", () => this.openCodex());
+    this.ui.on("pause", () => { if (this.mode === "play") this.pause(); });
+    this.ui.on("resume", () => this.resume());
+    this.ui.on("screenClose", () => this.closeOverlay());
+    this.ui.on("saveGame", () => { this.save(); this.ui.toast("Journey saved."); });
+    this.ui.on("toggleMute", () => this.toggleMute());
+    this.ui.on("quitToTitle", () => this.quitToTitle());
+    this.ui.on("loadoutChange", (loadout) => this.setLoadout(loadout));
+    this.ui.on("trainSpell", ({ element }) => this.trainSpell(element));
+    this.ui.on("restoreContinue", () => this.afterRestoreContinue());
+    this.ui.on("keepExploring", () => this.keepExploring());
+    this.ui.on("revive", () => this.revive());
+    this.ui.on("dialogueDone", ({ id }) => this.afterDialogue(id));
+  }
+
+  newGame() {
+    this.look = defaultLook();
+    this.mage.applyLook(this.look);
+    this.mage.setElement(ELEMENTS.fire.color);
+    this.state = freshState(this.look);
+    this.mode = "customize";
+    this.ui.showCustomize(this.look);
+    this.ui.showHUD(false);
+    this.ui.showReticle(false);
+  }
+
+  continueGame() {
+    if (!this.saved) { this.newGame(); return; }
+    this.state = { ...this.saved, look: { ...this.saved.look } };
+    this.look = { ...this.state.look };
+    this.mage.applyLook(this.look);
+    this.startJourney(false);
+  }
+
+  beginGame() {
+    if (this.mode !== "customize") return;
+    const draft = this.ui.lookDraft || this.look;
+    const safeName = (draft.name || "").replace(/[<>&"']/g, "").trim().slice(0, 16);
+    const look = { ...draft, name: safeName || "Aster" };
+    this.look = look;
+    this.state = freshState(look);
+    this.mage.applyLook(look);
+    this.startJourney(true);
+  }
+
+  startJourney(isNew) {
+    this.ui.hideTitle();
+    this.ui.closeScreens();
+    this.mode = "play";
+    this.resetForPlay();
+    this.applyWorldState();
+    this.spawnEnemies();
+    this.syncRegion();
+    this.syncRanks();
+    this.updateCamera(1 / 60);
+    this.ui.showHUD(true);
+    this.ui.showReticle(true);
+    this.ui.letterbox(false);
+    this.ui.setCompanion(this.state.wolf ? "Spirit Wolf" : null, "#7fe2ee");
+    this.ui.setLoadout(this.state.loadout[0], this.state.loadout[1], fusionFor(this.state.loadout[0], this.state.loadout[1]));
+    this.updateQuest();
+    this.updateVitals(true);
+    this.audio.setMuted(!!this.state.muted);
+    this.audio.ambience("forest");
+    this.save();
+    if (isNew) {
+      this.beginDialogue(STORY.intro.map((text) => ({ speaker: "The Whispering Forest", role: "The old wood", text })), "intro");
+    } else {
+      this.ui.toast(`Welcome back, <b>${this.look.name}</b>. The forest kept your place.`, "arcane");
+      this.requestLock();
+    }
+  }
+
+  resetForPlay() {
+    const s = this.state;
+    const origin = ORIGINS.find((o) => o.id === this.look.origin) || ORIGINS[0];
+    this.player.maxHp = s.maxHp;
+    this.player.maxMana = s.maxMana;
+    this.player.hp = clamp(s.hp || s.maxHp, 1, s.maxHp);
+    this.player.mana = clamp(s.mana ?? s.maxMana, 0, s.maxMana);
+    this.player.stamina = 100;
+    this.player.castCd = 0;
+    this.player.fusionCd = 0;
+    this.player.invuln = 1;
+    this.player.burn = 0;
+    this.player.burnTick = 0;
+    this.wadeSeen = false;
+    this.ventHint = false;
+    this.wading = false;
+    this.world.resetRegionHazards();
+    this.player.dodgeT = 0;
+    this.player.shield = 0;
+    this.player.shieldT = 0;
+    this.player.speedMult = origin.id === "stormchased" ? 1.08 : 1;
+    this.player.fusionMult = origin.id === "starreader" ? 0.8 : 1;
+    this.player.pos.set(PLACES.start.x, heightAt(PLACES.start.x, PLACES.start.z), PLACES.start.z);
+    this.player.vel.set(0, 0, 0);
+    this.player.rot = Math.PI;
+    this.player.hp = this.player.maxHp;
+    this.mage.applyLook(this.look);
+    this.mage.setElement(ELEMENTS[s.loadout[0]]?.color || ELEMENTS.fire.color);
+    this.mage.group.position.copy(this.player.pos);
+    this.mage.group.rotation.y = Math.PI;
+    this.mage.anim.speed = 0;
+    this.cam.yaw = 0;
+    this.cam.pitch = 0.17;
+    this.cam.dist = 7.2;
+    this.cam.init = false;
+    this.lockTarget = null;
+    this.bossMaxHp = ENEMIES.terragorn.hp;
+    this.bossHp = this.bossMaxHp;
+    this.bossPhase = 1;
+    this.bossActive = false;
+    this.bossAwakened = !!s.bossDefeated;
+    this.bossAttackCd = 2.5;
+    this.timers = [];
+    this.channel = null;
+    this.zones = [];
+    this.orbits = [];
+    this.clearProjectiles();
+    this.ui.boss(false);
+    this.ui.setPrompt(null);
+    this.ui.showReticle(true);
+    this.terragorn.group.position.set(PLACES.terragorn.x, heightAt(PLACES.terragorn.x, PLACES.terragorn.z), PLACES.terragorn.z);
+    if (!s.bossDefeated) this.terragorn.setMode("dormant");
+  }
+
+  applyWorldState() {
+    const s = this.state;
+    s.blooms.forEach((done, i) => {
+      if (!done) return;
+      const b = this.world.blooms[i];
+      if (!b) return;
+      b.cleansed = true;
+      b.cleanseT = 1.6;
+      b.corrupt.visible = false;
+      b.healed.visible = true;
+      b.light.color.setHex(0xbfffb0);
+      b.light.intensity = 2.2;
+      b.glow.material.opacity = 0.16;
+      b.glow.scale.setScalar(5);
+    });
+    if (s.brambles) {
+      this.world.bramblesBurned = true;
+      this.world.brambleGroup.visible = false;
+    }
+    if (s.gateOpen) {
+      this.world.gateOpen = true;
+      this.world.gateBarrier.visible = false;
+      this.world.gateRuneMat.emissive.setHex(0x6fd8b0);
+    }
+    if (s.vaultOpen) {
+      this.world.vaultOpen = true;
+      this.world.vaultDoor.position.y = -2.1;
+      this.world.vaultDoor.rotation.x = 0.25;
+      this.world.relicSeed.visible = !s.relic;
+      this.world.relicGlow.visible = !s.relic;
+    }
+    if (s.wolf) this.spawnWolf(true);
+    if (s.regions) {
+      for (const id of OUTER_REGIONS) {
+        if (s.regions[id]) this.world.openRegion(id);
+      }
+    }
+    if (s.restored) {
+      this.terragorn.restore();
+      this.world.setArenaBarrier(false);
+      this.bossAwakened = true;
+    } else if (s.bossDefeated) {
+      this.terragorn.setMode("kneel");
+      this.world.setArenaBarrier(false);
+      this.bossAwakened = true;
+    }
+  }
+
+  /* ---------------- input ---------------- */
+  bindInput() {
+    window.addEventListener("keydown", (e) => this.onKeyDown(e));
+    window.addEventListener("keyup", (e) => {
+      this.keys.delete(e.code);
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.player.sprinting = false;
+    });
+    window.addEventListener("blur", () => {
+      this.keys.clear();
+      this.mouseBtn.left = this.mouseBtn.right = false;
+      this.drag.active = false;
+    });
+    document.addEventListener("pointerlockchange", () => {
+      this.pointerLocked = document.pointerLockElement === this.canvas;
+      this.mouseBtn.left = this.mouseBtn.right = false;
+      this.drag.active = false;
+      if (!this.pointerLocked) this.keys.clear();
+      if (!this.pointerLocked && this.mode === "play" && !document.hidden) this.pause();
+    });
+    document.addEventListener("pointerlockerror", () => this.onLockError());
+    // Mouse: LMB looks with the camera alone, RMB turns the mage with the view,
+    // and holding both walks the way the view is pointed. Spells live on 1 / 2.
+    document.addEventListener("mousemove", (e) => {
+      if (this.mode !== "play") return;
+      if (this.pointerLocked) {
+        this.aimMouse(e.movementX, e.movementY);
+        return;
+      }
+      const d = this.drag;
+      if (!d.active) return;
+      const dx = e.clientX - d.x;
+      const dy = e.clientY - d.y;
+      d.x = e.clientX;
+      d.y = e.clientY;
+      this.aimMouse(dx, dy);
+    });
+    this.canvas.addEventListener("mousedown", (e) => {
+      if (this.mode !== "play") return;
+      if (e.button === 1) {
+        e.preventDefault();
+        if (this.lockTarget) this.releaseLock();
+        else this.toggleLock();
+        return;
+      }
+      if (e.button !== 0 && e.button !== 2) return;
+      e.preventDefault();
+      if (e.button === 0) this.mouseBtn.left = true;
+      else this.mouseBtn.right = true;
+      if (!this.pointerLocked) {
+        this.drag = { active: true, x: e.clientX, y: e.clientY };
+        this.requestLock();
+      }
+    });
+    window.addEventListener("mouseup", (e) => {
+      if (e.button === 0) this.mouseBtn.left = false;
+      else if (e.button === 2) this.mouseBtn.right = false;
+      if (!this.mouseBtn.left && !this.mouseBtn.right) this.drag.active = false;
+    });
+    this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    this.canvas.addEventListener("wheel", (e) => {
+      if (this.mode !== "play") return;
+      e.preventDefault();
+      this.cam.dist = clamp(this.cam.dist + Math.sign(e.deltaY) * 0.55, 3.4, 10.5);
+    }, { passive: false });
+  }
+
+  requestLock() {
+    if (this.mode !== "play") return;
+    if (document.pointerLockElement === this.canvas) return;
+    // Ask for a plain lock, never { unadjustedMovement: true } first: browsers
+    // that refuse the raw-input option reject its promise and use up the
+    // click's user gesture doing it, so the plain retry behind it is refused
+    // too and the pointer never locks. A plain lock is what actually works.
+    try {
+      const q = this.canvas.requestPointerLock();
+      if (q && q.catch) q.catch(() => this.onLockError());
+    } catch { this.onLockError(); }
+  }
+
+  onLockError() {
+    this.pointerLocked = false;
+    if (this.mode !== "play" || this.lockHintShown) return;
+    this.lockHintShown = true;
+    this.ui.toast("Mouse capture is off: hold <b>LMB</b> to look, <b>RMB</b> to turn, and <b>1</b> / <b>2</b> to cast.", "arcane");
+  }
+
+  // Turn the view from the mouse and hold off lock-on for a moment, so a
+  // deliberate mouse turn is never pulled back to the target.
+  turnView(dYaw, dPitch) {
+    if (!dYaw && !dPitch) return;
+    this.cam.yaw += dYaw;
+    this.cam.pitch = clamp(this.cam.pitch + dPitch, -0.24, 0.92);
+    this.lookHold = 0.9;
+  }
+
+  // LMB looks; RMB turns the body to wherever the view is pointing.
+  aimMouse(dx, dy) {
+    this.turnView(-dx * 0.0026, dy * 0.0019);
+    if (this.mouseBtn.right) this.faceView();
+  }
+
+  faceView() {
+    const p = this.player;
+    p.rot = Math.atan2(-Math.sin(this.cam.yaw), -Math.cos(this.cam.yaw));
+    this.mage.group.rotation.y = p.rot;
+  }
+
+  // Turn the body toward the mouse-aimed direction before a spell leaves the staff.
+  faceAim() {
+    const lock = this.getLockTarget();
+    const dir = lock
+      ? lock.pos.clone().sub(this.player.pos)
+      : V(-Math.sin(this.cam.yaw), 0, -Math.cos(this.cam.yaw));
+    dir.y = 0;
+    if (dir.lengthSq() < 0.0001) return;
+    this.player.rot = Math.atan2(dir.x, dir.z);
+    this.mage.group.rotation.y = this.player.rot;
+    this.mage.group.updateMatrixWorld(true);
+  }
+
+  onKeyDown(e) {
+    if (e.code === "Tab") e.preventDefault();
+    if (this.ui.dialogueOpen) {
+      if (["Space", "Enter", "KeyE", "Escape"].includes(e.code)) {
+        e.preventDefault();
+        this.ui.advanceDialogue();
+      }
+      return;
+    }
+    if (e.code === "Escape") {
+      if (this.ui.currentScreen === "pause") { this.resume(); return; }
+      if (this.ui.currentScreen === "codex" || this.ui.currentScreen === "map") { this.closeOverlay(); return; }
+      if (!this.ui.currentScreen && this.mode === "play") this.pause();
+      return;
+    }
+    if (this.ui.currentScreen) return;
+    if (this.mode !== "play") return;
+
+    if (["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "ShiftRight"].includes(e.code)) this.keys.add(e.code);
+    if (e.repeat) {
+      if (e.code === "KeyE") return;
+    }
+    switch (e.code) {
+      case "Space":
+        e.preventDefault();
+        this.dodge();
+        break;
+      case "Digit1":
+        this.castSlot(0);
+        break;
+      case "Digit2":
+        this.castSlot(1);
+        break;
+      case "KeyE":
+        this.interact();
+        break;
+      case "KeyF":
+        this.castFusion();
+        break;
+      case "Tab":
+        this.toggleLock();
+        break;
+      case "KeyC":
+        this.openCodex();
+        break;
+      case "KeyM":
+        this.openMap();
+        break;
+      case "KeyP":
+        this.pause();
+        break;
+      default:
+        break;
+    }
+  }
+
+  /* ---------------- screens ---------------- */
+  pause() {
+    if (this.mode !== "play") return;
+    this.mode = "paused";
+    this.bufferedCast = null;
+    this.ui.setPrompt(null);
+    this.ui.showReticle(false);
+    this.ui.setLockOn(null);
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.ui.openPause(this.uiState());
+    this.save();
+    this.audio.ui();
+  }
+
+  resume() {
+    if (this.mode === "title" || this.mode === "customize") return;
+    this.ui.closeScreens();
+    this.mode = "play";
+    this.ui.showHUD(true);
+    this.ui.showReticle(true);
+    this.ui.letterbox(false);
+    this.updateQuest();
+    this.ui.setPrompt(null);
+    this.lastPrompt = "";
+    this.requestLock();
+  }
+
+  openCodex() {
+    this.overlayReturn = this.mode === "title" ? "title" : this.ui.currentScreen === "pause" ? "pause" : "play";
+    this.mode = "paused";
+    this.ui.setPrompt(null);
+    this.ui.showReticle(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.ui.openCodex(this.uiState());
+  }
+
+  openMap() {
+    this.overlayReturn = this.mode === "title" ? "title" : this.ui.currentScreen === "pause" ? "pause" : "play";
+    this.mode = "paused";
+    this.ui.setPrompt(null);
+    this.ui.showReticle(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.ui.openMap(this.uiState());
+  }
+
+  closeOverlay() {
+    const back = this.overlayReturn;
+    this.overlayReturn = null;
+    if (back === "title") {
+      this.mode = "title";
+      this.ui.showScreen("title");
+      this.ui.showHUD(false);
+      this.ui.showReticle(false);
+    } else if (back === "pause") {
+      this.mode = "paused";
+      this.ui.openPause(this.uiState());
+    } else {
+      this.resume();
+    }
+  }
+
+  toggleMute() {
+    this.state.muted = !this.state.muted;
+    this.audio.setMuted(this.state.muted);
+    this.save();
+    if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+  }
+
+  quitToTitle() {
+    this.save();
+    window.location.reload();
+  }
+
+  uiState() {
+    const origin = ORIGINS.find((o) => o.id === this.look.origin) || ORIGINS[0];
+    return {
+      ...this.state,
+      name: this.look.name,
+      origin: origin.name,
+      loadout: [...this.state.loadout],
+      elements: [...this.state.elements],
+      ranks: { ...(this.state.ranks || {}) },
+      regions: { ...(this.state.regions || {}) },
+      area: (REGIONS[this.region] || REGIONS.forest).name,
+      muted: this.state.muted,
+      flowers: this.state.blooms,
+    };
+  }
+
+  /* ---------------- dialogue ---------------- */
+  beginDialogue(lines, id) {
+    this.mode = "paused";
+    this.ui.setPrompt(null);
+    this.ui.showReticle(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.ui.showDialogue({
+      speaker: lines[0]?.speaker || "Elder Maren",
+      role: lines[0]?.role || "",
+      lines,
+      id,
+    });
+  }
+
+  afterDialogue(id) {
+    this.mode = "play";
+    this.ui.showHUD(true);
+    this.ui.showReticle(true);
+    this.ui.letterbox(false);
+    if (id === "intro") {
+      this.ui.toast("Find <b>Elder Maren</b> beside the shrine. Hold <b>LMB</b> to look, <b>RMB</b> to turn, and press <b>1</b> or <b>2</b> to cast.", "arcane");
+      this.save();
+    } else if (id === "maren") {
+      this.state.metMaren = true;
+      this.save();
+      if (this.state.blooms.every(Boolean)) {
+        this.setStage(2);
+        this.ui.toast("The blooms are already quiet. <b>The sanctum gate has awakened.</b>", "arcane");
+      } else {
+        this.setStage(1);
+        this.ui.toast("New quest: <b>Three Dark Blooms</b>. Press M for the map.", "arcane");
+      }
+    }
+    this.requestLock();
+  }
+
+  talkMaren() {
+    if (!this.state.metMaren) {
+      this.beginDialogue(STORY.marenIntro, "maren");
+      return;
+    }
+    let text;
+    if (this.state.stage === 1) {
+      const n = this.state.blooms.filter(Boolean).length;
+      text = STORY.marenHints[Math.min(2, n)];
+    } else if (this.state.stage === 2) text = STORY.marenHints[3];
+    else if (this.state.stage === 3) text = STORY.marenHints[4];
+    else if (this.state.stage === 4) text = STORY.marenHints[5];
+    else if (this.state.stage >= 5) text = STORY.marenAfter[Math.floor(Math.random() * STORY.marenAfter.length)];
+    else text = STORY.marenHints[0];
+    this.beginDialogue([{ speaker: "Elder Maren", role: "Keeper of the Glade", text }], "marenHint");
+  }
+
+  setStage(n) {
+    if (n > this.state.stage) this.state.stage = n;
+    this.updateQuest();
+    this.save();
+  }
+
+  updateQuest() {
+    this.ui.setQuest(this.state.stage, {
+      cleansed: this.state.blooms.filter(Boolean).length,
+      bossHp: (this.bossHp / this.bossMaxHp) * 100,
+      restored: this.state.restored,
+    });
+  }
+
+  /* ---------------- gameplay loop ---------------- */
+  start() {
+    this.lastFrame = performance.now();
+    const loop = () => {
+      requestAnimationFrame(loop);
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+      this.lastFrame = now;
+      this.tick(dt);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  tick(dt) {
+    // Short hit pauses give heavy casts their weight.
+    if (this.hitstop > 0) {
+      this.hitstop = Math.max(0, this.hitstop - dt);
+      dt *= 0.2;
+    }
+    this.time += dt;
+    if (this.mode === "play") this.updatePlay(dt);
+    else if (this.mode === "cinematic") this.updateCinematic(dt);
+    else if (this.mode === "title") this.updateTitle(dt);
+    else if (this.mode === "customize") this.updateCustomize(dt);
+
+    if (this.mode === "play" || this.mode === "cinematic") {
+      this.updateTimers(dt);
+      this.shakeT = Math.max(0, this.shakeT - dt);
+    }
+
+    this.world.update(dt, this.time);
+    this.fx.update(dt);
+    this.elder.update(dt);
+    this.terragorn.update(dt);
+    this.mage.update(dt);
+    this.updateSun();
+    this.updateHUD(dt);
+    this.composer.render();
+  }
+
+  updateSun() {
+    const c = this.player.pos;
+    this.sun.position.set(c.x + 30, c.y + 50, c.z + 24);
+    this.sun.target.position.set(c.x, c.y + 1, c.z);
+    this.sun.target.updateMatrixWorld();
+  }
+
+  updateTitle(dt) {
+    const a = 0.55 + Math.sin(this.time * 0.07) * 0.22;
+    const r = 8.6;
+    const y = heightAt(0, 4);
+    const cx = Math.sin(a) * r + 1.0, cz = Math.cos(a) * r + 4.0;
+    this.camera.position.set(cx, Math.max(y + 3.3, heightAt(cx, cz) + 2.0), cz);
+    this.camera.lookAt(-1.1, y + 1.5, 3.9);
+    this.player.pos.set(0, y, 4);
+    this.mage.group.position.copy(this.player.pos);
+    this.mage.group.rotation.y = Math.PI + Math.sin(this.time * 0.12) * 0.16;
+    this.mage.anim.speed = 0;
+  }
+
+  updateCustomize(dt) {
+    this.mage.group.rotation.y = 0.32 + Math.sin(this.time * 0.42) * 0.38;
+    this.mage.group.position.set(0, heightAt(0, 4), 4);
+    this.player.pos.copy(this.mage.group.position);
+    this.mage.anim.speed = 0;
+    const y = heightAt(0, 4);
+    this.camera.position.set(2.1, y + 1.85, y * 0 + 8.6);
+    this.camera.lookAt(-1.15, y + 1.12, 4.3);
+  }
+
+  updateCinematic(dt) {
+    const c = this.cinema;
+    if (!c) { this.mode = "play"; return; }
+    c.t += dt;
+    const k = clamp(c.t / c.duration, 0, 1);
+    c.fn(k);
+    if (k >= 1) {
+      this.cinema = null;
+      if (c.onDone) c.onDone();
+    }
+  }
+
+  beginCinema(duration, fn, onDone) {
+    this.mode = "cinematic";
+    this.cinema = { t: 0, duration, fn, onDone };
+  }
+
+  updateTimers(dt) {
+    for (let i = this.timers.length - 1; i >= 0; i--) {
+      const t = this.timers[i];
+      t.t -= dt;
+      if (t.t <= 0) {
+        this.timers.splice(i, 1);
+        try { t.fn(); } catch (err) { console.error(err); }
+      }
+    }
+  }
+
+  later(fn, delayMs) {
+    this.timers.push({ t: delayMs / 1000, fn });
+  }
+
+  updatePlay(dt) {
+    this.lookHold = Math.max(0, this.lookHold - dt);
+    this.updateAmbient(dt);
+    this.updateEnvironment(dt);
+    this.updateRegionSpawns(dt);
+    this.updatePlayer(dt);
+    this.updateRegionHazards(dt);
+    this.updateProjectiles(dt);
+    this.updateEnemyProjectiles(dt);
+    this.updateZones(dt);
+    this.updateOrbits(dt);
+    for (const e of [...this.enemies]) this.updateEnemy(e, dt);
+    this.updateBoss(dt);
+    this.updateWolf(dt);
+    this.updateInteractions();
+    this.updateCamera(dt);
+    this.updateBossHud();
+    this.checkBossTrigger();
+    this.checkAutoStage();
+    if (this.mage.staff) this.mage.staff.updateMatrixWorld();
+  }
+
+  updateAmbient(dt) {
+    this.ambT -= dt;
+    if (this.ambT > 0) return;
+    this.ambT = 6 + Math.random() * 9;
+    if (this.audio.ambientKey === "forest") this.audio.chirp();
+  }
+
+  updatePlayer(dt) {
+    const p = this.player;
+    p.castCd = Math.max(0, p.castCd - dt);
+    p.slotCd[0] = Math.max(0, p.slotCd[0] - dt);
+    p.slotCd[1] = Math.max(0, p.slotCd[1] - dt);
+    this.camKick = Math.max(0, this.camKick - dt * 4.5);
+    if (this.bufferedCast) {
+      const b = this.bufferedCast;
+      b.ttl -= dt;
+      if (p.castCd <= 0 && (p.slotCd[b.slot] || 0) <= 0) {
+        this.bufferedCast = null;
+        this.castSlot(b.slot);
+      } else if (b.ttl <= 0) {
+        this.bufferedCast = null;
+      }
+    }
+    p.fusionCd = Math.max(0, p.fusionCd - dt);
+    p.invuln = Math.max(0, p.invuln - dt);
+    p.dodgeT = Math.max(0, p.dodgeT - dt);
+    p.dodgeCd = Math.max(0, p.dodgeCd - dt);
+    p.shieldT = Math.max(0, p.shieldT - dt);
+    if (p.shieldT <= 0 && p.shield > 0) {
+      p.shield = 0;
+      if (this.shieldHandle) { this.shieldHandle.kill(); this.shieldHandle = null; }
+    }
+    // Enough regen to keep the two-rune rhythm going through a boss fight; fusions still bite.
+    p.mana = Math.min(p.maxMana, p.mana + dt * 20);
+    p.burn = Math.max(0, p.burn - dt);
+    if (p.burn > 0) {
+      p.burnTick += dt;
+      if (p.burnTick >= 0.6) {
+        p.burnTick = 0;
+        this.burnPlayer(4);
+      }
+    }
+
+    let ix = 0, iz = 0;
+    if (!this.channel) {
+      if (this.keys.has("KeyD")) ix += 1;
+      if (this.keys.has("KeyA")) ix -= 1;
+      if (this.keys.has("KeyW")) iz += 1;
+      if (this.keys.has("KeyS")) iz -= 1;
+      // Both mouse buttons held: walk the way the view is pointed.
+      if (this.mouseBtn.left && this.mouseBtn.right) iz += 1;
+    }
+    const forward = V(-Math.sin(this.cam.yaw), 0, -Math.cos(this.cam.yaw));
+    const right = V(Math.cos(this.cam.yaw), 0, -Math.sin(this.cam.yaw));
+    const wish = forward.multiplyScalar(iz).add(right.multiplyScalar(ix));
+    if (wish.lengthSq() > 0) wish.normalize();
+
+    const moving = wish.lengthSq() > 0.01;
+    const wantSprint = (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) && moving && !this.channel && p.stamina > 0.5;
+    // The run ramps up rather than snapping, so a long sprint feels earned.
+    p.sprintRamp = Math.max(0, Math.min(1, (p.sprintRamp || 0) + (wantSprint ? dt * 1.7 : -dt * 5)));
+    p.sprinting = wantSprint && p.sprintRamp > 0.15;
+    const wading = (this.wading = this.world.wadingAt(p.pos.x, p.pos.z));
+    if (wading && !this.wadeSeen) {
+      this.wadeSeen = true;
+      this.ui.toast("Black water <b>drags at your stride</b>.", "warn");
+    }
+    const base = (4.5 + 4.1 * p.sprintRamp) * p.speedMult * (wading ? 0.62 : 1);
+    if (p.sprinting) p.stamina = Math.max(0, p.stamina - dt * (12 + 8 * p.sprintRamp));
+    else p.stamina = Math.min(100, p.stamina + dt * (moving ? 12 : 22));
+
+    let target = wish.multiplyScalar(base);
+    if (p.dodgeT > 0) target = p.dodgeDir.clone().multiplyScalar(14);
+    const accel = p.dodgeT > 0 ? 6 : wantSprint ? 10 : 14;
+    p.vel.lerp(target, Math.min(1, dt * accel));
+    if (!moving && p.dodgeT <= 0) p.vel.multiplyScalar(Math.max(0, 1 - dt * (10 + 2 * p.sprintRamp)));
+
+    p.pos.addScaledVector(p.vel, dt);
+    p.pos.y = heightAt(p.pos.x, p.pos.z);
+    this.world.resolveCollisions(p.pos, 0.45);
+    p.pos.y = heightAt(p.pos.x, p.pos.z);
+
+    // keep out of the guardian
+    if (this.bossActive) {
+      const bp = this.terragorn.group.position;
+      const d = dist2(p.pos.x, p.pos.z, bp.x, bp.z);
+      if (d < 4.2 && d > 0.001) {
+        const push = (4.2 - d);
+        p.pos.x += ((p.pos.x - bp.x) / d) * push;
+        p.pos.z += ((p.pos.z - bp.z) / d) * push;
+      }
+      const arenaD = dist2(p.pos.x, p.pos.z, PLACES.arena.x, PLACES.arena.z);
+      if (arenaD > 21.5) {
+        const k = 21.5 / arenaD;
+        p.pos.x = PLACES.arena.x + (p.pos.x - PLACES.arena.x) * k;
+        p.pos.z = PLACES.arena.z + (p.pos.z - PLACES.arena.z) * k;
+        this.ui.toast("The corruption seals the arena. <b>Finish the fight.</b>", "warn");
+      }
+    }
+
+    const speed = Math.hypot(p.vel.x, p.vel.z);
+    this.stepAcc += speed * dt;
+    if (speed > 0.7 && !this.channel) {
+      const stride = p.sprinting ? 1.95 : 1.5;
+      if (this.stepAcc >= stride) {
+        this.stepAcc = 0;
+        this.audio.step(p.sprinting);
+        const foot = p.pos.clone().add(V(0, 0.06, 0));
+        // Each region answers a footstep its own way.
+        if (this.wading) {
+          this.fx.ring(foot, 0xbfe6d0, 1.7, 0.5);
+          this.fx.burst(foot, 0x9fd0b4, 6, 1.4, 0.12, 0.18);
+        } else if (this.region === "marsh") {
+          this.fx.ring(foot, 0xaee0c0, 1.1, 0.45);
+          this.fx.burst(foot, 0x8fc4a4, 3, 0.9, 0.1, -0.1);
+        } else if (this.region === "ember") {
+          this.fx.burst(foot, 0xd9b48c, 4, 1.1, 0.12, 0.2);
+        } else if (this.region === "caverns") {
+          this.fx.burst(foot, 0xbfeaff, 3, 0.9, 0.1, 0.6);
+        } else {
+          this.fx.burst(foot, 0xd8dcc0, 3, 0.7, 0.06, -0.4);
+        }
+      }
+    } else {
+      this.stepAcc = 0;
+    }
+    if (speed > 0.4) {
+      const targetRot = Math.atan2(p.vel.x, p.vel.z);
+      p.rot = angleLerp(p.rot, targetRot, 1 - Math.exp(-dt * 10));
+    } else if (!this.channel && !this.mouseBtn.left) {
+      // Standing still, the mage turns with the view (unless LMB is just looking).
+      const aimRot = Math.atan2(-Math.sin(this.cam.yaw), -Math.cos(this.cam.yaw));
+      p.rot = angleLerp(p.rot, aimRot, 1 - Math.exp(-dt * 8));
+    }
+    p.hurtT = Math.max(0, p.hurtT - dt);
+    this.armourHintT = Math.max(0, this.armourHintT - dt);
+
+    this.mage.group.position.copy(p.pos);
+    this.mage.group.rotation.y = p.rot;
+    this.mage.anim.speed = speed;
+    this.mage.anim.hurtT = Math.max(this.mage.anim.hurtT, p.hurtT);
+    this.camTarget.copy(p.pos).add(V(0, 1.55, 0));
+    if (this.channel) this.updateChannel(dt);
+  }
+
+  updateRegionHazards(dt) {
+    const p = this.player;
+    for (const v of this.world.emberVents) {
+      const d = Math.hypot(p.pos.x - v.x, p.pos.z - v.z);
+      const was = v.wasActive;
+      v.wasActive = v.active;
+      if (!v.active) {
+        v.scorched = false;
+        continue;
+      }
+      if (!was && d < 38) {
+        const pos = V(v.x, heightAt(v.x, v.z) + 0.2, v.z);
+        this.fx.ring(pos, 0xff7a3c, 2.4, 0.45);
+        this.fx.burst(pos.clone().setY(pos.y + 0.4), 0xff8a4c, 22, 4.5, 0.22, -1.2);
+        this.fx.flash(pos.clone().setY(pos.y + 0.9), 0xff8a4c, 4, 0.35, 8);
+        this.audio.cast("fire");
+      }
+      if (!v.scorched && d < v.r && p.invuln <= 0) {
+        v.scorched = true;
+        this.hurtPlayer(Math.round(9 * REGIONS.ember.dmg), V(v.x, 0, v.z));
+        p.burn = Math.max(p.burn, 2.4);
+        p.burnTick = 0;
+        if (!this.ventHint) {
+          this.ventHint = true;
+          this.ui.toast("Ember vents <b>warn, then burn</b>. Step clear.", "warn");
+        }
+      }
+    }
+    for (const c of this.world.crystalClusters) {
+      if (c.alive) continue;
+      c.regrow -= dt;
+      if (c.regrow <= 0) {
+        this.world.setCrystal(c, true);
+        this.fx.ring(V(c.x, heightAt(c.x, c.z) + 0.1, c.z), 0xbfeaf2, 2.0, 0.6);
+      }
+    }
+  }
+
+  dodge() {
+    const p = this.player;
+    if (p.dodgeCd > 0 || p.stamina < 24 || this.channel) return;
+    const ix = (this.keys.has("KeyD") ? 1 : 0) - (this.keys.has("KeyA") ? 1 : 0);
+    const iz = (this.keys.has("KeyW") ? 1 : 0) - (this.keys.has("KeyS") ? 1 : 0);
+    const dir = V(
+      -Math.sin(this.cam.yaw) * iz + Math.cos(this.cam.yaw) * ix, 0,
+      -Math.cos(this.cam.yaw) * iz - Math.sin(this.cam.yaw) * ix,
+    );
+    if (dir.lengthSq() < 0.01) dir.set(Math.sin(this.cam.yaw), 0, Math.cos(this.cam.yaw));
+    dir.normalize();
+    p.dodgeDir.copy(dir);
+    p.dodgeT = 0.32;
+    p.dodgeCd = 0.55;
+    p.invuln = Math.max(p.invuln, 0.55);
+    p.stamina -= 24;
+    const from = p.pos.clone().add(V(0, 0.3, 0));
+    this.fx.streak(from, p.pos.clone().addScaledVector(dir, 5), 0xd8f0ff, 0.18, 0.3);
+    this.fx.ring(p.pos.clone().setY(p.pos.y + 0.08), 0xd8f0ff, 1.5, 0.3);
+    this.camKick = Math.min(0.2, this.camKick + 0.08);
+    this.audio.ward();
+  }
+
+  updateCamera(dt) {
+    const p = this.player;
+    const yaw = this.cam.yaw;
+    const fwd = V(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const right = V(Math.cos(yaw), 0, -Math.sin(yaw));
+    const focus = p.pos.clone().add(V(0, 1.42, 0)).addScaledVector(fwd, 1.7).addScaledVector(right, 0.18);
+    const lock = this.getLockTarget();
+    // Lock-on frames the target, but never overrides a mouse turn just made.
+    if (lock && this.lookHold <= 0) {
+      const dx = lock.pos.x - p.pos.x;
+      const dz = lock.pos.z - p.pos.z;
+      const desiredYaw = Math.atan2(-dx, -dz);
+      this.cam.yaw = angleLerp(this.cam.yaw, desiredYaw, 1 - Math.exp(-dt * 3.2));
+      focus.lerp(lock.pos, 0.32);
+    }
+    const cy = this.cam.yaw;
+    const cyRight = V(Math.cos(cy), 0, -Math.sin(cy));
+    const horiz = Math.cos(this.cam.pitch) * this.cam.dist;
+    const desired = focus.clone()
+      .add(V(Math.sin(cy) * horiz, Math.sin(this.cam.pitch) * this.cam.dist + 0.3, Math.cos(cy) * horiz))
+      .addScaledVector(cyRight, 0.8);
+    desired.y = Math.max(desired.y, heightAt(desired.x, desired.z) + 0.65);
+    // Keep the camera out of hills when the player backs into a slope.
+    const boom = desired.clone().sub(focus);
+    for (let i = 1; i <= 8; i++) {
+      const q = focus.clone().addScaledVector(boom, i / 8);
+      if (q.y < heightAt(q.x, q.z) + 0.5) {
+        desired.copy(focus.clone().addScaledVector(boom, Math.max(0.3, (i - 1) / 8)));
+        desired.y = Math.max(desired.y, heightAt(desired.x, desired.z) + 0.55);
+        break;
+      }
+    }
+    if (!this.cam.init) {
+      this.cam.pos.copy(desired);
+      this.cam.init = true;
+    } else {
+      this.cam.pos.lerp(desired, 1 - Math.exp(-dt * 8));
+    }
+    const pos = this.cam.pos.clone();
+    if (this.camKick > 0) {
+      const away = pos.clone().sub(focus).setY(0);
+      if (away.lengthSq() > 0.0001) pos.addScaledVector(away.normalize(), this.camKick * 0.5);
+    }
+    const moveSpeed = Math.hypot(p.vel.x, p.vel.z);
+    this.bobT += dt * moveSpeed * 1.6;
+    const bob = Math.min(1, moveSpeed / 6.5) * 0.03;
+    pos.y += Math.sin(this.bobT * 2) * bob;
+    pos.x += Math.cos(this.bobT) * bob * 0.5;
+    if (!this.restoreFov) {
+      const targetFov = p.sprinting ? 63 : 58;
+      if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+        this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 5);
+        this.camera.updateProjectionMatrix();
+      }
+    }
+    if (this.shakeT > 0) {
+      const s = this.shakeAmt * (this.shakeT / this.shakeDur);
+      pos.x += (Math.random() - 0.5) * s;
+      pos.y += (Math.random() - 0.5) * s;
+      pos.z += (Math.random() - 0.5) * s;
+    }
+    this.camera.position.copy(pos);
+    this.camera.lookAt(focus);
+    this.camTarget.copy(focus);
+  }
+
+  updateHUD(dt) {
+    this.updateLockOnUi();
+    this.hudT += dt;
+    if (this.hudT < 0.09) return;
+    this.hudT = 0;
+    if (this.mode === "title" || this.mode === "customize") return;
+    this.updateVitals();
+    const fusion = fusionFor(this.state.loadout[0], this.state.loadout[1]);
+    if (fusion) this.ui.setFusionCooldown(this.player.fusionCd);
+    this.ui.setRuneCooldown(0, this.player.slotCd[0]);
+    this.ui.setRuneCooldown(1, this.player.slotCd[1]);
+    const hpFrac = this.player.hp / Math.max(1, this.player.maxHp);
+    if (hpFrac < 0.32 && hpFrac > 0) {
+      this.heartT -= dt;
+      if (this.heartT <= 0) { this.heartT = 0.9; this.audio.heartbeat(hpFrac < 0.16); }
+    }
+    const lock = this.getLockTarget();
+    this.ui.reticleEl.classList.toggle("lock", !!lock);
+    // Warn on the reticle when a bolt would snap to someone, before locking.
+    this.ui.reticleEl.classList.toggle("hot", !lock && this.targetCandidates(0.965, 26).length > 0);
+    this.ui.reticleEl.classList.toggle("show", this.mode === "play");
+  }
+
+  // Draw the lock bracket over the held target every frame, not on the slow HUD tick.
+  updateLockOnUi() {
+    const lock = this.mode === "play" ? this.getLockTarget() : null;
+    if (!lock) { this.ui.setLockOn(null); return; }
+    const v = lock.pos.clone().project(this.camera);
+    if (v.z > 1 || Math.abs(v.x) > 1.25 || Math.abs(v.y) > 1.3) { this.ui.setLockOn(null); return; }
+    const dist = lock.pos.distanceTo(this.player.pos);
+    this.ui.setLockOn({
+      x: (v.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+      size: clamp(520 / Math.max(2, dist), 26, 104),
+      dist,
+      name: lock.kind === "boss" ? "Terragorn" : (ENEMIES[lock.ref.type]?.name || "Foe"),
+      boss: lock.kind === "boss",
+    });
+  }
+
+  updateVitals(force = false) {
+    const origin = ORIGINS.find((o) => o.id === this.look.origin) || ORIGINS[0];
+    this.ui.setVitals({
+      level: this.state.level,
+      name: this.look.name || "Aster",
+      origin: origin.name,
+      hp: this.player.hp,
+      maxHp: this.player.maxHp,
+      mana: this.player.mana,
+      maxMana: this.player.maxMana,
+      stamina: this.player.stamina,
+      crystals: this.state.crystals,
+    });
+  }
+
+  checkBossTrigger() {
+    if (this.bossAwakened || this.state.bossDefeated || !this.state.gateOpen) return;
+    if (dist2(this.player.pos.x, this.player.pos.z, PLACES.arena.x, PLACES.arena.z) < 20) {
+      this.startBossFight();
+    }
+  }
+
+  checkAutoStage() {
+    if (this.state.stage === 0 && this.state.metMaren) this.setStage(1);
+    if (this.state.stage <= 1 && this.state.blooms.every(Boolean)) this.setStage(2);
+  }
+
+  /* ---------------- aim & lock ---------------- */
+  combatTargets() {
+    const out = this.enemies
+      .filter((e) => !e.dead && !e.dying)
+      .map((e) => ({
+        kind: "enemy", ref: e,
+        pos: e.char.group.position.clone().add(V(0, e.char.height * 0.55, 0)),
+        radius: e.radius,
+      }));
+    if (this.bossActive && !this.state.bossDefeated) {
+      out.push({ kind: "boss", ref: null, pos: this.terragorn.coreWorld(V()), radius: 2.6 });
+    }
+    return out;
+  }
+
+  getLockTarget() {
+    if (!this.lockTarget) return null;
+    if (this.lockTarget.kind === "enemy") {
+      const e = this.lockTarget.ref;
+      if (!e || e.dead || e.dying) { this.lockTarget = null; return null; }
+      const pos = e.char.group.position.clone().add(V(0, e.char.height * 0.55, 0));
+      if (pos.distanceTo(this.player.pos) > 42) { this.lockTarget = null; return null; }
+      return { kind: "enemy", ref: e, pos, radius: e.radius };
+    }
+    if (this.lockTarget.kind === "boss" && this.bossActive) {
+      const pos = this.terragorn.coreWorld(V());
+      if (pos.distanceTo(this.player.pos) > 40) { this.lockTarget = null; return null; }
+      return { kind: "boss", ref: null, pos, radius: 2.6 };
+    }
+    this.lockTarget = null;
+    return null;
+  }
+
+  // Foes in front of the staff, ranked by how near they sit to the crosshair
+  // rather than by raw distance — you lock what you are looking at.
+  targetCandidates(cone = 0.55, maxDist = 34) {
+    // Measured from the camera's view ray, so the crosshair, not the horizon, is the centre.
+    const fwd = this.camera.getWorldDirection(V());
+    const eye = this.camera.position;
+    const out = [];
+    for (const t of this.combatTargets()) {
+      const to = t.pos.clone().sub(eye);
+      const dist = to.length();
+      if (dist < 1 || dist > maxDist) continue;
+      const dot = to.normalize().dot(fwd);
+      // A wide foe counts when the crosshair rests on its flank, not only its centre.
+      const ratio = Math.min(0.85, t.radius / dist);
+      const slack = 1 - Math.sqrt(1 - ratio * ratio);
+      if (dot < cone - slack) continue;
+      out.push({ ...t, dist, dot: dot + slack });
+    }
+    return out.sort((a, b) => (b.dot * 3 - b.dist / maxDist) - (a.dot * 3 - a.dist / maxDist));
+  }
+
+  isLockedTarget(t) {
+    const cur = this.lockTarget;
+    if (!cur || !t) return false;
+    if (cur.kind === "boss" || t.kind === "boss") return cur.kind === t.kind;
+    return cur.ref === t.ref;
+  }
+
+  lockOnto(t, silent = false) {
+    if (!t) return;
+    this.lockTarget = { kind: t.kind, ref: t.ref };
+    this.lookHold = 0;
+    if (!silent) this.audio.ui();
+  }
+
+  releaseLock() {
+    if (!this.lockTarget) return;
+    this.lockTarget = null;
+    this.audio.deny();
+  }
+
+  // Tab takes the target nearest the crosshair, and moving it again walks the
+  // pack in view order. A lone held target releases, so Tab stays a toggle.
+  toggleLock() {
+    const cands = this.targetCandidates();
+    if (!cands.length) {
+      this.releaseLock();
+      this.audio.deny();
+      return;
+    }
+    const idx = cands.findIndex((t) => this.isLockedTarget(t));
+    if (idx === -1) this.lockOnto(cands[0]);
+    else if (cands.length === 1) this.releaseLock();
+    else this.lockOnto(cands[(idx + 1) % cands.length]);
+  }
+
+  aim() {
+    this.mage.group.updateMatrixWorld(true);
+    const origin = this.mage.staff.localToWorld(V(0, 1.42, 0));
+    const lock = this.getLockTarget();
+    if (lock) {
+      const dir = lock.pos.clone().sub(origin).normalize();
+      return { origin, dir, point: lock.pos.clone(), lock };
+    }
+    // Soft aim: a bolt loosed close to a foe still travels to it, so a quick
+    // flick or a moving target does not swallow the shot.
+    const assist = this.targetCandidates(0.965, 26)[0];
+    if (assist) {
+      const dir = assist.pos.clone().sub(origin).normalize();
+      return { origin, dir, point: assist.pos.clone(), lock: null, assist };
+    }
+    this._ray = this._ray || new THREE.Raycaster();
+    this._ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+    const point = this.camera.position.clone().addScaledVector(this._ray.ray.direction, 30);
+    const dir = point.clone().sub(origin).normalize();
+    return { origin, dir, point, lock: null };
+  }
+
+  groundAlong(origin, dir, maxDist = 34) {
+    let p = origin.clone();
+    for (let d = 1.5; d < maxDist; d += 0.6) {
+      p = origin.clone().addScaledVector(dir, d);
+      if (p.y <= heightAt(p.x, p.z) + 0.25) {
+        return V(p.x, heightAt(p.x, p.z) + 0.08, p.z);
+      }
+    }
+    p = origin.clone().addScaledVector(dir, Math.min(maxDist, 22));
+    return V(p.x, heightAt(p.x, p.z) + 0.08, p.z);
+  }
+
+  aimGround(maxDist) {
+    const lock = this.getLockTarget();
+    if (lock) return V(lock.pos.x, heightAt(lock.pos.x, lock.pos.z) + 0.08, lock.pos.z);
+    const a = this.aim();
+    return this.groundAlong(a.origin, a.dir, maxDist);
+  }
+
+  /* ---------------- casting ---------------- */
+  castSlot(slot) {
+    if (this.mode !== "play" || this.channel) return;
+    const p = this.player;
+    if (p.castCd > 0 || (p.slotCd[slot] || 0) > 0) {
+      // Buffer the press so a cast on the tail of the cooldown still fires.
+      this.bufferedCast = { slot, ttl: 0.34 };
+      return;
+    }
+    const id = this.state.loadout[slot];
+    if (!id) return;
+    const e = ELEMENTS[id];
+    if (!e) return;
+    if (this.player.mana < e.spell.cost) {
+      this.ui.toast("Not enough mana. The glade can restore you.", "warn");
+      this.audio.deny();
+      return;
+    }
+    this.faceAim();
+    const a = this.aim();
+    const origin = a.origin.clone().addScaledVector(a.dir, 0.5);
+    this.player.mana -= e.spell.cost;
+    this.player.castCd = 0.34;
+    this.player.slotCd[slot] = e.spell.cd || 0.34;
+    this.bufferedCast = null;
+    const feel = e.spell;
+    const power = Math.round(feel.power * this.damageScale() * this.rankPower(id));
+    this.mage.setElement(e.color);
+    if (this.mage.setRankGlow) this.mage.setRankGlow(this.rankOf(id));
+    this.mage.cast("bolt");
+    this.ui.flashRune(slot);
+    this.audio.cast(id);
+    // Weight lives in the cast: stone shoves the camera, storm barely stirs it.
+    this.camKick = Math.min(0.34, this.camKick + (feel.kick ?? 0.1));
+    this.fx.flash(origin.clone(), e.color, feel.flare ?? 2.4, 0.18, 4.5);
+    this.fx.ring(this.player.pos.clone().setY(this.player.pos.y + 0.08), e.color, 1.15 + (feel.flare ?? 2.4) * 0.06, 0.35);
+    this.fx.streak(origin, origin.clone().addScaledVector(a.dir, 1.2), e.color, 0.06, 0.12);
+
+    if (id === "earth") {
+      const p = this.groundAlong(origin, a.dir, 9);
+      this.fx.ring(p, e.color, 3.4, 0.5);
+      this.fx.burst(p, e.color, 18, 5, 0.22);
+      this.fx.burst(p.clone().add(V(0, 0.2, 0)), 0x6a8a4a, 10, 3, 0.24);
+      this.damageInRadius(p, 3.3, power, { color: e.color });
+      this.shake(0.18, 0.2);
+    } else if (id === "light") {
+      const end = this.groundAlong(origin, a.dir, 45);
+      this.fx.beam(origin, end, e.color, 0.22, 0.4);
+      this.damageLine(origin, end, 1.7, power, { color: e.color });
+      this.fx.impact(end, e.color, 0.9);
+    } else {
+      this.spawnProjectile({ origin, dir: a.dir, speed: e.spell.speed, color: e.color, damage: power, radius: e.spell.radius, element: id, lock: a.lock, spin: e.spell.spin, trail: e.spell.trail });
+    }
+    this.updateVitals();
+  }
+
+  castFusion() {
+    if (this.mode !== "play" || this.channel) return;
+    const f = fusionFor(this.state.loadout[0], this.state.loadout[1]);
+    if (!f) {
+      this.ui.toast("No fusion is ready. Two Attunements are needed.", "warn");
+      this.audio.deny();
+      return;
+    }
+    if (this.player.fusionCd > 0) {
+      this.ui.toast(`Fusion recharging · ${Math.ceil(this.player.fusionCd)}s`, "warn");
+      this.audio.deny();
+      return;
+    }
+    if (this.player.mana < f.cost) {
+      this.ui.toast("Not enough mana for a fusion.", "warn");
+      this.audio.deny();
+      return;
+    }
+    this.player.mana -= f.cost;
+    this.player.fusionCd = f.cooldown * this.player.fusionMult;
+    this.faceAim();
+    this.mage.cast("fusion");
+    this.audio.fusion();
+    this.shake(0.22, 0.35);
+    this.ui.flash(f.css, 0.12, 380);
+    this.castFusionKind(f);
+    this.updateVitals();
+  }
+
+  castFusionKind(f) {
+    const a = this.aim();
+    const ground = this.aimGround(34);
+    const color = f.color;
+    f = { ...f, power: Math.round(f.power * this.damageScale()) };
+    switch (f.kind) {
+      case "meteor": {
+        for (let i = 0; i < f.hits; i++) {
+          this.later(() => {
+            const p = ground.clone().add(V((i - 1) * 2.7, 0, (i % 2 ? 1 : -1) * 2.1));
+            p.y = heightAt(p.x, p.z) + 0.1;
+            const from = p.clone().add(V(2.5, 17, 7));
+            this.fx.fallingStar(from, p, color, 0.55, () => {
+              this.damageInRadius(p, f.radius, f.power, { color, crit: true, burn: true });
+              this.fx.nova(p, color, f.radius, 0xffe0b0);
+              this.shake(0.35, 0.4);
+              this.audio.boom();
+            });
+          }, i * 190);
+        }
+        this.ui.toast(`<b>${f.name}</b>`, "arcane");
+        break;
+      }
+      case "vortex": {
+        this.spawnZone(ground, f.radius, 4.4, f.power, { color, tick: 0.75, pull: 5, slow: 0.6 });
+        this.fx.zone(ground, color, f.radius, 4.4, 0x8a4cff);
+        this.fx.nova(ground, color, f.radius * 0.8);
+        break;
+      }
+      case "burst": {
+        const p = this.groundAlong(a.origin, a.dir, 10);
+        this.damageInRadius(p, f.radius, f.power, { color, burn: true });
+        this.fx.nova(p, color, f.radius, 0xffd0a0);
+        this.fx.burst(p, 0xffb070, 34, 8, 0.3);
+        this.shake(0.45, 0.45);
+        this.audio.boom();
+        break;
+      }
+      case "nova": {
+        const p = this.player.pos.clone().setY(this.player.pos.y + 0.5);
+        this.damageInRadius(p, f.radius, f.power, { color });
+        this.healPlayer(f.heal || 0, false);
+        this.fx.nova(p, color, f.radius, 0xfff0c0);
+        this.fx.heal(p, color, 2.4);
+        this.ui.flash("#fff4d8", 0.22, 500);
+        break;
+      }
+      case "dash": {
+        const gdir = V(a.dir.x, 0, a.dir.z).normalize();
+        const start = this.player.pos.clone();
+        this.player.invuln = 0.8;
+        for (let i = 1; i <= 4; i++) {
+          this.later(() => {
+            const p = start.clone().addScaledVector(gdir, i * 2.1);
+            p.y = heightAt(p.x, p.z) + 0.2;
+            this.damageInRadius(p, 2.8, f.power, { color, burn: true });
+            this.fx.ring(p, color, 2.8, 0.4);
+            this.fx.burst(p, color, 8, 3, 0.18);
+          }, i * 45);
+        }
+        const end = start.clone().addScaledVector(gdir, 8.6);
+        end.y = heightAt(end.x, end.z);
+        this.player.pos.copy(end);
+        this.world.resolveCollisions(this.player.pos, 0.45);
+        this.fx.streak(start.clone().add(V(0, 1, 0)), end.clone().add(V(0, 1, 0)), color, 0.4, 0.5);
+        this.audio.ward();
+        break;
+      }
+      case "wave": {
+        const gdir = V(a.dir.x, 0, a.dir.z).normalize();
+        for (const d of [3, 6, 9]) {
+          this.later(() => {
+            const p = this.player.pos.clone().addScaledVector(gdir, d);
+            p.y = heightAt(p.x, p.z) + 0.2;
+            this.fx.nova(p, color, 3.6, 0xe8ffff);
+            this.fx.burst(p, 0xd8ffff, 20, 5, 0.24);
+            this.damageInRadius(p, 3.5, f.power, { color, slow: f.slow });
+            this.shake(0.15, 0.25);
+          }, d * 55);
+        }
+        break;
+      }
+      case "chain": {
+        const candidates = this.combatTargets()
+          .map((t) => ({ ...t, dist: t.pos.distanceTo(this.player.pos) }))
+          .filter((t) => t.dist < 22)
+          .sort((x, y) => x.dist - y.dist)
+          .slice(0, f.targets);
+        if (!candidates.length) {
+          this.ui.toast("No targets in reach.", "warn");
+          break;
+        }
+        let prev = a.origin.clone();
+        candidates.forEach((t, i) => {
+          this.later(() => {
+            this.fx.beam(prev, t.pos, color, 0.16, 0.3);
+            this.fx.impact(t.pos, color, 0.9);
+            if (t.kind === "boss") this.hitBoss(f.power, { color });
+            else { this.damageEnemy(t.ref, f.power, { color, stun: f.stun }); }
+            this.audio.hit();
+            prev = t.pos.clone();
+          }, i * 90);
+        });
+        break;
+      }
+      case "orbit": {
+        const handle = this.fx.orbit(this.player.pos.clone().setY(this.player.pos.y + 1.0), color, 2.3, f.count, f.duration);
+        this.orbits.push({ handle, tick: 0, power: f.power, color });
+        break;
+      }
+      case "healzone": {
+        const p = this.player.pos.clone().setY(heightAt(this.player.pos.x, this.player.pos.z) + 0.1);
+        this.healPlayer(f.heal);
+        this.fx.zone(p, color, f.radius, 3.4, 0xfff8d0);
+        this.fx.heal(p, color, 3);
+        this.fx.pillar(p, color, 6, 2.2);
+        break;
+      }
+      case "rain": {
+        this.spawnZone(ground, f.radius, 4.2, f.power, { color, tick: 0.65, slow: f.slow });
+        this.fx.zone(ground, color, f.radius, 4.2, 0xffffff);
+        for (let i = 0; i < 12; i++) {
+          const p = ground.clone().add(V((Math.random() - 0.5) * f.radius * 1.6, 0, (Math.random() - 0.5) * f.radius * 1.6));
+          this.fx.fallingStar(p.clone().add(V(0, 12, 0)), p, color, 0.4 + Math.random() * 0.3, null);
+        }
+        break;
+      }
+      case "shield": {
+        this.player.shield = f.shield;
+        this.player.shieldT = f.duration;
+        if (this.shieldHandle) this.shieldHandle.kill();
+        this.shieldHandle = this.fx.shield(this.mage.group, color, 1.55, f.duration);
+        this.fx.ring(this.player.pos, color, 3, 0.6);
+        this.healPlayer(12, false);
+        break;
+      }
+      case "roots": {
+        for (const t of this.combatTargets()) {
+          if (t.pos.distanceTo(ground) > f.radius + t.radius) continue;
+          if (t.kind === "boss") this.hitBoss(f.power, { color });
+          else {
+            this.damageEnemy(t.ref, f.power, { color });
+            if (t.ref && !t.ref.dead) t.ref.root = f.hold;
+            this.fx.ring(t.pos.clone().setY(heightAt(t.pos.x, t.pos.z) + 0.1), color, 2.4, 0.6);
+          }
+        }
+        this.fx.burst(ground, color, 26, 5, 0.2);
+        this.fx.ring(ground, color, f.radius, 0.8);
+        break;
+      }
+      case "beam": {
+        const end = this.groundAlong(a.origin, a.dir, 48);
+        this.fx.beam(a.origin, end, color, 0.55, 0.75);
+        this.damageLine(a.origin, end, 2.0, f.power, { color, crit: true });
+        this.fx.impact(end, color, 2.2, true);
+        this.ui.flash("#fff6e0", 0.4, 600);
+        this.shake(0.6, 0.7);
+        this.audio.boom();
+        break;
+      }
+      default:
+        this.damageInRadius(ground, 4, f.power, { color });
+        this.fx.nova(ground, color, 4);
+    }
+  }
+
+  spawnProjectile({ origin, dir, speed, color, damage, radius = 1.2, element, lock = null, spin = 0, trail = 1 }) {
+    const group = new THREE.Group();
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11 + radius * 0.045, 1), new THREE.MeshBasicMaterial({ color }));
+    group.add(core);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTexture(), color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    glow.scale.setScalar(1.35 + (trail - 1) * 0.5);
+    group.add(glow);
+    this.scene.add(group);
+    const p = {
+      group, pos: origin.clone(), prev: origin.clone(), dir: dir.clone().normalize(),
+      speed, color, damage, radius, element, lock, spin, trail, life: 3.4, trailT: 0,
+    };
+    group.position.copy(p.pos);
+    this.projectiles.push(p);
+    return p;
+  }
+
+  updateProjectiles(dt) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      if (p.lock) {
+        const lt = this.getLockTarget();
+        if (lt) {
+          const desired = lt.pos.clone().sub(p.pos).normalize();
+          p.dir.lerp(desired, 1 - Math.exp(-dt * 8)).normalize();
+        }
+      }
+      p.prev.copy(p.pos);
+      p.pos.addScaledVector(p.dir, p.speed * dt);
+      p.group.position.copy(p.pos);
+      if (p.spin) {
+        p.group.rotation.x += dt * p.spin;
+        p.group.rotation.y += dt * p.spin * 0.7;
+      }
+      p.life -= dt;
+      p.trailT += dt;
+      if (p.trailT > 0.025) {
+        p.trailT = 0;
+        const w = 0.055 * p.trail * (0.7 + p.radius * 0.3);
+        this.fx.streak(p.prev, p.pos, p.color, w, 0.12 + p.trail * 0.06);
+      }
+      let hit = false;
+      const cluster = this.world.shatterCrystal(p.prev, p.pos, p.radius);
+      if (cluster) {
+        this.shatterCrystalCluster(cluster);
+        hit = true;
+      }
+      if (!hit) for (const t of this.combatTargets()) {
+        if (segmentDistance(t.pos, p.prev, p.pos) <= t.radius + p.radius) {
+          this.fx.impact(t.pos, p.color, 1.1);
+          if (t.kind === "boss") {
+            this.hitBoss(p.damage, { color: p.color });
+            if (p.element === "shadow") this.healPlayer(p.damage * 0.25, false);
+          } else {
+            const opts = { color: p.color, element: p.element };
+            if (p.element === "fire") opts.burn = true;
+            if (p.element === "water") opts.slow = 2;
+            this.damageEnemy(t.ref, p.damage, opts);
+            if (p.element === "storm") this.arcChain(t.pos, t.ref, p.damage * 0.45, p.color);
+            if (p.element === "shadow") this.healPlayer(p.damage * 0.3, false);
+          }
+          hit = true;
+          break;
+        }
+      }
+      if (!hit && p.pos.y <= heightAt(p.pos.x, p.pos.z) + 0.14) {
+        this.fx.impact(V(p.pos.x, heightAt(p.pos.x, p.pos.z) + 0.15, p.pos.z), p.color, 0.8);
+        hit = true;
+      }
+      if (hit || p.life <= 0) {
+        this.scene.remove(p.group);
+        p.group.traverse((o) => {
+          if (o.geometry) o.geometry.dispose();
+          if (o.material) o.material.dispose();
+        });
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  shatterCrystalCluster(c) {
+    const pos = V(c.x, c.y, c.z);
+    this.fx.burst(pos, 0xbfeaf2, 28, 6.5, 0.24, -2.5);
+    this.fx.ring(V(c.x, heightAt(c.x, c.z) + 0.1, c.z), 0x8fe8ff, 3.2, 0.5);
+    this.fx.flash(pos, 0x8fe8ff, 4.5, 0.35, 10);
+    this.audio.cast("storm");
+    this.shake(0.22, 0.3);
+    this.damageInRadius(pos, 4.8, Math.round(52 * this.damageScale()), {
+      color: 0xbfeaf2, stun: 0.9, slow: 1.8, ignoreArmor: true,
+    });
+  }
+
+  clearProjectiles() {
+    for (const p of this.projectiles) {
+      this.scene.remove(p.group);
+      p.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    }
+    this.projectiles = [];
+    for (const p of this.enemyProjectiles) {
+      this.scene.remove(p.group);
+      p.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    }
+    this.enemyProjectiles = [];
+  }
+
+  // Storm bolts leap to one nearby foe, so the fast element rewards positioning.
+  arcChain(from, hitEnemy, dmg, color) {
+    let best = null;
+    let bestD = 7;
+    for (const e of this.enemies) {
+      if (!e || e === hitEnemy || e.dead || e.dying) continue;
+      const d = e.char.group.position.distanceTo(from);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    if (!best) return;
+    const to = best.char.group.position.clone().add(V(0, best.char.height * 0.55, 0));
+    this.fx.streak(from, to, color, 0.08, 0.2);
+    this.fx.impact(to, color, 0.6);
+    this.damageEnemy(best, dmg, { color, silent: true });
+  }
+
+  damageLine(from, to, radius, dmg, opts = {}) {
+    for (const t of this.combatTargets()) {
+      if (segmentDistance(t.pos, from, to) <= radius + t.radius) {
+        if (t.kind === "boss") this.hitBoss(dmg, opts);
+        else this.damageEnemy(t.ref, dmg, opts);
+      }
+    }
+  }
+
+  damageInRadius(point, radius, dmg, opts = {}) {
+    let total = 0;
+    for (const t of this.combatTargets()) {
+      if (t.pos.distanceTo(point) > radius + t.radius) continue;
+      if (t.kind === "boss") this.hitBoss(dmg, opts);
+      else this.damageEnemy(t.ref, dmg, opts);
+      total += dmg;
+    }
+    return total;
+  }
+
+  damageEnemy(enemy, dmg, opts = {}) {
+    if (!enemy || enemy.dead || enemy.dying) return 0;
+    // Armour only yields to trained attunements — this is what forces ranks.
+    if (enemy.armor > 0 && !opts.ignoreArmor) {
+      const rank = this.rankOf(opts.element || this.state.loadout[0]);
+      const resist = Math.min(0.55, enemy.armor / (enemy.armor + SPELL_RANKS.armourPierce * rank * 1.6));
+      dmg *= 1 - resist;
+      if (resist > 0.28 && this.armourHintT <= 0) {
+        this.armourHintT = 26;
+        this.ui.toast("Armour turns the bolt. <b>Train your attunements</b> from the pause menu.", "warn");
+      }
+    }
+    enemy.hp -= dmg;
+    if (opts.crit) this.hitstop = Math.max(this.hitstop, 0.05);
+    enemy.flash = 0.14;
+    if (enemy.char.hit) enemy.char.hit();
+    const p = enemy.char.group.position.clone().add(V(0, enemy.char.height * 0.6, 0));
+    if (!opts.silent) this.fx.impact(p, opts.color ?? 0xffd0a0, 0.75);
+    this.audio.hit();
+    const sp = this.screenPos(p);
+    this.ui.damageAt(sp.x, sp.y, Math.round(dmg), opts.crit ? "crit" : "");
+    if (opts.burn) enemy.burn = 3;
+    if (opts.slow) enemy.slow = Math.max(enemy.slow, opts.slow);
+    if (opts.stun) enemy.stun = Math.max(enemy.stun, opts.stun);
+    this.addBestiary(enemy.type);
+    if (enemy.hp <= 0) this.killEnemy(enemy);
+    return dmg;
+  }
+
+  killEnemy(enemy, silent = false) {
+    if (!enemy || enemy.dead) return;
+    enemy.dead = true;
+    enemy.dying = 0.55;
+    // Carry the lock to the next foe in view so a pack keeps flowing.
+    if (this.lockTarget && this.lockTarget.ref === enemy) {
+      this.lockTarget = null;
+      const next = this.targetCandidates(0.4, 22)[0];
+      if (next) this.lockTarget = { kind: next.kind, ref: next.ref };
+    }
+    const p = enemy.char.group.position.clone().add(V(0, 0.5, 0));
+    if (!silent) {
+      this.fx.burst(p, 0xb08cff, 22, 4.5, 0.22);
+      this.fx.ring(p, 0x9a6cff, 1.6, 0.4);
+      this.audio.defeat();
+      this.hitstop = Math.max(this.hitstop, 0.05);
+    }
+    this.addXp(enemy.xp);
+    this.state.crystals += enemy.starlight;
+    this.updateVitals();
+    this.save();
+  }
+
+  hitBoss(dmg, opts = {}) {
+    if (!this.bossActive || this.state.bossDefeated) return;
+    this.bossHp = Math.max(0, this.bossHp - dmg);
+    const core = this.terragorn.coreWorld(V());
+    this.fx.impact(core, opts.color ?? 0xffd0a0, 1.2, true);
+    this.audio.hit();
+    const sp = this.screenPos(core);
+    this.ui.damageAt(sp.x, sp.y, Math.round(dmg), "crit");
+    this.ui.boss(true, { name: "Terragorn", subtitle: "The Root of the World", frac: this.bossHp / this.bossMaxHp });
+    if (this.bossHp <= 0) {
+      this.defeatBoss();
+      return;
+    }
+    const frac = this.bossHp / this.bossMaxHp;
+    if (frac <= 0.62 && this.bossPhase < 2) {
+      this.bossPhase = 2;
+      this.terragorn.setMode("stagger");
+      this.ui.toast("Terragorn staggers. <b>The dream loosens.</b>", "arcane");
+      this.audio.roar();
+      this.hitstop = Math.max(this.hitstop, 0.08);
+      this.healPlayer(30, false);
+      this.spawnEnemy("blightling", PLACES.arena.x + 6, PLACES.arena.z - 6);
+      this.spawnEnemy("blightling", PLACES.arena.x - 6, PLACES.arena.z - 4);
+      this.later(() => { if (this.bossActive) this.terragorn.setMode("awake"); }, 900);
+      this.ui.flash("#d8ffc0", 0.16, 400);
+    }
+    if (frac <= 0.32 && this.bossPhase < 3) {
+      this.bossPhase = 3;
+      this.terragorn.setMode("stagger");
+      this.ui.toast("The corruption is desperate. <b>Keep moving.</b>", "warn");
+      this.audio.roar();
+      this.hitstop = Math.max(this.hitstop, 0.08);
+      this.healPlayer(30, false);
+      this.later(() => { if (this.bossActive) this.terragorn.setMode("awake"); }, 900);
+      this.ui.flash("#ffd0b0", 0.2, 500);
+    }
+  }
+
+  /* ---------------- enemies ---------------- */
+  spawnEnemy(type, x, z, regionId) {
+    let char;
+    if (type === "hound") char = createGloomHound();
+    else if (type === "wisp") char = createThornWisp();
+    else if (type === "fencrawler") char = createFenCrawler();
+    else if (type === "ashwraith") char = createAshWraith();
+    else if (type === "shardsentry") char = createShardSentry();
+    else char = createBlightling();
+    const base = ENEMIES[type] || ENEMIES.blightling;
+    const region = REGIONS[regionId || regionAt(x, z)] || REGIONS.forest;
+    // Difficulty is fixed per region: nothing scales with the player's level,
+    // so levels and trained ranks are what carry you further out.
+    char.group.position.set(x, heightAt(x, z), z);
+    this.scene.add(char.group);
+    const enemy = {
+      char, type, region: region.id,
+      hp: base.hp * region.hp, maxHp: base.hp * region.hp,
+      damage: base.damage * region.dmg, speed: base.speed, radius: base.radius,
+      armor: region.armor,
+      xp: Math.round(base.xp * region.xp), starlight: base.starlight, reach: base.reach,
+      attackCd: 1 + Math.random() * 1.4, burn: 0, burnTick: 0, slow: 0, stun: 0,
+      root: 0, dead: false, dying: 0, flash: 0, home: V(x, 0, z), strafe: Math.random() < 0.5 ? 1 : -1,
+    };
+    this.enemies.push(enemy);
+    return enemy;
+  }
+
+  spawnEnemies() {
+    this.clearEnemies();
+    const bloomDefs = [
+      ["blightling", "hound"],
+      ["blightling", "wisp"],
+      ["hound", "blightling"],
+    ];
+    PLACES.blooms.forEach((b, i) => {
+      if (this.state.blooms[i]) return;
+      bloomDefs[i].forEach((type, k) => {
+        const a = (k / 2) * Math.PI * 2 + i * 0.8;
+        const r = 5.8 + k * 1.0;
+        this.spawnEnemy(type, b.x + Math.cos(a) * r, b.z + Math.sin(a) * r);
+      });
+    });
+    this.spawnEnemy("hound", -38, -52);
+    this.spawnEnemy("blightling", 42, -26);
+    this.spawnEnemy("wisp", 14, -86);
+    this.spawnEnemy("wisp", -36, -74);
+
+    // Each outer region keeps its own pack, spawned at fixed difficulty.
+    for (const id of OUTER_REGIONS) {
+      const r = REGIONS[id];
+      for (let i = 0; i < r.pack; i++) {
+        const a = (i / r.pack) * Math.PI * 2 + Math.random() * 0.6;
+        const rad = 16 + Math.random() * 28;
+        const x = r.center.x + Math.cos(a) * rad;
+        const z = r.center.z + Math.sin(a) * rad;
+        this.spawnEnemy(r.enemies[i % r.enemies.length], x, z, id);
+      }
+    }
+  }
+
+  // Keep each region populated so an under-levelled mage can earn the levels
+  // the next ward asks for instead of running out of enemies.
+  updateRegionSpawns(dt) {
+    for (const id of OUTER_REGIONS) {
+      const r = REGIONS[id];
+      this.regionSpawnT[id] = (this.regionSpawnT[id] ?? 10) - dt;
+      if (this.regionSpawnT[id] > 0) continue;
+      const alive = this.enemies.filter((e) => !e.dead && !e.dying && e.region === id).length;
+      const dx = this.player.pos.x - r.center.x;
+      const dz = this.player.pos.z - r.center.z;
+      const near = Math.hypot(dx, dz) < r.radius + 45;
+      if (!near || alive >= r.pack) continue;
+      this.regionSpawnT[id] = 12;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const a = Math.random() * Math.PI * 2;
+        const rad = 20 + Math.random() * 26;
+        const x = r.center.x + Math.cos(a) * rad;
+        const z = r.center.z + Math.sin(a) * rad;
+        if (dist2(x, z, this.player.pos.x, this.player.pos.z) < 22) continue;
+        this.spawnEnemy(r.enemies[Math.floor(Math.random() * r.enemies.length)], x, z, id);
+        break;
+      }
+    }
+  }
+
+  rankOf(id) {
+    return (this.state.ranks && this.state.ranks[id]) || 1;
+  }
+
+  rankPower(id) {
+    const i = Math.min(SPELL_RANKS.power.length - 1, this.rankOf(id) - 1);
+    return SPELL_RANKS.power[i];
+  }
+
+  syncRanks() {
+    const active = this.state.loadout[0];
+    if (this.mage && this.mage.setRankGlow) this.mage.setRankGlow(this.rankOf(active));
+  }
+
+  // Settle the sky, fog and HUD on the region the player is standing in.
+  syncRegion() {
+    const def = REGIONS[regionAt(this.player.pos.x, this.player.pos.z)] || REGIONS.forest;
+    this.region = def.id;
+    this.applyRegionLook(def, 1);
+    this.ui.setArea(def.name, def.subtitle);
+  }
+
+  // Blend the palette toward a region. k = 1 snaps it.
+  applyRegionLook(def, k) {
+    const c = this.envColors[def.id];
+    if (!c) return;
+    this.scene.fog.color.lerp(c.fog, k);
+    if (this.scene.background && this.scene.background.lerp) this.scene.background.lerp(c.sky, k);
+    this.hemi.color.lerp(c.hemiSky, k);
+    this.hemi.groundColor.lerp(c.hemiGround, k);
+    this.sun.color.lerp(c.sun, k);
+    this.sun.intensity += (def.sunI - this.sun.intensity) * k;
+    this.scene.fog.density += (def.fogDensity - this.scene.fog.density) * k;
+    const u = this.world.sky && this.world.sky.material.uniforms;
+    if (u) { u.top.value.lerp(c.top, k); u.mid.value.lerp(c.mid, k); u.bottom.value.lerp(c.bottom, k); }
+    if (this.world.sunSprite) {
+      this.world.sunSprite.material.color.lerp(c.sun, k);
+      this.world.sunSprite.material.opacity += (def.sunOpacity - this.world.sunSprite.material.opacity) * k;
+    }
+  }
+
+  updateEnvironment(dt) {
+    const id = regionAt(this.player.pos.x, this.player.pos.z);
+    if (id !== this.region) {
+      const def = REGIONS[id] || REGIONS.forest;
+      this.region = def.id;
+      this.ui.setArea(def.name, def.subtitle);
+      this.ui.toast(`<b>${def.name}</b> · ${def.subtitle}`, "arcane");
+      this.audio.ui();
+    }
+    this.applyRegionLook(REGIONS[this.region] || REGIONS.forest, Math.min(1, dt * 1.6));
+  }
+
+  clearEnemies() {
+    for (const e of this.enemies) {
+      this.scene.remove(e.char.group);
+      e.char.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    }
+    this.enemies = [];
+  }
+
+  updateEnemy(e, dt) {
+    if (e.dying > 0) {
+      e.dying -= dt;
+      const k = Math.max(0, e.dying / 0.55);
+      e.char.group.scale.setScalar(k * 0.9 + 0.1);
+      e.char.group.position.y -= dt * 0.9;
+      if (e.dying <= 0) {
+        this.scene.remove(e.char.group);
+        const idx = this.enemies.indexOf(e);
+        if (idx >= 0) this.enemies.splice(idx, 1);
+      }
+      return;
+    }
+    if (e.dead) return;
+    const pos = e.char.group.position;
+    const dx = this.player.pos.x - pos.x;
+    const dz = this.player.pos.z - pos.z;
+    const dist = Math.hypot(dx, dz);
+    e.attackCd = Math.max(0, e.attackCd - dt);
+    e.flash = Math.max(0, e.flash - dt);
+    e.wobble = (e.wobble || Math.random() * 6) + dt;
+    if (e.burn > 0) {
+      e.burn -= dt;
+      e.burnTick += dt;
+      if (e.burnTick >= 0.55) {
+        e.burnTick = 0;
+        this.damageEnemy(e, 4, { color: 0xff8a4c, silent: true });
+        if (e.dead) return;
+      }
+    }
+    if (e.slow > 0) e.slow -= dt;
+    if (e.stun > 0) { e.stun -= dt; e.char.update(dt, false); return; }
+    if (e.root > 0) { e.root -= dt; e.char.update(dt, false); return; }
+    const homeDist = Math.hypot(pos.x - e.home.x, pos.z - e.home.z);
+    const shrineDist = Math.hypot(this.player.pos.x - PLACES.shrine.x, this.player.pos.z - PLACES.shrine.z);
+    if (shrineDist < 12.5 || homeDist > 26 || dist > 20) {
+      // retreat to their patch instead of chasing the player through the safe glade
+      if (homeDist > 1.4) {
+        const step = Math.min(homeDist, e.speed * 0.55 * dt);
+        pos.x += ((e.home.x - pos.x) / homeDist) * step;
+        pos.z += ((e.home.z - pos.z) / homeDist) * step;
+        pos.y = heightAt(pos.x, pos.z);
+      }
+      e.char.update(dt, false);
+      return;
+    }
+    const slowFactor = e.slow > 0 ? 0.5 : 1;
+    let moving = false;
+    if (e.type === "wisp" || e.type === "ashwraith") {
+      // Both are casters: they hold a ring of distance and throw something.
+      const wraith = e.type === "ashwraith";
+      const targetDist = wraith ? 11 : 9;
+      const dir = dist > 0.01 ? V(dx / dist, 0, dz / dist) : V();
+      if (dist < targetDist - 1.5) pos.addScaledVector(dir, -e.speed * slowFactor * dt);
+      else if (dist > targetDist + 2) pos.addScaledVector(dir, e.speed * slowFactor * dt);
+      // drift sideways so they are not a straight line to walk at
+      pos.x += (-dz / (dist || 1)) * Math.sin((e.wobble || 0) * 1.3) * (wraith ? 0.7 : 0.4) * dt;
+      pos.z += (dx / (dist || 1)) * Math.sin((e.wobble || 0) * 1.3) * (wraith ? 0.7 : 0.4) * dt;
+      pos.y = heightAt(pos.x, pos.z);
+      if (dist < (wraith ? 17 : 18) && e.attackCd <= 0) {
+        this.spawnEnemyProjectile(
+          pos.clone().add(V(0, wraith ? 1.45 : 1.1, 0)),
+          this.player.pos.clone().add(V(0, 1.0, 0)),
+          wraith ? 0xff8a4c : 0xc07cd8, e.damage,
+        );
+        e.attackCd = wraith ? 3.1 : 2.8;
+        this.audio.cast(wraith ? "fire" : "shadow");
+      }
+      moving = dist > 2;
+    } else {
+      const dir = dist > 0.01 ? V(dx / dist, 0, dz / dist) : V();
+      if (dist > e.reach * 0.85) {
+        pos.addScaledVector(dir, e.speed * slowFactor * dt);
+        moving = true;
+      } else if (e.attackCd <= 0) {
+        // telegraph the strike so a dodge has a real window
+        e.attackCd = e.type === "hound" ? 2.7 : 2.2;
+        this.fx.ring(pos.clone().setY(pos.y + 0.08), 0xffc07a, e.type === "hound" ? 1.7 : 1.1, 0.42);
+        this.audio.tell(e.type);
+        this.later(() => {
+          const d2 = Math.hypot(this.player.pos.x - pos.x, this.player.pos.z - pos.z);
+          if (!e.dead && this.mode === "play" && d2 <= e.reach + 0.9) this.hurtPlayer(e.damage, pos);
+        }, 460);
+      }
+      if (e.type === "hound" && dist > 4 && dist < 12) {
+        pos.x += (-dz / (dist || 1)) * e.strafe * 0.5 * dt;
+        pos.z += (dx / (dist || 1)) * e.strafe * 0.5 * dt;
+      }
+      // Crawlers skitter side to side on the way in; harder to backpedal from.
+      if (e.type === "fencrawler" && dist > 2.6) {
+        const weave = Math.sin((e.wobble || 0) * 3.4 + e.strafe) * 0.85;
+        pos.x += (-dz / (dist || 1)) * weave * dt;
+        pos.z += (dx / (dist || 1)) * weave * dt;
+      }
+      this.world.resolveCollisions(pos, e.radius);
+      pos.y = heightAt(pos.x, pos.z);
+    }
+    // face the player
+    const rot = Math.atan2(dx, dz);
+    e.char.group.rotation.y += Math.atan2(Math.sin(rot - e.char.group.rotation.y), Math.cos(rot - e.char.group.rotation.y)) * Math.min(1, dt * 7);
+    e.char.update(dt, moving);
+  }
+
+  spawnEnemyProjectile(from, to, color, damage) {
+    const group = new THREE.Group();
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.18, 1), new THREE.MeshBasicMaterial({ color }));
+    group.add(core);
+    this.scene.add(group);
+    const dir = to.clone().sub(from).normalize();
+    this.enemyProjectiles.push({
+      group, pos: from.clone(), prev: from.clone(), dir, speed: 13, damage, color, life: 4,
+    });
+  }
+
+  updateEnemyProjectiles(dt) {
+    for (let i = this.enemyProjectiles.length - 1; i >= 0; i--) {
+      const p = this.enemyProjectiles[i];
+      p.prev.copy(p.pos);
+      p.pos.addScaledVector(p.dir, p.speed * dt);
+      p.group.position.copy(p.pos);
+      p.life -= dt;
+      this.fx.streak(p.prev, p.pos, p.color, 0.06, 0.14);
+      const center = this.player.pos.clone().add(V(0, 1.0, 0));
+      if (center.distanceTo(p.pos) < 1.0) {
+        this.hurtPlayer(p.damage, p.pos);
+        this.scene.remove(p.group);
+        p.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+        this.enemyProjectiles.splice(i, 1);
+        continue;
+      }
+      if (p.life <= 0 || p.pos.y <= heightAt(p.pos.x, p.pos.z) + 0.1) {
+        this.fx.impact(V(p.pos.x, heightAt(p.pos.x, p.pos.z) + 0.1, p.pos.z), p.color, 0.6);
+        this.scene.remove(p.group);
+        p.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+        this.enemyProjectiles.splice(i, 1);
+      }
+    }
+  }
+
+  /* ---------------- zones / orbits ---------------- */
+  spawnZone(pos, radius, duration, dmg, opts = {}) {
+    const zone = {
+      pos: pos.clone(), radius, duration, dmg, color: opts.color ?? 0xffffff,
+      tick: opts.tick ?? 0.75, tickT: 0, t: 0, pull: opts.pull || 0, slow: opts.slow || 0,
+    };
+    this.zones.push(zone);
+    return zone;
+  }
+
+  updateZones(dt) {
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      const z = this.zones[i];
+      z.t += dt;
+      z.tickT += dt;
+      if (z.pull) {
+        for (const t of this.combatTargets()) {
+          if (t.kind !== "enemy") continue;
+          const d = t.pos.distanceTo(z.pos);
+          if (d < z.radius * 1.4 && d > 0.5) {
+            const dir = z.pos.clone().sub(t.pos).setY(0).normalize();
+            t.ref.char.group.position.addScaledVector(dir, z.pull * dt);
+          }
+        }
+      }
+      if (z.tickT >= z.tick) {
+        z.tickT = 0;
+        this.damageInRadius(z.pos, z.radius, z.dmg, { color: z.color, slow: z.slow, silent: false });
+        this.fx.ring(z.pos, z.color, z.radius * 0.8, 0.4);
+      }
+      if (z.t >= z.duration) this.zones.splice(i, 1);
+    }
+  }
+
+  updateOrbits(dt) {
+    for (let i = this.orbits.length - 1; i >= 0; i--) {
+      const o = this.orbits[i];
+      if (!o.handle || o.handle.dead) { this.orbits.splice(i, 1); continue; }
+      o.tick += dt;
+      if (o.tick >= 0.45) {
+        o.tick = 0;
+        const points = o.handle.hitPoints();
+        for (const t of this.combatTargets()) {
+          if (points.some((p) => p.distanceTo(t.pos) < 1.5 + t.radius)) {
+            if (t.kind === "boss") this.hitBoss(o.power, { color: o.color });
+            else this.damageEnemy(t.ref, o.power, { color: o.color, silent: true });
+            this.fx.burst(t.pos, o.color, 8, 3, 0.16);
+          }
+        }
+      }
+    }
+  }
+
+  /* ---------------- wolf companion ---------------- */
+  spawnWolf(atDen = false) {
+    if (this.wolf) return;
+    this.wolf = createSpiritWolf();
+    const p = atDen
+      ? V(PLACES.wolfDen.x, heightAt(PLACES.wolfDen.x, PLACES.wolfDen.z), PLACES.wolfDen.z)
+      : this.player.pos.clone().add(V(-2, 0, -2));
+    this.wolf.group.position.copy(p);
+    this.scene.add(this.wolf.group);
+    this.ui.setCompanion("Spirit Wolf", "#7fe2ee");
+  }
+
+  clearWolf() {
+    if (this.wolf) {
+      this.scene.remove(this.wolf.group);
+      this.wolf = null;
+    }
+  }
+
+  updateWolf(dt) {
+    if (!this.wolf) return;
+    const g = this.wolf.group;
+    const p = this.player.pos;
+    const near = this.enemies.filter((e) => !e.dead && !e.dying)
+      .map((e) => ({ e, d: e.char.group.position.distanceTo(p) }))
+      .filter((x) => x.d < 11)
+      .sort((a, b) => a.d - b.d)[0];
+    let target;
+    if (near) {
+      target = near.e.char.group.position.clone();
+      const dx = target.x - p.x, dz = target.z - p.z;
+      this.wolf.attackCd = (this.wolf.attackCd || 0) - dt;
+      if (this.wolf.attackCd <= 0 && g.position.distanceTo(near.e.char.group.position) < 3.2) {
+        this.wolf.attackCd = 2.1;
+        this.damageEnemy(near.e, 11, { color: 0x8ff0dc });
+        this.fx.streak(g.position.clone().add(V(0, 0.6, 0)), near.e.char.group.position.clone().add(V(0, 0.6, 0)), 0x8ff0dc, 0.1, 0.3);
+        this.audio.hit();
+      }
+    } else {
+      const behind = V(-Math.sin(this.player.rot) * 1.8, 0, -Math.cos(this.player.rot) * 1.8);
+      target = p.clone().add(behind).add(V(1.4, 0, 0));
+    }
+    const to = target.clone().sub(g.position);
+    to.y = 0;
+    const dist = to.length();
+    if (dist > 0.4) {
+      const speed = dist > 6 ? 10 : 6;
+      to.normalize();
+      g.position.addScaledVector(to, Math.min(dist, speed * dt));
+      g.rotation.y = Math.atan2(to.x, to.z);
+    }
+    g.position.y = heightAt(g.position.x, g.position.z) + 0.04;
+    this.wolf.update(dt, dist > 0.5);
+  }
+
+  /* ---------------- interactions ---------------- */
+  updateInteractions() {
+    if (this.channel) return;
+    const p = this.player.pos;
+    const options = [];
+    const add = (dist, type, label, data = null, key = "E") => options.push({ dist, type, label, data, key });
+
+    const dMaren = dist2(p.x, p.z, PLACES.maren.x, PLACES.maren.z);
+    if (dMaren < 4.4) add(dMaren, "maren", this.state.metMaren ? "Speak with Elder Maren" : INTERACT.maren);
+
+    this.world.blooms.forEach((b, i) => {
+      if (b.cleansed) return;
+      const d = dist2(p.x, p.z, b.place.x, b.place.z);
+      if (d < 7) add(d, "bloom", INTERACT.bloom, { bloom: b, index: i });
+    });
+
+    if (!this.world.bramblesBurned) {
+      const d = dist2(p.x, p.z, PLACES.brambles.x, PLACES.brambles.z);
+      if (d < 6.2) add(d, "brambles", INTERACT.brambles);
+    } else if (!this.state.wolf) {
+      const d = dist2(p.x, p.z, PLACES.wolfDen.x, PLACES.wolfDen.z);
+      if (d < 4.5) add(d, "wolf", INTERACT.wolf);
+    }
+
+    if (!this.state.gateOpen) {
+      const d = dist2(p.x, p.z, PLACES.gate.x, PLACES.gate.z);
+      if (d < 9) {
+        const open = this.state.blooms.every(Boolean);
+        add(d, open ? "gate" : "gateSealed", open ? INTERACT.gate : "The gate is sealed by corruption", null, open ? "E" : "—");
+      }
+    }
+
+    if (!this.state.vaultOpen && this.state.elements.includes("earth")) {
+      const d = dist2(p.x, p.z, PLACES.vault.x, PLACES.vault.z);
+      if (d < 5.2) add(d, "vault", INTERACT.vault);
+    }
+    if (this.state.vaultOpen && !this.state.relic) {
+      const d = dist2(p.x, p.z, PLACES.relic.x, PLACES.relic.z);
+      if (d < 4.6) add(d, "relic", INTERACT.relic);
+    }
+    if (this.state.bossDefeated && !this.state.restored) {
+      const core = this.terragorn.group.position;
+      const d = dist2(p.x, p.z, core.x, core.z);
+      if (d < 10) add(d, "core", INTERACT.core);
+    }
+    const dShrine = dist2(p.x, p.z, PLACES.shrine.x, PLACES.shrine.z - 6.2);
+    if (dShrine < 4.6) add(dShrine, "shrine", INTERACT.shrine);
+
+    // Region wards: the gates only open for a mage who has done the levels.
+    for (const id of OUTER_REGIONS) {
+      const r = REGIONS[id];
+      const gate = this.world.regionGates && this.world.regionGates[id];
+      if (!r.ward || !gate || gate.open) continue;
+      const d = dist2(p.x, p.z, r.ward.x, r.ward.z);
+      if (d < 9) {
+        const ok = this.state.level >= r.reqLevel;
+        add(d, `ward:${id}`, ok ? `Unseal the way to ${r.name}` : `${r.name} · needs level ${r.reqLevel}`, { id }, ok ? "E" : "—");
+      }
+    }
+
+    options.sort((a, b) => a.dist - b.dist);
+    const best = options[0] || null;
+    this.near = best;
+    if (!best) {
+      this.ui.setPrompt(null);
+      this.lastPrompt = "";
+      return;
+    }
+    const key = `${best.type}:${best.label}:${best.key}`;
+    if (key !== this.lastPrompt) {
+      this.lastPrompt = key;
+      this.ui.setPrompt(best.key, best.label);
+    }
+  }
+
+  interact() {
+    if (this.mode !== "play" || !this.near) return;
+    const n = this.near;
+    if (n.type === "gateSealed") { this.ui.toast("The gate is sealed. <b>Cleanse all three blooms.</b>", "warn"); this.audio.deny(); return; }
+    switch (n.type) {
+      case "maren": this.talkMaren(); break;
+      case "bloom": this.startChannel(n.data); break;
+      case "brambles": this.burnBrambles(); break;
+      case "wolf": this.freeWolf(); break;
+      case "gate": this.openGate(); break;
+      case "vault": this.openVault(); break;
+      case "relic": this.takeRelic(); break;
+      case "core": this.startRestoration(); break;
+      case "shrine": this.restAtShrine(); break;
+      default:
+        if (typeof n.type === "string" && n.type.startsWith("ward:")) this.openRegionGate(n.data.id);
+        break;
+    }
+  }
+
+  startChannel({ bloom, index }) {
+    if (this.channel) return;
+    this.channel = { t: 0, dur: 1.45, bloom, index };
+    this.fx.zone(V(bloom.place.x, heightAt(bloom.place.x, bloom.place.z) + 0.1, bloom.place.z), 0x9fe8b0, 4, 1.6, 0xfff0c0);
+    this.ui.setPrompt("E", "Cleansing · 0%");
+    this.audio.cast("earth");
+  }
+
+  updateChannel(dt) {
+    if (!this.channel) return;
+    this.channel.t += dt;
+    const c = this.channel;
+    const d = dist2(this.player.pos.x, this.player.pos.z, c.bloom.place.x, c.bloom.place.z);
+    if (d > 8) { this.cancelChannel("The cleansing fades."); return; }
+    if (c.t >= c.dur) {
+      const bloom = c.bloom;
+      this.channel = null;
+      this.cleanseBloom(bloom);
+    } else {
+      this.ui.setPrompt("E", `Cleansing · ${Math.round((c.t / c.dur) * 100)}%`);
+    }
+  }
+
+  cancelChannel(message) {
+    if (!this.channel) return;
+    this.channel = null;
+    this.ui.setPrompt(null);
+    this.lastPrompt = "";
+    if (message) this.ui.toast(message, "warn");
+  }
+
+  cleanseBloom(bloom) {
+    if (!bloom || bloom.cleansed) return;
+    if (!this.world.cleanseBloom(bloom.index)) return;
+    this.state.blooms[bloom.index] = true;
+    const pos = bloom.root.position.clone().setY(bloom.root.position.y + 1.2);
+    this.ui.flash("#eeffe2", 0.3, 600);
+    this.fx.nova(pos, 0x9fe8b0, 8, 0xfff3c8);
+    this.fx.heal(pos, 0xd8ffd0, 3.4);
+    this.fx.pillar(pos, 0xd8ffd0, 9, 2.4);
+    this.audio.restore();
+    this.shake(0.22, 0.3);
+    for (const e of [...this.enemies]) {
+      if (e.char.group.position.distanceTo(pos) < 11) {
+        this.fx.impact(e.char.group.position.clone().add(V(0, 0.6, 0)), 0x9fe8b0, 0.9);
+        this.killEnemy(e, true);
+      }
+    }
+    this.addXp(45);
+    this.state.crystals += 4;
+    this.healPlayer(25, false);
+    this.player.mana = Math.min(this.player.maxMana, this.player.mana + 25);
+    this.player.stamina = 100;
+    const n = this.state.blooms.filter(Boolean).length;
+    if (n >= 3) {
+      this.setStage(2);
+      this.ui.toast("<b>Bloom cleansed.</b> All three are quiet. The sanctum gate has awakened.", "arcane");
+    } else {
+      this.ui.toast(`<b>Bloom cleansed.</b> The roots breathe easier. ${n} / 3`, "arcane");
+    }
+    this.updateVitals();
+    this.save();
+  }
+
+  burnBrambles() {
+    if (!this.world.burnBrambles()) return;
+    this.state.brambles = true;
+    const pos = V(PLACES.brambles.x, heightAt(PLACES.brambles.x, PLACES.brambles.z) + 1.4, PLACES.brambles.z);
+    this.fx.nova(pos, 0xff9a55, 7, 0xffd0a0);
+    this.fx.burst(pos, 0xff7a40, 34, 7, 0.28);
+    this.audio.boom();
+    this.shake(0.4, 0.5);
+    this.addXp(28);
+    this.state.crystals += 3;
+    this.ui.toast("The black brambles burn away. <b>Something is waiting inside.</b>", "warn");
+    this.updateVitals();
+    this.save();
+  }
+
+  freeWolf() {
+    if (!this.state.brambles || this.state.wolf) return;
+    this.state.wolf = true;
+    this.addBestiary("wolf");
+    this.spawnWolf(true);
+    this.addXp(40);
+    this.state.crystals += 5;
+    this.fx.heal(V(PLACES.wolfDen.x, heightAt(PLACES.wolfDen.x, PLACES.wolfDen.z) + 0.6, PLACES.wolfDen.z), 0x8ff0dc, 3);
+    this.fx.pillar(V(PLACES.wolfDen.x, heightAt(PLACES.wolfDen.x, PLACES.wolfDen.z), PLACES.wolfDen.z), 0x8ff0dc, 6, 2);
+    this.audio.pickup();
+    this.ui.toast(STORY.companion[0], "arcane");
+    this.updateVitals();
+    this.save();
+  }
+
+  openGate() {
+    if (!this.state.blooms.every(Boolean)) {
+      this.ui.toast("The gate is sealed. <b>Cleanse all three blooms.</b>", "warn");
+      this.audio.deny();
+      return;
+    }
+    if (!this.world.openGate()) return;
+    this.state.gateOpen = true;
+    const pos = V(PLACES.gate.x, heightAt(PLACES.gate.x, PLACES.gate.z) + 5, PLACES.gate.z);
+    this.fx.nova(pos, 0xd8ffe0, 12, 0xbfffd0);
+    this.fx.pillar(V(PLACES.gate.x, heightAt(PLACES.gate.x, PLACES.gate.z), PLACES.gate.z), 0xd8ffe0, 12, 2.6);
+    this.ui.flash("#e8fff0", 0.35, 700);
+    this.audio.portal();
+    this.shake(0.3, 0.4);
+    this.setStage(3);
+    this.ui.toast("The Sunken Sanctum opens. <b>Terragorn is inside.</b>", "arcane");
+    this.save();
+  }
+
+  openVault() {
+    if (!this.state.elements.includes("earth")) {
+      this.ui.toast("The rune is asleep. <b>Only the Deep Root can wake it.</b>", "warn");
+      this.audio.deny();
+      return;
+    }
+    if (!this.world.openVault()) return;
+    this.state.vaultOpen = true;
+    const pos = V(PLACES.vault.x, heightAt(PLACES.vault.x, PLACES.vault.z) + 2.5, PLACES.vault.z);
+    this.fx.ring(pos, 0xbfe8a0, 5, 0.8, true);
+    this.fx.nova(pos, 0xbfe8a0, 6, 0xe8ffd0);
+    this.audio.portal();
+    this.ui.toast(STORY.vault[0], "arcane");
+    this.save();
+  }
+
+  takeRelic() {
+    if (!this.state.vaultOpen || this.state.relic) return;
+    this.state.relic = true;
+    this.world.relicSeed.visible = false;
+    this.world.relicGlow.visible = false;
+    this.state.crystals += 10;
+    this.addLore("terragorn");
+    this.addXp(60);
+    this.fx.heal(V(PLACES.relic.x, heightAt(PLACES.relic.x, PLACES.relic.z) + 1.2, PLACES.relic.z), 0xd8ffc0, 2.5);
+    this.audio.pickup();
+    this.ui.toast("You take the <b>Heart of the Forest</b>. It is warm, and it is listening.", "arcane");
+    this.updateVitals();
+    this.save();
+  }
+
+  restAtShrine() {
+    this.player.hp = this.player.maxHp;
+    this.player.mana = this.player.maxMana;
+    this.player.stamina = 100;
+    this.player.burn = 0;
+    this.player.burnTick = 0;
+    this.player.invuln = Math.max(this.player.invuln, 1.2);
+    this.fx.heal(this.player.pos.clone().add(V(0, 0.4, 0)), 0xbfffb0, 3);
+    this.fx.ring(this.player.pos, 0xd8ffd0, 3.4, 0.7);
+    this.audio.pickup();
+    this.ui.toast("The glade mends you. <b>Health and mana restored.</b>");
+    this.updateVitals();
+    this.save();
+  }
+
+  /* ---------------- boss ---------------- */
+  startBossFight() {
+    if (this.bossAwakened) return;
+    this.bossAwakened = true;
+    this.bossActive = false;
+    this.mode = "cinematic";
+    this.ui.setPrompt(null);
+    this.ui.showReticle(false);
+    this.ui.showHUD(false);
+    this.ui.letterbox(true);
+    this.world.setArenaBarrier(true);
+    this.audio.roar();
+    this.shake(0.7, 1.2);
+    const startCam = this.camera.position.clone();
+    const startLook = this.camTarget.clone();
+    const core = this.terragorn.coreWorld(V());
+    const camEnd = V(3.6, heightAt(3.6, -112) + 5.2, -111);
+    this.beginCinema(4.6, (k) => {
+      const e = ease(k);
+      this.camera.position.copy(startCam.clone().lerp(camEnd, e));
+      this.camera.lookAt(startLook.clone().lerp(core, Math.min(1, e * 1.2)));
+      if (k > 0.55) this.terragorn.setMode("awake");
+      if (k > 0.8) this.ui.boss(true, { name: "Terragorn", subtitle: "The Root of the World", frac: 1 });
+    }, () => {
+      this.bossActive = true;
+      this.mode = "play";
+      this.lockTarget = { kind: "boss", ref: null };
+      this.player.hp = this.player.maxHp;
+      this.player.mana = this.player.maxMana;
+      this.player.stamina = 100;
+      this.player.invuln = Math.max(this.player.invuln, 1.4);
+      this.bossAttackCd = 2.8;
+      this.updateVitals();
+      this.ui.showHUD(true);
+      this.ui.showReticle(true);
+      this.ui.letterbox(false);
+      this.ui.boss(true, { name: "Terragorn", subtitle: "The Root of the World", frac: this.bossHp / this.bossMaxHp });
+      this.setStage(3);
+      this.ui.toast("<b>Terragorn, the Root of the World.</b> Locked on. Dodge the shockwaves.", "arcane");
+      this.cam.init = false;
+      this.cam.pos.copy(this.camera.position);
+    });
+  }
+
+  updateBoss(dt) {
+    if (!this.bossActive || this.state.bossDefeated || this.mode !== "play") return;
+    const g = this.terragorn.group;
+    const p = this.player.pos;
+    const dx = p.x - g.position.x;
+    const dz = p.z - g.position.z;
+    const dist = Math.hypot(dx, dz);
+    this.bossAttackCd = Math.max(0, this.bossAttackCd - dt);
+    if (dist > 34) return;
+    const speed = this.bossPhase >= 3 ? 2.3 : this.bossPhase === 2 ? 1.9 : 1.5;
+    if (dist > 8.2) {
+      g.position.x += (dx / dist) * speed * dt;
+      g.position.z += (dz / dist) * speed * dt;
+      const arenaD = dist2(g.position.x, g.position.z, PLACES.arena.x, PLACES.arena.z);
+      if (arenaD > 18) {
+        const k = 18 / arenaD;
+        g.position.x = PLACES.arena.x + (g.position.x - PLACES.arena.x) * k;
+        g.position.z = PLACES.arena.z + (g.position.z - PLACES.arena.z) * k;
+      }
+      g.position.y = heightAt(g.position.x, g.position.z);
+      this.terragorn.legs.legL.hip.rotation.x = Math.sin(this.time * 4) * 0.22;
+      this.terragorn.legs.legR.hip.rotation.x = -Math.sin(this.time * 4) * 0.22;
+    } else {
+      this.terragorn.legs.legL.hip.rotation.x = 0;
+      this.terragorn.legs.legR.hip.rotation.x = 0;
+    }
+    g.rotation.y = Math.atan2(dx, dz);
+
+    if (this.bossAttackCd > 0) return;
+    if (dist < 11) {
+      this.bossAttackCd = this.bossPhase >= 3 ? 2.8 : this.bossPhase === 2 ? 3.4 : 4.2;
+      this.terragorn.setMode("slam");
+      this.audio.roar();
+      this.later(() => {
+        if (!this.bossActive || this.mode !== "play") return;
+        const bp = this.terragorn.group.position;
+        const ground = V(bp.x, heightAt(bp.x, bp.z) + 0.1, bp.z);
+        this.fx.nova(ground, 0xa8d8a0, 12, 0xfff0c0);
+        this.fx.ring(ground, 0xa8d8a0, 13, 0.8);
+        this.fx.burst(ground, 0x8a7a5a, 40, 9, 0.3);
+        this.shake(0.8, 0.7);
+        this.audio.boom();
+        if (dist2(this.player.pos.x, this.player.pos.z, bp.x, bp.z) < 12.5) this.hurtPlayer(14, bp);
+        this.terragorn.setMode("awake");
+      }, 780);
+    } else if (dist < 30) {
+      this.bossAttackCd = this.bossPhase >= 3 ? 3.6 : this.bossPhase === 2 ? 4.2 : 5.2;
+      const rocks = this.bossPhase >= 3 ? 3 : this.bossPhase === 2 ? 2 : 1;
+      for (let i = 0; i < rocks; i++) {
+        this.later(() => {
+          if (!this.bossActive || this.mode !== "play") return;
+          const t = this.player.pos.clone();
+          if (i > 0) t.add(V((i - 1) * 4.5, 0, (i % 2 ? 1 : -1) * 3.2));
+          t.y = heightAt(t.x, t.z) + 0.1;
+          this.fx.ring(t, 0xffd0a0, 3.4, 0.9);
+          this.later(() => {
+            if (!this.bossActive || this.mode !== "play") return;
+            this.fx.fallingStar(t.clone().add(V(1, 16, 5)), t, 0xc0a878, 0.6, () => {
+              if (!this.bossActive || this.mode !== "play") return;
+              this.fx.nova(t, 0xc0a878, 3.6, 0xffe0b0);
+              this.fx.burst(t, 0x8a7a5a, 22, 5, 0.3);
+              this.shake(0.4, 0.4);
+              this.audio.boom();
+              if (dist2(this.player.pos.x, this.player.pos.z, t.x, t.z) < 3.7) this.hurtPlayer(10, t);
+            });
+          }, 650);
+        }, i * 260);
+      }
+    } else {
+      this.bossAttackCd = 1.5;
+    }
+  }
+
+  updateBossHud() {
+    if (!this.bossActive) return;
+    this.ui.boss(true, { name: "Terragorn", subtitle: "The Root of the World", frac: this.bossHp / this.bossMaxHp });
+    if (!this.lockTarget) {
+      const dist = dist2(this.player.pos.x, this.player.pos.z, this.terragorn.group.position.x, this.terragorn.group.position.z);
+      if (dist < 24 && !this.bossHintShown) {
+        this.bossHintShown = true;
+        this.ui.toast("Press <b>Tab</b> to lock on to Terragorn.", "arcane");
+      }
+    }
+  }
+
+  defeatBoss() {
+    if (this.state.bossDefeated) return;
+    this.bossActive = false;
+    this.state.bossDefeated = true;
+    this.bossHp = 0;
+    this.ui.boss(false);
+    this.world.setArenaBarrier(false);
+    this.ui.showReticle(false);
+    this.terragorn.setMode("kneel");
+    const core = this.terragorn.coreWorld(V());
+    this.fx.nova(core, 0x9fe8b0, 9, 0xfff0c0);
+    this.fx.pillar(core, 0xbfffa0, 10, 3);
+    this.audio.boom();
+    this.audio.restore();
+    this.shake(0.9, 1.1);
+    this.ui.flash("#e8ffe0", 0.4, 900);
+    this.addXp(ENEMIES.terragorn.xp);
+    this.state.crystals += ENEMIES.terragorn.starlight;
+    this.addBestiary("terragorn");
+    for (const e of [...this.enemies]) {
+      if (e.char.group.position.distanceTo(this.terragorn.group.position) < 22) this.killEnemy(e, true);
+    }
+    this.setStage(4);
+    this.updateVitals();
+    this.save();
+    this.mode = "cinematic";
+    this.ui.showHUD(false);
+    this.ui.letterbox(true);
+    const startCam = this.camera.position.clone();
+    const endCam = core.clone().add(V(6.5, 2.4, 8.5));
+    this.beginCinema(3.4, (k) => {
+      this.camera.position.copy(startCam.clone().lerp(endCam, ease(k)));
+      this.camera.lookAt(core);
+    }, () => {
+      this.mode = "play";
+      this.ui.showHUD(true);
+      this.ui.letterbox(false);
+      this.ui.showReticle(true);
+      this.ui.toast("The corruption loosens its grip. <b>Restore Terragorn.</b> Stand close to his heart and press E.", "arcane");
+      this.cam.init = false;
+      this.cam.pos.copy(this.camera.position);
+    });
+  }
+
+  startRestoration() {
+    if (!this.state.bossDefeated || this.state.restored || this.mode !== "play") return;
+    this.mode = "cinematic";
+    this.ui.setPrompt(null);
+    this.ui.showReticle(false);
+    this.ui.showHUD(false);
+    this.ui.letterbox(true);
+    this.ui.boss(false);
+    this.world.setArenaBarrier(false);
+    this.terragorn.setMode("kneel");
+    this.audio.restore();
+    const core = this.terragorn.coreWorld(V());
+    this.restoreLight = new THREE.PointLight(0xffe8c0, 44, 30, 2);
+    this.restoreLight.position.copy(core).add(V(0, 4.5, 5.5));
+    this.scene.add(this.restoreLight);
+    this.restoreFov = this.camera.fov;
+    this.camera.fov = 50;
+    this.camera.updateProjectionMatrix();
+    this.fx.pillar(core, 0xbfffa0, 18, 7.4);
+    this.fx.heal(core, 0xd8ffd0, 4.2);
+    this.ui.flash("#f0ffe0", 0.45, 1200);
+    this.shake(0.35, 1.4);
+    const startAngle = Math.atan2(this.camera.position.x - core.x, this.camera.position.z - core.z);
+    let restoredVisual = false;
+    this.beginCinema(6.8, (k) => {
+      const a = -0.55 + k * 0.65;
+      const r = 15.5 - k * 1.2;
+      this.camera.position.set(core.x + Math.sin(a) * r, core.y + 1.9 + Math.sin(k * Math.PI) * 0.6, core.z + Math.cos(a) * r);
+      this.camera.lookAt(core.x, core.y + 1.7, core.z);
+      if (k > 0.24 && !restoredVisual) {
+        restoredVisual = true;
+        this.terragorn.restore();
+        this.fx.nova(core, 0xd8ffc0, 10, 0xffffff);
+        this.fx.heal(core, 0xffffff, 6);
+      }
+      if (k > 0.45 && k < 0.55) this.ui.flash("#ffffff", 0.3, 700);
+    }, () => {
+      this.state.restored = true;
+      this.state.bossDefeated = true;
+      this.state.stage = 5;
+      if (!this.state.elements.includes("earth")) this.state.elements.push("earth");
+      this.state.maxMana += 25;
+      this.state.xp += 150;
+      this.player.maxMana = this.state.maxMana;
+      this.player.mana = this.state.maxMana;
+      this.player.hp = this.player.maxHp;
+      this.player.fusionCd = 0;
+      this.recalcLevel();
+      this.addBestiary("terragorn");
+      this.world.setArenaBarrier(false);
+      this.ui.boss(false);
+      this.ui.letterbox(true);
+      this.ui.showRestore();
+      this.mode = "paused";
+      this.ui.setLoadout(this.state.loadout[0], this.state.loadout[1], fusionFor(this.state.loadout[0], this.state.loadout[1]));
+      this.updateQuest();
+      this.updateVitals();
+      this.save();
+      if (document.pointerLockElement) document.exitPointerLock();
+    });
+  }
+
+  afterRestoreContinue() {
+    if (this.restoreLight) {
+      this.scene.remove(this.restoreLight);
+      this.restoreLight = null;
+    }
+    if (this.restoreFov) {
+      this.camera.fov = this.restoreFov;
+      this.camera.updateProjectionMatrix();
+      this.restoreFov = null;
+    }
+    this.ui.showEpilogue(this.uiState());
+    this.mode = "paused";
+    this.ui.letterbox(true);
+    this.updateQuest();
+  }
+
+  keepExploring() {
+    this.ui.closeScreens();
+    this.mode = "play";
+    this.cam.init = false;
+    this.ui.showHUD(true);
+    this.ui.showReticle(true);
+    this.ui.letterbox(false);
+    this.state.stage = 5;
+    this.updateQuest();
+    this.save();
+    this.ui.toast("<b>Earth is attuned.</b> Change your loadout in the pause menu, and try the Deep Root vault in the west.", "arcane");
+    this.requestLock();
+  }
+
+  /* ---------------- damage & death ---------------- */
+  hurtPlayer(amount, source) {
+    if (this.mode !== "play" || this.player.invuln > 0) return;
+    let dmg = amount;
+    if (this.player.shield > 0) {
+      const absorbed = Math.min(this.player.shield, dmg);
+      this.player.shield -= absorbed;
+      dmg -= absorbed;
+      const p = this.player.pos.clone().add(V(0, 1.1, 0));
+      this.fx.ring(p, 0xffe6a8, 1.8, 0.4, true);
+      this.ui.damageAt(this.screenPos(p).x, this.screenPos(p).y, Math.round(absorbed), "shield");
+      if (this.player.shield <= 0 && this.shieldHandle) { this.shieldHandle.kill(); this.shieldHandle = null; }
+    }
+    if (dmg <= 0) { this.player.invuln = 0.3; return; }
+    this.player.hp = Math.max(0, this.player.hp - dmg);
+    this.player.invuln = 0.9;
+    this.player.hurtT = 0.34;
+    this.mage.hurt();
+    this.audio.hurt();
+    this.shake(0.35, 0.35);
+    const sp = this.screenPos(this.player.pos.clone().add(V(0, 1.9, 0)));
+    this.ui.damageAt(sp.x, sp.y, `-${Math.round(dmg)}`);
+    this.updateVitals();
+    if (this.channel) this.cancelChannel("The cleansing is interrupted.");
+    if (this.player.hp <= 0) this.die();
+    else {
+      if (source) {
+        const dir = this.player.pos.clone().sub(source).setY(0);
+        if (dir.lengthSq() > 0.01) this.player.pos.addScaledVector(dir.normalize(), 0.6);
+      }
+      this.save();
+    }
+  }
+
+  burnPlayer(amount) {
+    if (this.mode !== "play" || this.player.hp <= 0) return;
+    this.player.hp = Math.max(0, this.player.hp - amount);
+    this.player.hurtT = Math.max(this.player.hurtT, 0.16);
+    if (this.channel) this.cancelChannel("The cleansing is interrupted.");
+    const sp = this.screenPos(this.player.pos.clone().add(V(0, 1.9, 0)));
+    this.ui.damageAt(sp.x, sp.y, `-${Math.round(amount)}`);
+    this.updateVitals();
+    if (this.player.hp <= 0) this.die();
+    else this.save();
+  }
+
+  healPlayer(amount, showText = true) {
+    if (amount <= 0) return;
+    const before = this.player.hp;
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount);
+    const healed = Math.round(this.player.hp - before);
+    if (healed > 0 && showText) {
+      const sp = this.screenPos(this.player.pos.clone().add(V(0, 1.9, 0)));
+      this.ui.damageAt(sp.x, sp.y, `+${healed}`, "heal");
+    }
+    this.fx.heal(this.player.pos.clone().add(V(0, 0.3, 0)), 0xbfffb0, 2.2);
+    this.updateVitals();
+  }
+
+  die() {
+    if (this.mode === "paused") return;
+    this.mode = "paused";
+    this.player.hp = 0;
+    this.channel = null;
+    this.lockTarget = null;
+    this.timers = [];
+    this.ui.setPrompt(null);
+    this.ui.showReticle(false);
+    this.ui.setLockOn(null);
+    this.ui.showHUD(false);
+    this.ui.letterbox(true);
+    this.ui.showDeath();
+    this.audio.boom();
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  revive() {
+    this.ui.closeScreens();
+    this.mode = "play";
+    this.ui.letterbox(false);
+    this.ui.showHUD(true);
+    this.ui.showReticle(true);
+    this.player.hp = this.player.maxHp;
+    this.player.mana = this.player.maxMana;
+    this.player.stamina = 100;
+    this.player.invuln = 2;
+    this.player.pos.set(0, heightAt(0, 2), 2);
+    this.player.vel.set(0, 0, 0);
+    this.mage.group.position.copy(this.player.pos);
+    this.cam.init = false;
+    this.timers = [];
+    this.clearProjectiles();
+    this.enemyProjectiles = [];
+    if (this.bossActive) {
+      this.bossActive = false;
+      this.bossAwakened = false;
+      this.bossHp = this.bossMaxHp;
+      this.bossPhase = 1;
+      this.bossHintShown = false;
+      this.terragorn.group.position.set(PLACES.terragorn.x, heightAt(PLACES.terragorn.x, PLACES.terragorn.z), PLACES.terragorn.z);
+      this.terragorn.group.rotation.y = 0;
+      this.terragorn.setMode(this.state.restored ? "restored" : "dormant");
+      this.world.setArenaBarrier(false);
+      this.ui.boss(false);
+    }
+    this.updateVitals();
+    this.updateQuest();
+    this.ui.toast("You wake at the shrine. <b>Nothing is lost.</b>");
+    this.save();
+    this.requestLock();
+  }
+
+  /* ---------------- region wards & training ---------------- */
+  openRegionGate(id) {
+    const def = REGIONS[id];
+    if (!def || !this.state.regions || this.state.regions[id]) return;
+    if (this.state.level < def.reqLevel) {
+      this.ui.toast(`The ward holds. <b>Level ${def.reqLevel}</b> is needed for ${def.name}.`, "warn");
+      this.audio.deny();
+      return;
+    }
+    if (!this.world.openRegion(id)) return;
+    this.state.regions[id] = true;
+    const g = this.world.regionGates[id];
+    const pos = V(g.pos.x, heightAt(g.pos.x, g.pos.z) + 1.6, g.pos.z);
+    this.fx.nova(pos, 0x9fe8b0, 6, 0xfff0c0);
+    this.fx.pillar(pos, 0xbfffd0, 8, 2);
+    this.ui.flash("#e8fff0", 0.2, 500);
+    this.ui.toast(`<b>${def.name}</b> opens. ${def.blurb}`, "arcane");
+    this.audio.restore();
+    this.save();
+    this.updateVitals();
+  }
+
+  // Crystals buy trained ranks; ranks are the answer to armoured foes.
+  trainSpell(id) {
+    if (!id || !this.state.elements.includes(id)) return;
+    if (!this.state.ranks) this.state.ranks = {};
+    const rank = this.rankOf(id);
+    if (rank >= SPELL_RANKS.max) return;
+    const cost = SPELL_RANKS.cost[rank] || 0;
+    if (this.state.crystals < cost) {
+      this.ui.toast(`Training needs <b>${cost} crystals</b>.`, "warn");
+      this.audio.deny();
+      return;
+    }
+    this.state.crystals -= cost;
+    this.state.ranks[id] = rank + 1;
+    this.syncRanks();
+    this.save();
+    this.updateVitals();
+    this.audio.levelUp();
+    this.ui.flash(ELEMENTS[id].css, 0.16, 420);
+    this.ui.toast(`<b>${ELEMENTS[id].name} ${SPELL_RANKS.label[rank]}</b> — it strikes harder and cuts through armour.`, "arcane");
+    if (this.mode === "paused" && this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+  }
+
+  /* ---------------- progression ---------------- */
+  // +10% spell power per level, matching the +10% enemy health a higher-level
+  // save spawns, so a level is felt in a fight instead of cancelled out.
+  damageScale() {
+    return 1 + (this.state.level - 1) * 0.1;
+  }
+
+  addXp(amount) {
+    this.state.xp += amount;
+    this.recalcLevel();
+  }
+
+  recalcLevel() {
+    let leveled = false;
+    while (this.state.level < XP_LEVELS.length && this.state.xp >= XP_LEVELS[this.state.level]) {
+      this.state.level++;
+      this.state.maxHp += 8;
+      this.state.maxMana += 6;
+      this.player.maxHp = this.state.maxHp;
+      this.player.maxMana = this.state.maxMana;
+      this.player.hp = this.player.maxHp;
+      this.player.mana = this.player.maxMana;
+      leveled = true;
+    }
+    if (leveled) {
+      this.audio.levelUp();
+      this.ui.toast(`<b>Level ${this.state.level}</b> — the Arcana makes room for you. Spells strike 10% harder.`, "arcane");
+      this.fx.heal(this.player.pos.clone().add(V(0, 0.4, 0)), 0xffe8a0, 3);
+      this.ui.flash("#fff4c8", 0.22, 600);
+      this.updateVitals();
+    }
+  }
+
+  addBestiary(id) {
+    if (id && !this.state.bestiary.includes(id)) this.state.bestiary.push(id);
+  }
+
+  addLore(id) {
+    if (id && !this.state.lore.includes(id)) this.state.lore.push(id);
+  }
+
+  setLoadout(loadout) {
+    if (!Array.isArray(loadout) || loadout.length < 2) return;
+    const owned = loadout.filter((id) => this.state.elements.includes(id));
+    if (owned.length < 2) return;
+    this.state.loadout = [owned[0], owned[1]];
+    const active = ELEMENTS[this.state.loadout[0]];
+    if (active) this.mage.setElement(active.color);
+    const fusion = fusionFor(this.state.loadout[0], this.state.loadout[1]);
+    this.ui.setLoadout(this.state.loadout[0], this.state.loadout[1], fusion);
+    this.save();
+  }
+
+  shake(amount, duration) {
+    this.shakeAmt = Math.max(this.shakeAmt, amount);
+    this.shakeT = Math.max(this.shakeT, duration);
+    this.shakeDur = Math.max(duration, 0.001);
+  }
+
+  screenPos(pos) {
+    const v = pos.clone().project(this.camera);
+    return {
+      x: (v.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+    };
+  }
+}
