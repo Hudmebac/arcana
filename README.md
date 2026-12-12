@@ -8,10 +8,9 @@ Everything you see and hear is made by code: geometry, textures, music and sound
 
 ## Run it
 
-The game uses native ES modules and an import map, so it needs no build step to play. It needs [Bun](https://bun.sh) for the local server.
+The game uses native ES modules and an import map, so it needs no build step to play. Three.js is committed in `vendor/`, so a clone runs as it is. It needs [Bun](https://bun.sh) for the local server.
 
 ```bash
-bun install     # gets Three.js
 bun server.js   # serves http://127.0.0.1:5173
 ```
 
@@ -95,11 +94,12 @@ Terragorn, Guardian of Earth, fights you from inside a bad dream. You break the 
 | `src/ui.js` | HUD, menus, dialogues, codex, map |
 | `styles.css` | Interface styling |
 | `server.js` | Small Bun static server |
+| `vendor/` | Three.js module and the addons the game imports |
 
 `screenshots/` holds captures from the build and playtest passes.
 
 ## Notes
 
-- Built with [Three.js](https://threejs.org). It is the only dependency.
+- Built with [Three.js](https://threejs.org). It is the only dependency, and it is vendored so hosting needs no install or build step.
 - The game is made for ages 10 and up: no gore, no harsh language.
 - Saves are local to the browser. Clearing site data clears the save.
