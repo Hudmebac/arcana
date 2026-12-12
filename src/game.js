@@ -7,7 +7,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import {
   SAVE_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
   ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
-  OUTER_REGIONS,
+  OUTER_REGIONS, JOURNEYS, SIGILS,
 } from "./data.js";
 import {
   createMage, createElder, createTerragorn, createBlightling, createGloomHound,
@@ -58,6 +58,9 @@ function freshState(look) {
     crystals: 0,
     ranks: { fire: 1, storm: 1 },
     regions: { marsh: false, ember: false, caverns: false },
+    journeys: {},
+    sigils: [],
+    sigilSlots: [null, null],
     bestiary: ["blightling", "hound", "wisp"],
     lore: ["guardians", "arcana", "whispering", "corruption"],
     muted: false,
@@ -112,7 +115,7 @@ export class Game {
       maxMana: 100, mana: 100, stamina: 100, castCd: 0, fusionCd: 0,
       invuln: 0, dodgeT: 0, dodgeCd: 0, dodgeDir: V(), shield: 0, shieldT: 0, sprintRamp: 0,
       slotCd: [0, 0], speedMult: 1, fusionMult: 1, sprinting: false, hurtT: 0,
-      burn: 0, burnTick: 0,
+      burn: 0, burnTick: 0, riposte: 0,
     };
     this.cam = { yaw: 0, pitch: 0.17, dist: 7.2, pos: V(0, 3, 20), init: false };
     this.camTarget = V(0, 1.5, 0);
@@ -130,6 +133,7 @@ export class Game {
     this.region = "forest";
     this.wading = false;
     this.regionSpawnT = {};
+    this.bounties = {};
     this.armourHintT = 0;
     this.envColors = {};
     for (const id in REGIONS) {
@@ -307,6 +311,8 @@ export class Game {
     this.ui.on("toggleMute", () => this.toggleMute());
     this.ui.on("quitToTitle", () => this.quitToTitle());
     this.ui.on("loadoutChange", (loadout) => this.setLoadout(loadout));
+    this.ui.on("journeys", () => this.openJournal());
+    this.ui.on("sigilChange", ({ slot, sigil }) => this.setSigil(Number(slot), sigil));
     this.ui.on("trainSpell", ({ element }) => this.trainSpell(element));
     this.ui.on("restoreContinue", () => this.afterRestoreContinue());
     this.ui.on("keepExploring", () => this.keepExploring());
@@ -351,6 +357,7 @@ export class Game {
     this.resetForPlay();
     this.applyWorldState();
     this.spawnEnemies();
+    this.spawnBounties();
     this.syncRegion();
     this.syncRanks();
     this.updateCamera(1 / 60);
@@ -374,7 +381,6 @@ export class Game {
 
   resetForPlay() {
     const s = this.state;
-    const origin = ORIGINS.find((o) => o.id === this.look.origin) || ORIGINS[0];
     this.player.maxHp = s.maxHp;
     this.player.maxMana = s.maxMana;
     this.player.hp = clamp(s.hp || s.maxHp, 1, s.maxHp);
@@ -392,8 +398,9 @@ export class Game {
     this.player.dodgeT = 0;
     this.player.shield = 0;
     this.player.shieldT = 0;
-    this.player.speedMult = origin.id === "stormchased" ? 1.08 : 1;
-    this.player.fusionMult = origin.id === "starreader" ? 0.8 : 1;
+    this.applySigils();
+    this.player.riposte = 0;
+    this.ui.setRiposte(false);
     this.player.pos.set(PLACES.start.x, heightAt(PLACES.start.x, PLACES.start.z), PLACES.start.z);
     this.player.vel.set(0, 0, 0);
     this.player.rot = Math.PI;
@@ -605,7 +612,7 @@ export class Game {
     }
     if (e.code === "Escape") {
       if (this.ui.currentScreen === "pause") { this.resume(); return; }
-      if (this.ui.currentScreen === "codex" || this.ui.currentScreen === "map") { this.closeOverlay(); return; }
+      if (this.ui.currentScreen === "codex" || this.ui.currentScreen === "map" || this.ui.currentScreen === "journal") { this.closeOverlay(); return; }
       if (!this.ui.currentScreen && this.mode === "play") this.pause();
       return;
     }
@@ -641,6 +648,9 @@ export class Game {
         break;
       case "KeyM":
         this.openMap();
+        break;
+      case "KeyJ":
+        this.openJournal();
         break;
       case "KeyP":
         this.pause();
@@ -804,6 +814,162 @@ export class Game {
       bossHp: (this.bossHp / this.bossMaxHp) * 100,
       restored: this.state.restored,
     });
+    this.refreshJourneyUi();
+  }
+
+  /* ---------------- journeys ---------------- */
+  // Each outer region has a three-step quest line. The last step is a named
+  // elite, so a journey ends on a fight you remember rather than a counter.
+  journeyOf(id) {
+    return JOURNEYS.find((j) => j.id === id) || null;
+  }
+
+  journeyState(id) {
+    if (!this.state.journeys) this.state.journeys = {};
+    return this.state.journeys[id] || (this.state.journeys[id] = { step: 0, count: 0, done: false });
+  }
+
+  journeyStep(id) {
+    const j = this.journeyOf(id);
+    const js = this.journeyState(id);
+    return j && js.step < j.steps.length ? j.steps[js.step] : null;
+  }
+
+  refreshJourneyUi() {
+    if (!this.ui.setJourney) return;
+    const j = this.journeyOf(this.region);
+    if (!j || !this.state.regions?.[j.id]) { this.ui.setJourney(""); return; }
+    const js = this.journeyState(j.id);
+    if (js.done) { this.ui.setJourney(`Journey complete · <b>${j.name}</b>`); return; }
+    const step = this.journeyStep(j.id);
+    if (!step) { this.ui.setJourney(""); return; }
+    const tally = step.goal.type === "bounty" ? "" : ` · ${js.count} / ${step.goal.count}`;
+    this.ui.setJourney(`Journey · <b>${j.name}</b><br>${step.label}${tally}`);
+  }
+
+  journeyKill(enemy) {
+    if (!enemy) return;
+    const id = enemy.region;
+    const j = this.journeyOf(id);
+    if (!j || !this.state.regions?.[id]) return;
+    const js = this.journeyState(id);
+    if (js.done) return;
+    const step = this.journeyStep(id);
+    if (!step) return;
+    // The bounty answers its own step; a normal kill must match the quarry.
+    if (step.goal.type === "bounty") {
+      if (!enemy.elite || enemy.journey !== id) return;
+    } else if (step.goal.enemy !== enemy.type) return;
+    js.count++;
+    this.refreshJourneyUi();
+    if (js.count >= step.goal.count) this.advanceJourney(id);
+    else this.save();
+  }
+
+  advanceJourney(id) {
+    const j = this.journeyOf(id);
+    const js = this.journeyState(id);
+    const step = this.journeyStep(id);
+    if (!j || !step) return;
+    const index = js.step;
+    js.step++;
+    js.count = 0;
+    this.addXp(120 + index * 70);
+    this.state.crystals += 5 + index * 3;
+    this.updateVitals();
+    const sigil = j.sigils[index];
+    if (sigil && !this.state.sigils.includes(sigil)) {
+      this.state.sigils.push(sigil);
+      this.ui.toast(`<b>Sigil found: ${SIGILS[sigil].name}</b> — ${SIGILS[sigil].note}. Slot it in the pause menu.`, "arcane");
+    }
+    this.audio.levelUp();
+    this.ui.flash("#ffe8a0", 0.18, 520);
+    if (js.step >= j.steps.length) {
+      js.done = true;
+      this.ui.toast(`<b>Journey complete · ${j.name}</b> The ${REGIONS[j.region].name} knows your name now.`, "arcane");
+    } else {
+      this.ui.toast(`Step taken · <b>${step.label}</b>. Next: ${j.steps[js.step].label}.`, "arcane");
+      this.spawnBounty(id);
+    }
+    this.save();
+    this.refreshJourneyUi();
+  }
+
+  spawnBounties() {
+    for (const j of JOURNEYS) {
+      if (this.state.regions?.[j.id]) this.spawnBounty(j.id);
+    }
+  }
+
+  spawnBounty(id) {
+    const j = this.journeyOf(id);
+    const js = this.journeyState(id);
+    if (!j || js.done) return;
+    const step = j.steps[js.step];
+    if (!step || step.goal.type !== "bounty") return;
+    const alive = this.bounties[id];
+    if (alive && !alive.dead) return;
+    const b = step.bounty;
+    this.bounties[id] = this.spawnEnemy(step.goal.enemy, b.x, b.z, j.region, { elite: true, name: b.name, journey: id });
+    const p = V(b.x, heightAt(b.x, b.z) + 0.2, b.z);
+    this.fx.ring(p, 0xffd0a0, 3.6, 0.9);
+    this.fx.flash(p.clone().setY(p.y + 1.2), 0xffc890, 4, 0.5, 10);
+  }
+
+  openJournal() {
+    if (this.mode === "title") return;
+    this.overlayReturn = this.ui.currentScreen === "pause" ? "pause" : "play";
+    this.mode = "paused";
+    this.ui.setPrompt(null);
+    this.ui.showReticle(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.ui.openJournal(this.uiState());
+  }
+
+  /* ---------------- sigils ---------------- */
+  hasSigil(id) {
+    return Array.isArray(this.state.sigilSlots) && this.state.sigilSlots.includes(id);
+  }
+
+  ownsSigil(id) {
+    return Array.isArray(this.state.sigils) && this.state.sigils.includes(id);
+  }
+
+  applySigils() {
+    const origin = ORIGINS.find((o) => o.id === this.look.origin) || ORIGINS[0];
+    this.player.speedMult = (origin.id === "stormchased" ? 1.08 : 1) * (this.hasSigil("swift") ? 1.1 : 1);
+    this.player.fusionMult = origin.id === "starreader" ? 0.8 : 1;
+  }
+
+  setSigil(slot, id) {
+    if (!this.ownsSigil(id)) return;
+    if (!Array.isArray(this.state.sigilSlots)) this.state.sigilSlots = [null, null];
+    const other = 1 - slot;
+    if (this.state.sigilSlots[other] === id) this.state.sigilSlots[other] = this.state.sigilSlots[slot];
+    this.state.sigilSlots[slot] = id;
+    this.applySigils();
+    this.updateVitals();
+    this.audio.ui();
+    this.save();
+    if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+  }
+
+  lockRange() {
+    return 42 + (this.hasSigil("farsight") ? 15 : 0);
+  }
+
+  // A dodge that eats a hit is a perfect dodge: the answer is a riposte.
+  grantRiposte() {
+    const dur = 3 + (this.hasSigil("duelist") ? 2 : 0);
+    const fresh = this.player.riposte <= 0;
+    this.player.riposte = dur;
+    this.ui.setRiposte(true);
+    if (!fresh) return;
+    this.ui.toast("<b>Riposte!</b> Your next casts strike 40% harder.", "arcane");
+    const p = this.player.pos.clone();
+    this.fx.ring(p.clone().setY(p.y + 0.12), 0xffe6a8, 2.8, 0.5);
+    this.fx.burst(p.clone().add(V(0, 1, 0)), 0xffe6a8, 18, 3.5, 0.3, -1.2);
+    this.audio.levelUp();
   }
 
   /* ---------------- gameplay loop ---------------- */
@@ -963,7 +1129,11 @@ export class Game {
       if (this.shieldHandle) { this.shieldHandle.kill(); this.shieldHandle = null; }
     }
     // Enough regen to keep the two-rune rhythm going through a boss fight; fusions still bite.
-    p.mana = Math.min(p.maxMana, p.mana + dt * 20);
+    p.mana = Math.min(p.maxMana, p.mana + dt * (20 + (this.hasSigil("tide") ? 8 : 0)));
+    if (p.riposte > 0) {
+      p.riposte = Math.max(0, p.riposte - dt);
+      if (p.riposte === 0) this.ui.setRiposte(false);
+    }
     p.burn = Math.max(0, p.burn - dt);
     if (p.burn > 0) {
       p.burnTick += dt;
@@ -1239,6 +1409,7 @@ export class Game {
       dist,
       name: lock.kind === "boss" ? "Terragorn" : (ENEMIES[lock.ref.type]?.name || "Foe"),
       boss: lock.kind === "boss",
+      frac: lock.kind === "boss" ? this.bossHp / this.bossMaxHp : clamp(lock.ref.hp / Math.max(1, lock.ref.maxHp), 0, 1),
     });
   }
 
@@ -1290,12 +1461,12 @@ export class Game {
       const e = this.lockTarget.ref;
       if (!e || e.dead || e.dying) { this.lockTarget = null; return null; }
       const pos = e.char.group.position.clone().add(V(0, e.char.height * 0.55, 0));
-      if (pos.distanceTo(this.player.pos) > 42) { this.lockTarget = null; return null; }
+      if (pos.distanceTo(this.player.pos) > this.lockRange()) { this.lockTarget = null; return null; }
       return { kind: "enemy", ref: e, pos, radius: e.radius };
     }
     if (this.lockTarget.kind === "boss" && this.bossActive) {
       const pos = this.terragorn.coreWorld(V());
-      if (pos.distanceTo(this.player.pos) > 40) { this.lockTarget = null; return null; }
+      if (pos.distanceTo(this.player.pos) > this.lockRange() - 2) { this.lockTarget = null; return null; }
       return { kind: "boss", ref: null, pos, radius: 2.6 };
     }
     this.lockTarget = null;
@@ -1840,6 +2011,7 @@ export class Game {
       this.hitstop = Math.max(this.hitstop, 0.05);
     }
     this.addXp(enemy.xp);
+    this.journeyKill(enemy);
     this.state.crystals += enemy.starlight;
     this.updateVitals();
     this.save();
@@ -1884,7 +2056,7 @@ export class Game {
   }
 
   /* ---------------- enemies ---------------- */
-  spawnEnemy(type, x, z, regionId) {
+  spawnEnemy(type, x, z, regionId, opts = {}) {
     let char;
     if (type === "hound") char = createGloomHound();
     else if (type === "wisp") char = createThornWisp();
@@ -1907,6 +2079,19 @@ export class Game {
       attackCd: 1 + Math.random() * 1.4, burn: 0, burnTick: 0, slow: 0, stun: 0,
       root: 0, dead: false, dying: 0, flash: 0, home: V(x, 0, z), strafe: Math.random() < 0.5 ? 1 : -1,
     };
+    // Bounty elites: twice the body, twice the fight, three times the reward.
+    if (opts.elite) {
+      enemy.hp = enemy.maxHp = Math.round(enemy.maxHp * 2.4);
+      enemy.damage = Math.round(enemy.damage * 1.4);
+      enemy.xp = Math.round(enemy.xp * 3);
+      enemy.starlight += 8;
+      enemy.radius *= 1.35;
+      enemy.reach += 0.3;
+      enemy.elite = true;
+      enemy.journey = opts.journey;
+      enemy.name = opts.name;
+      char.group.scale.setScalar(1.45);
+    }
     this.enemies.push(enemy);
     return enemy;
   }
@@ -2018,6 +2203,7 @@ export class Game {
       this.ui.setArea(def.name, def.subtitle);
       this.ui.toast(`<b>${def.name}</b> · ${def.subtitle}`, "arcane");
       this.audio.ui();
+      this.refreshJourneyUi();
     }
     this.applyRegionLook(REGIONS[this.region] || REGIONS.forest, Math.min(1, dt * 1.6));
   }
@@ -2798,8 +2984,13 @@ export class Game {
 
   /* ---------------- damage & death ---------------- */
   hurtPlayer(amount, source) {
-    if (this.mode !== "play" || this.player.invuln > 0) return;
-    let dmg = amount;
+    if (this.mode !== "play") return;
+    if (this.player.invuln > 0) {
+      // A dodge that eats an attack is a perfect dodge. Answer it.
+      if (this.player.dodgeT > 0.06) this.grantRiposte();
+      return;
+    }
+    let dmg = amount * (this.hasSigil("warded") ? 0.88 : 1);
     if (this.player.shield > 0) {
       const absorbed = Math.min(this.player.shield, dmg);
       this.player.shield -= absorbed;
@@ -2928,6 +3119,8 @@ export class Game {
     this.audio.restore();
     this.save();
     this.updateVitals();
+    this.refreshJourneyUi();
+    this.spawnBounties();
   }
 
   // Crystals buy trained ranks; ranks are the answer to armoured foes.
@@ -2957,7 +3150,9 @@ export class Game {
   // +10% spell power per level, matching the +10% enemy health a higher-level
   // save spawns, so a level is felt in a fight instead of cancelled out.
   damageScale() {
-    return 1 + (this.state.level - 1) * 0.1;
+    return (1 + (this.state.level - 1) * 0.1)
+      * (this.hasSigil("keen") ? 1.12 : 1)
+      * (this.player.riposte > 0 ? 1.4 : 1);
   }
 
   addXp(amount) {

@@ -38,6 +38,7 @@ bun build src/main.js --target browser --outdir dist
 | `E` | Interact |
 | `C` | Open the codex |
 | `M` | Open the map |
+| `J` | Open the journeys log |
 | `P` or `Esc` | Pause |
 
 ## What is in the game
@@ -59,6 +60,27 @@ You start with Fire and Storm. Earth, Water, Light and Shadow come later from va
 
 Every spell has three ranks. Ranks add power and cut through armour. Two attuned elements always make a fusion: Firestorm, Steam Veil, Magma Bloom, Solar Burst, Cinder Veil, Frozen Wave, Magnetic Shock, Storm Halo, Void Tempest, Verdant Tide, Prism Rain, Abyssal Tide, Radiant Bulwark, Umbral Root and Prime Arcana.
 
+### Journeys, bounties and sigils
+
+Each outer region holds a three-step journey: kill a quarry, then another, then face a named elite. The Bogmaw waits in the marsh, the Cinder Herald in the wastes and the Hollow Sentinel in the caverns. Every step pays experience and crystals. Each road also leaves behind two of the six sigils.
+
+Sigils are small passives, and you slot two at a time in the pause menu:
+
+| Sigil | Effect |
+| --- | --- |
+| Swift Step | +10% movement speed |
+| Warded | -12% damage taken |
+| Keen | +12% spell power |
+| Tidebound | +8 mana a second |
+| Farsight | +15 m lock-on range |
+| Duelist | Riposte lasts 2 s longer |
+
+Press `J` for the journeys log. It shows every step, what it pays and how far you have come.
+
+### A dodge that answers back
+
+Dodge into an attack and the hit is cancelled. That is a **Riposte**: for three seconds your casts strike 40% harder, and a gold pip appears beside the HUD. Lock-on now shows the target's health under the bracket, and `Tab` walks your foes in view order.
+
 ### A Guardian, not a monster
 
 Terragorn, Guardian of Earth, fights you from inside a bad dream. You break the corruption's hold, then restore him. You get Earth, the Heart of the Forest and a healing world at the end.
@@ -68,6 +90,8 @@ Terragorn, Guardian of Earth, fights you from inside a bad dream. You break the 
 - A spirit wolf companion that fights beside you and cannot fall.
 - A codex and a map that fill in as you explore.
 - Shrines that heal you and clear burns.
+- Three regional quest lines with nine steps and three bounty elites.
+- Six sigils with two slots, and a riposte reward for a well-timed dodge.
 - Saves in `localStorage` under the key `guardians-of-arcana-v2`.
 - Procedural music and sound effects. No audio files.
 

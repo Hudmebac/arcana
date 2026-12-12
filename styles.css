@@ -125,6 +125,28 @@ canvas { display: block; }
 }
 .quest .progress { margin-top: 6px; font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(244, 236, 216, 0.62); }
 
+/* journey line and riposte pip sit under the quest tracker */
+.journeylog {
+  position: absolute; left: 34px; top: 160px; max-width: 330px;
+  pointer-events: none; opacity: 0; line-height: 1.7;
+  transition: opacity 0.4s ease; font-size: 9.5px; letter-spacing: 0.16em;
+  text-transform: uppercase; color: rgba(214, 232, 214, 0.68);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+}
+.journeylog.show { opacity: 1; }
+.journeylog b { color: var(--gold-bright); font-weight: 400; }
+
+.riposte-pip {
+  position: absolute; right: 40px; top: 106px; transform: translateY(-6px);
+  padding: 4px 14px; border-radius: 999px; pointer-events: none;
+  font-size: 9px; letter-spacing: 0.36em; text-transform: uppercase;
+  color: #120d04; background: linear-gradient(180deg, #ffe6a8, #e6c98f);
+  box-shadow: 0 0 24px rgba(255, 214, 140, 0.55);
+  opacity: 0; transition: 0.22s ease;
+}
+.riposte-pip.show { opacity: 1; transform: translateY(0); animation: riposte-pulse 1.2s ease-in-out infinite; }
+@keyframes riposte-pulse { 50% { box-shadow: 0 0 34px rgba(255, 224, 160, 0.85); } }
+
 .area { position: absolute; left: 34px; top: 118px; pointer-events: none; display: flex; flex-direction: column; gap: 3px; }
 .area .aname { font-family: var(--serif); font-size: 19px; letter-spacing: 0.04em; color: var(--cream); text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85); }
 .area .asub { font-size: 9px; letter-spacing: 0.34em; text-transform: uppercase; color: rgba(230, 201, 143, 0.66); }
@@ -587,6 +609,51 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
   font-size: 11px; line-height: 1.8; color: rgba(244, 236, 216, 0.45);
 }
 .codex-note b { color: var(--gold); font-weight: 400; }
+
+/* ---------------- journeys ---------------- */
+.journal-wrap { max-width: 1240px; margin: 0 auto; padding: 7vh 5vw 9vh; }
+.journal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 22px; margin-top: 26px; }
+.journey {
+  border: 1px solid var(--gold-line-soft); border-radius: 6px; padding: 20px 22px;
+  background: linear-gradient(160deg, rgba(10, 26, 20, 0.62), rgba(6, 16, 12, 0.4));
+}
+.journey.done { border-color: rgba(159, 232, 182, 0.34); }
+.journey.locked { opacity: 0.55; }
+.journey-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+.journey-head h3 { font-family: var(--serif); font-weight: 400; font-size: 23px; margin: 4px 0 0; }
+.journey-badge {
+  font-size: 8.5px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--gold);
+  border: 1px solid var(--gold-line); border-radius: 999px; padding: 5px 10px; white-space: nowrap;
+}
+.journey p { font-size: 12.5px; line-height: 1.6; color: var(--muted); margin: 10px 0 16px; }
+.jsteps { display: flex; flex-direction: column; gap: 7px; }
+.jstep { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 10px; font-size: 12px; color: var(--cream-dim); }
+.jstep .jmark { width: 7px; height: 7px; border-radius: 50%; border: 1px solid rgba(230, 201, 143, 0.5); }
+.jstep.on { color: var(--cream); }
+.jstep.on .jmark { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 10px rgba(230, 201, 143, 0.7); }
+.jstep.done { color: rgba(159, 232, 182, 0.85); }
+.jstep.done .jmark { background: rgba(159, 232, 182, 0.85); border-color: transparent; }
+.jstep.locked { opacity: 0.42; }
+.jtally { font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); font-variant-numeric: tabular-nums; }
+.journey-sigils { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.sigil-tag {
+  font-size: 8.5px; letter-spacing: 0.2em; text-transform: uppercase; padding: 4px 9px;
+  border-radius: 999px; border: 1px solid var(--gold-line-soft); color: var(--c); opacity: 0.4;
+}
+.sigil-tag.on { opacity: 1; border-color: var(--c); box-shadow: 0 0 14px rgba(230, 201, 143, 0.16); }
+
+.sigil-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 20px; margin-top: 12px; }
+.sigil-note { font-size: 10.5px; letter-spacing: 0.06em; color: var(--muted); display: flex; gap: 9px; align-items: baseline; }
+.sigil-note b { color: var(--c); font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; font-size: 9px; white-space: nowrap; }
+.sigil-note span { color: rgba(244, 236, 216, 0.55); }
+
+/* target health under the lock bracket */
+#lockon .lbar {
+  position: absolute; left: 50%; top: calc(100% + 18px); transform: translateX(-50%);
+  width: 78%; height: 2px; background: rgba(0, 0, 0, 0.55); border-radius: 2px; overflow: hidden;
+}
+#lockon .lbar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ffb27a, #ffe6a8); }
+#lockon.boss .lbar i { background: linear-gradient(90deg, #a6d98c, #d8ffc0); }
 .empty-state { grid-column: 1 / -1; padding: 50px 0; text-align: center; font-family: var(--serif); font-size: 19px; color: rgba(244, 236, 216, 0.35); }
 
 /* map */

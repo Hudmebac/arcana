@@ -439,6 +439,64 @@ export const REGION = {
   next: "The Crystal Caverns",
 };
 
+// ---------------- sigils ----------------
+// Two slots, six passives. Journeys hand them out, so a longer journey is
+// what makes a mage wider rather than just stronger.
+export const SIGILS = {
+  swift: { id: "swift", name: "Swift Step", note: "+10% movement speed", color: "#9fe3b0" },
+  warded: { id: "warded", name: "Warded", note: "-12% damage taken", color: "#c8f6fb" },
+  keen: { id: "keen", name: "Keen", note: "+12% spell power", color: "#ffeaa8" },
+  tide: { id: "tide", name: "Tidebound", note: "+8 mana a second", color: "#7fe2ee" },
+  farsight: { id: "farsight", name: "Farsight", note: "+15 m lock-on range", color: "#c3a6ff" },
+  duelist: { id: "duelist", name: "Duelist", note: "Riposte lasts 2 s longer", color: "#ffb27a" },
+};
+export const SIGIL_ORDER = ["swift", "warded", "keen", "tide", "farsight", "duelist"];
+
+// ---------------- journeys ----------------
+// Three regional quest lines, three steps each. Each step ends on a bounty,
+// and the two steps before it hand out the sigils that make the last one fair.
+export const JOURNEYS = [
+  {
+    id: "marsh", region: "marsh", name: "Drowned Roads",
+    blurb: "The water remembers a road. Something still walks it, and it has been walking a long time.",
+    sigils: ["swift", "tide"],
+    steps: [
+      { label: "Break the fen crawler nests", goal: { type: "kill", enemy: "fencrawler", count: 12 } },
+      { label: "Scatter the blightlings in the reeds", goal: { type: "kill", enemy: "blightling", count: 10 } },
+      {
+        label: "Put down the Bogmaw", goal: { type: "bounty", enemy: "fencrawler", count: 1 },
+        bounty: { name: "The Bogmaw", x: -108, z: 4 },
+      },
+    ],
+  },
+  {
+    id: "ember", region: "ember", name: "The Sky Remembers",
+    blurb: "Every ember out here was a fire once. The Wastes keeps the names of the ones that mattered.",
+    sigils: ["keen", "farsight"],
+    steps: [
+      { label: "Quiet the ash wraiths", goal: { type: "kill", enemy: "ashwraith", count: 10 } },
+      { label: "Drive off the gloom hounds", goal: { type: "kill", enemy: "hound", count: 8 } },
+      {
+        label: "Silence the Cinder Herald", goal: { type: "bounty", enemy: "ashwraith", count: 1 },
+        bounty: { name: "Cinder Herald", x: 112, z: -34 },
+      },
+    ],
+  },
+  {
+    id: "caverns", region: "caverns", name: "The Deep Answer",
+    blurb: "The crystals hum when you are near, and stop when they have decided about you.",
+    sigils: ["warded", "duelist"],
+    steps: [
+      { label: "Crack the shard sentries", goal: { type: "kill", enemy: "shardsentry", count: 8 } },
+      { label: "Clear the thorn wisps", goal: { type: "kill", enemy: "wisp", count: 10 } },
+      {
+        label: "Break the Hollow Sentinel", goal: { type: "bounty", enemy: "shardsentry", count: 1 },
+        bounty: { name: "Hollow Sentinel", x: 0, z: -208 },
+      },
+    ],
+  },
+];
+
 export const INTERACT = {
   maren: "Speak with Elder Maren",
   bloom: "Cleanse the corruption bloom",

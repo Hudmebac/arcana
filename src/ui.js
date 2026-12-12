@@ -2,7 +2,7 @@
 import {
   ELEMENTS, FUSIONS, fusionFor, QUEST_STAGES, BESTIARY, LORE, STORY,
   HAIR_COLORS, HAIR_STYLES, ROBES, TRIMS, SKIN_TONES, ORIGINS, lookColors, REGION,
-  SPELL_RANKS, REGIONS, OUTER_REGIONS,
+  SPELL_RANKS, REGIONS, OUTER_REGIONS, JOURNEYS, SIGILS, SIGIL_ORDER,
 } from "./data.js";
 
 const svg = (inner, w = 24) => `<svg viewBox="0 0 ${w} ${w}" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
@@ -25,6 +25,7 @@ const ICONS = {
   spark: svg('<path d="M12 2.6c.7 4.2 2.6 6.1 6.8 6.8-4.2.7-6.1 2.6-6.8 6.8-.7-4.2-2.6-6.1-6.8-6.8 4.2-.7 6.1-2.6 6.8-6.8Z"/><path d="M18.6 15.4c.3 2 1.2 2.9 3.2 3.2-2 .3-2.9 1.2-3.2 3.2-.3-2-1.2-2.9-3.2-3.2 2-.3 2.9-1.2 3.2-3.2Z"/>'),
   gate: svg('<path d="M4 21V10.4a8 8 0 0 1 16 0V21"/><path d="M8 21v-9.8a4 4 0 0 1 8 0V21"/><path d="M2.4 21h19.2"/>'),
   seal: svg('<circle cx="12" cy="12" r="8.6"/><path d="M12 5.4 17 12l-5 6.6L7 12l5-6.6Z"/>'),
+  scroll: svg('<path d="M6 3.6h12v13.2c0 1.6-1.1 2.6-2.6 2.6H8.6C7.1 19.4 6 18.4 6 16.8V3.6Z"/><path d="M9.4 7.4h6M9.4 10.6h6M9.4 13.8h3.6"/>'),
   boss: svg('<path d="M12 2.6 20.4 7v10L12 21.4 3.6 17V7L12 2.6Z"/><path d="M8.4 11.4c1-1.4 2.2-2 3.6-2s2.6.6 3.6 2c-1 1.6-2.2 2.4-3.6 2.4s-2.6-.8-3.6-2.4Z"/><circle cx="12" cy="11.4" r=".9"/>'),
   staff: svg('<path d="M7 21 14.4 6.4"/><circle cx="16" cy="5" r="2.6"/><path d="M16 1.4v1M16 7.6v1M12.4 5h1M18.6 5h1"/>'),
   check: svg('<path d="m4.6 12.6 4.6 4.8 10.2-10.8"/>'),
@@ -84,11 +85,13 @@ export class UI {
         </div>
       </div>
       <div class="quest" id="hud-quest"></div>
+      <div class="journeylog" id="hud-journey"></div>
       <div class="area" id="hud-area"><span class="aname"></span><span class="asub"></span></div>
       <div class="hud-tools">
         <div class="crystals">${ICONS.crystal}<span id="hud-crystals">0</span></div>
         <button class="orb-btn" data-act="codex" title="Codex (C)" aria-label="Open codex">${ICONS.book}</button>
         <button class="orb-btn" data-act="map" title="Map (M)" aria-label="Open map">${ICONS.map}</button>
+        <button class="orb-btn" data-act="journeys" title="Journeys (J)" aria-label="Open journeys">${ICONS.scroll}</button>
         <button class="orb-btn" data-act="pause" title="Pause (Esc)" aria-label="Pause">${ICONS.pause}</button>
       </div>
       <div class="attune-frame">
@@ -102,6 +105,7 @@ export class UI {
       </div>
       <div class="stamina"><i id="hud-stamina"></i></div>
       <div class="companion-chip hidden" id="hud-companion"><span class="gem"></span><span id="hud-companion-name">Spirit Wolf</span></div>
+      <div class="riposte-pip" id="hud-riposte">Riposte</div>
     `;
     this.hudCache = {
       level: this.hudEl.querySelector("#hud-level"),
@@ -112,6 +116,8 @@ export class UI {
       mana: this.hudEl.querySelector("#hud-mana"),
       crystals: this.hudEl.querySelector("#hud-crystals"),
       quest: this.hudEl.querySelector("#hud-quest"),
+      journey: this.hudEl.querySelector("#hud-journey"),
+      riposte: this.hudEl.querySelector("#hud-riposte"),
       area: this.hudEl.querySelector("#hud-area"),
       areaName: this.hudEl.querySelector("#hud-area .aname"),
       areaSub: this.hudEl.querySelector("#hud-area .asub"),
@@ -154,6 +160,21 @@ export class UI {
       <div class="objective">${stage.objective}</div>
       ${progress ? `<div class="progress">${progress}</div>` : ""}
     `;
+  }
+
+  setJourney(text) {
+    const el = this.hudCache && this.hudCache.journey;
+    if (!el) return;
+    if (el.dataset.text === text) return;
+    el.dataset.text = text;
+    el.innerHTML = text;
+    el.classList.toggle("show", !!text);
+  }
+
+  setRiposte(on) {
+    const el = this.hudCache && this.hudCache.riposte;
+    if (!el) return;
+    el.classList.toggle("show", !!on);
   }
 
   setArea(name, sub = "") {
@@ -233,6 +254,8 @@ export class UI {
     if (name.textContent !== info.name) name.textContent = info.name;
     const range = `${Math.round(info.dist)} m`;
     if (dist.textContent !== range) dist.textContent = range;
+    const fill = el.querySelector(".lbar i");
+    if (fill && info.frac !== undefined) fill.style.width = `${Math.max(0, Math.min(1, info.frac)) * 100}%`;
   }
 
   setCompanion(name, color) {
@@ -603,6 +626,60 @@ export class UI {
     this.showScreen("map");
   }
 
+  /* ---------------- journeys ---------------- */
+  openJournal(state) {
+    this.savedState = state;
+    this.root.querySelectorAll('.screen[data-screen="journal"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen dim";
+    el.dataset.screen = "journal";
+    const journeys = state.journeys || {};
+    const sigils = state.sigils || [];
+    const cards = JOURNEYS.map((j) => {
+      const js = journeys[j.id] || { step: 0, count: 0, done: false };
+      const open = !!(state.regions && state.regions[j.id]);
+      const steps = j.steps.map((s, i) => {
+        const done = i < js.step;
+        const active = !js.done && i === js.step;
+        const tally = s.goal.type === "bounty" ? (active ? "Bounty" : "—") : `${active ? js.count : done ? s.goal.count : 0} / ${s.goal.count}`;
+        return `<div class="jstep ${done ? "done" : active ? "on" : "locked"}">
+          <span class="jmark"></span>
+          <span class="jlabel">${escapeHtml(s.label)}</span>
+          <span class="jtally">${done ? "Clear" : tally}</span>
+        </div>`;
+      }).join("");
+      const tags = j.sigils.map((id) => `<span class="sigil-tag ${sigils.includes(id) ? "on" : ""}" style="--c:${SIGILS[id].color}">${SIGILS[id].name}</span>`).join("");
+      return `<article class="journey ${open ? "" : "locked"} ${js.done ? "done" : ""}">
+        <div class="journey-head">
+          <div>
+            <div class="kicker">${REGIONS[j.region].name}</div>
+            <h3>${escapeHtml(j.name)}</h3>
+          </div>
+          <div class="journey-badge">${js.done ? "Complete" : open ? `Step ${Math.min(js.step + 1, j.steps.length)} / ${j.steps.length}` : `Level ${REGIONS[j.region].reqLevel}`}</div>
+        </div>
+        <p>${escapeHtml(j.blurb)}</p>
+        <div class="jsteps">${steps}</div>
+        <div class="journey-sigils">${tags}</div>
+      </article>`;
+    }).join("");
+    el.innerHTML = `
+      <div class="journal-wrap">
+        <div class="screen-head">
+          <div>
+            <div class="kicker">What the road is asking</div>
+            <h2 class="screen-title">Journeys</h2>
+            <p class="subtitle" style="margin-top:10px">Three roads, three quarries each. Every step pays, and each road leaves two sigils in your hand.</p>
+          </div>
+          <button class="close-x" data-act="close" aria-label="Close journeys">✕</button>
+        </div>
+        <div class="journal-grid">${cards}</div>
+        <div class="codex-note">Sigils: <b>${sigils.length} / ${SIGIL_ORDER.length}</b> found. Slot two of them in the pause menu. <kbd>J</kbd> opens this page anywhere.</div>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("journal");
+  }
+
   /* ---------------- pause ---------------- */
   openPause(state) {
     this.root.querySelectorAll('.screen[data-screen="pause"]').forEach((n) => n.remove());
@@ -624,6 +701,21 @@ export class UI {
       </div>`).join("");
     const fusion = fusionFor(loadout[0], loadout[1]);
     const ranks = state.ranks || {};
+    const ownedSigils = [...new Set(state.sigils || [])];
+    const sigilSlots = state.sigilSlots || [null, null];
+    const sigilRows = [0, 1].map((slot) => `
+      <div class="field" style="margin-top:12px">
+        <div class="field-label">Sigil ${slot === 0 ? "I" : "II"}</div>
+        <div class="chips" data-sigil-slot="${slot}">
+          ${ownedSigils.length
+            ? ownedSigils.map((id) => {
+              const s = SIGILS[id];
+              const on = sigilSlots[slot] === id;
+              return `<button class="chip ${on ? "on" : ""}" data-sigil="${id}" data-slot="${slot}" title="${s.note}" style="${on ? `border-color:${s.color};color:${s.color}` : ""}">${s.name}</button>`;
+            }).join("")
+            : `<span class="cust-note">No sigils yet. The journeys in the outer regions leave them behind.</span>`}
+        </div>
+      </div>`).join("");
     const trainRows = owned.map((id) => {
       const e = ELEMENTS[id];
       const rank = ranks[id] || 1;
@@ -662,7 +754,7 @@ export class UI {
           <div class="control"><kbd>Tab</kbd> Lock on / next target</div>
           <div class="control"><kbd>MMB</kbd> Lock / release</div>
           <div class="control"><kbd>E</kbd> Interact / cleanse</div>
-          <div class="control"><kbd>C</kbd> Codex &nbsp; <kbd>M</kbd> Map</div>
+          <div class="control"><kbd>C</kbd> Codex &nbsp; <kbd>M</kbd> Map &nbsp; <kbd>J</kbd> Journeys</div>
         </div>
 
         <div class="field-label" style="margin-top:26px">Loadout</div>
@@ -670,10 +762,16 @@ export class UI {
         <div class="field-label" style="margin-top:22px">Attunement training</div>
         <div class="train-list">${trainRows}</div>
         <div class="cust-note" style="margin-top:10px">Armour in the Emberfall and the Caverns shrugs off untrained spells.</div>
+        <div class="field-label" style="margin-top:22px">Sigils · two at a time</div>
+        ${sigilRows}
+        ${ownedSigils.length
+          ? `<div class="sigil-notes">${ownedSigils.map((id) => `<div class="sigil-note" style="--c:${SIGILS[id].color}"><b>${SIGILS[id].name}</b><span>${SIGILS[id].note}</span></div>`).join("")}</div>`
+          : `<div class="cust-note" style="margin-top:10px">Sigils are earned on the roads of Gloomroot, Emberfall and the Caverns.</div>`}
         <div class="cust-note" style="margin-top:14px">Fusion ready: <span style="color:var(--gold)">${fusion ? fusion.name : "none"}</span> ${fusion ? `· ${fusion.cost} mana` : ""}</div>
 
         <div class="pause-actions" style="margin-top:34px">
           <button class="btn primary" data-act="resume">Resume</button>
+          <button class="btn small" data-act="journeys">Journeys</button>
           <button class="btn small" data-act="saveGame">Save journey</button>
           <button class="btn small" data-act="toggleMute">${state.muted ? "Sound off" : "Sound on"}</button>
           <button class="btn small ghost" data-act="quitToTitle">Return to title</button>
@@ -683,6 +781,11 @@ export class UI {
     this.root.appendChild(el);
     this.showScreen("pause");
     el.addEventListener("click", (e) => {
+      const sigil = e.target.closest("[data-sigil]");
+      if (sigil) {
+        this.emit("sigilChange", { slot: sigil.dataset.slot, sigil: sigil.dataset.sigil });
+        return;
+      }
       const b = e.target.closest("[data-loadout]");
       if (!b) return;
       const slot = Number(b.dataset.slot);
