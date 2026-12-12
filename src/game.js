@@ -1089,6 +1089,7 @@ export class Game {
     this.updateBoss(dt);
     this.updateWolf(dt);
     this.updateInteractions();
+    this.updateBountyHints();
     this.updateCamera(dt);
     this.updateBossHud();
     this.checkBossTrigger();
@@ -1243,6 +1244,18 @@ export class Game {
     this.mage.anim.hurtT = Math.max(this.mage.anim.hurtT, p.hurtT);
     this.camTarget.copy(p.pos).add(V(0, 1.55, 0));
     if (this.channel) this.updateChannel(dt);
+  }
+
+  // A named elite is only a bounty if you notice it. Say so once, up close.
+  updateBountyHints() {
+    for (const id in this.bounties) {
+      const e = this.bounties[id];
+      if (!e || e.dead || e.hinted) continue;
+      if (e.char.group.position.distanceTo(this.player.pos) > 22) continue;
+      e.hinted = true;
+      this.ui.toast(`<b>Bounty · ${e.name}</b> has your scent.`, "warn");
+      this.audio.deny();
+    }
   }
 
   updateRegionHazards(dt) {
@@ -1407,7 +1420,7 @@ export class Game {
       y: (-v.y * 0.5 + 0.5) * window.innerHeight,
       size: clamp(520 / Math.max(2, dist), 26, 104),
       dist,
-      name: lock.kind === "boss" ? "Terragorn" : (ENEMIES[lock.ref.type]?.name || "Foe"),
+      name: lock.kind === "boss" ? "Terragorn" : (lock.ref.name || ENEMIES[lock.ref.type]?.name || "Foe"),
       boss: lock.kind === "boss",
       frac: lock.kind === "boss" ? this.bossHp / this.bossMaxHp : clamp(lock.ref.hp / Math.max(1, lock.ref.maxHp), 0, 1),
     });
