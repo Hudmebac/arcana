@@ -572,7 +572,7 @@ export class UI {
         const desc = ready ? f.desc : `Sealed until you carry both ${a.name} and ${b.name}.`;
         return entry(f.id, f.name, meta, desc, ready ? `${f.cost} mana · ${f.cooldown}s recharge` : "Undiscovered", f.css, !ready);
       }).join("");
-      note.innerHTML = `A fusion is an argument the elements enjoy having. <b>Press F</b> to cast the fusion of your two equipped Attunements.`;
+      note.innerHTML = `A fusion is an argument the elements enjoy having. <b>Press F</b> to cast the fusion of your two equipped Attunements. Healing fusions give back more in deeper lands.`;
     } else if (this.codexTab === "bestiary") {
       const known = state.bestiary || ["blightling", "hound", "wisp"];
       list.innerHTML = BESTIARY.map((b) => entry(b.id, b.name, b.meta, b.desc, known.includes(b.id) ? b.fx : "Not yet encountered", b.id === "terragorn" ? "#b2e39a" : b.id === "wolf" ? "#7fe2ee" : "#c3a6ff", !known.includes(b.id))).join("");

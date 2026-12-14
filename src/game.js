@@ -2093,7 +2093,7 @@ export class Game {
       case "nova": {
         const p = this.player.pos.clone().setY(this.player.pos.y + 0.5);
         this.damageInRadius(p, f.radius, f.power, { color });
-        this.healPlayer(f.heal || 0, false);
+        this.healPlayer(this.landHeal(f.heal || 0), false);
         this.fx.nova(p, color, f.radius, 0xfff0c0);
         this.fx.heal(p, color, 2.4);
         this.ui.flash("#fff4d8", 0.22, 500);
@@ -2164,7 +2164,7 @@ export class Game {
       }
       case "healzone": {
         const p = this.player.pos.clone().setY(heightAt(this.player.pos.x, this.player.pos.z) + 0.1);
-        this.healPlayer(f.heal);
+        this.healPlayer(this.landHeal(f.heal));
         this.fx.zone(p, color, f.radius, 3.4, 0xfff8d0);
         this.fx.heal(p, color, 3);
         this.fx.pillar(p, color, 6, 2.2);
@@ -2185,7 +2185,7 @@ export class Game {
         if (this.shieldHandle) this.shieldHandle.kill();
         this.shieldHandle = this.fx.shield(this.mage.group, color, 1.55, f.duration);
         this.fx.ring(this.player.pos, color, 3, 0.6);
-        this.healPlayer(12, false);
+        this.healPlayer(this.landHeal(12), false);
         break;
       }
       case "roots": {
@@ -3842,7 +3842,7 @@ export class Game {
     if (!this.bagCount(id)) return;
     this.bagRemove(id, 1);
     // Food and bandages mend more in the deep lands, where foes hit harder.
-    if (item.use.heal) this.healPlayer(Math.round(item.use.heal * this.healScale()));
+    if (item.use.heal) this.healPlayer(this.landHeal(item.use.heal));
     if (item.use.mana) {
       this.player.mana = Math.min(this.player.maxMana, this.player.mana + item.use.mana);
       this.fx.heal(this.player.pos.clone().add(V(0, 0.6, 0)), 0x9fe8ff, 1.8);
@@ -4070,8 +4070,11 @@ export class Game {
     else this.save();
   }
 
-  // How much more food and bandages mend in the land the mage stands in.
+  // How much more food, bandages and healing spells mend in the land the mage
+  // stands in. Deep roads hit harder, so the same spell must give more back.
   healScale() { return healScale(this.region); }
+
+  landHeal(amount) { return Math.round(amount * this.healScale()); }
 
   healPlayer(amount, showText = true) {
     if (amount <= 0) return;

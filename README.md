@@ -72,6 +72,8 @@ You start with Fire and Storm. Earth, Water, Light and Shadow come later from va
 
 Every spell has three ranks. Ranks add power and cut through armour. Two attuned elements always make a fusion: Firestorm, Steam Veil, Magma Bloom, Solar Burst, Cinder Veil, Frozen Wave, Magnetic Shock, Storm Halo, Void Tempest, Verdant Tide, Prism Rain, Abyssal Tide, Radiant Bulwark, Umbral Root and Prime Arcana.
 
+The three fusions that heal — Solar Burst, Verdant Tide and Radiant Bulwark — give back more in a deep land, just as food and bandages do. Solar Burst mends 18 in the forest and about 53 in Radiant Zenith; Verdant Tide mends 26 in the forest and about 76 at the top of the stair.
+
 ### Journeys, bounties and sigils
 
 Every land holds a three-step journey: clear a quarry, then gather or fight again, then face a named elite. The Bogmaw waits in the marsh, the Cinder Herald in the wastes, the Hollow Sentinel in the caverns, the Rimewarden in the pass, the Drowned King in the court, the Ashen Lord in the citadel and the Zenith Warden at the top of the stair. Every step pays experience and crystals. Each road also leaves behind sigils for your two slots. A bounty wears a gold crown and a ring on the ground, and its strike glows gold before it lands.
