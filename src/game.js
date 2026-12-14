@@ -3053,14 +3053,14 @@ export class Game {
     // carries its own health so the fight lands at about nine good casts on
     // every road; the 1.65x fallback keeps the shape for any future elite.
     if (opts.elite) {
-      // A keeper's health rises with the trial and difficulty, but only to a
-      // point. The cast times stay the same on every setting, so the full +40%
-      // of Trial and +80% of Nightmare turned a 25 s fight into 38 s and 50 s.
-      // A seventh more is enough: the danger of a trial is the harder blow,
-      // and its reward is the better loot.
+      // A keeper carries the health written in its own land, whatever the
+      // trial and difficulty. The cast times never change, so the full +40% of
+      // Trial and +80% of Nightmare turned a 25 s fight into 38 s and 50 s,
+      // and a Brave walk ran 3.5 s long on the old 1.15 limit. The danger of a
+      // harder setting is the heavier blow, and its reward is the better loot.
       const rise = difficulty.hp * trial.hp;
       enemy.hp = enemy.maxHp = opts.hp
-        ? Math.round(opts.hp * (opts.keeper ? Math.min(rise, 1.15) : rise))
+        ? Math.round(opts.hp * (opts.keeper ? Math.min(rise, 1) : rise))
         : Math.round(enemy.maxHp * 1.65);
       // A keeper hits hard enough to matter and soft enough to survive a long
       // fight. A journey bounty in the old lands keeps its sharper blow.
