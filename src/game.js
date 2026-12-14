@@ -1087,6 +1087,7 @@ export class Game {
       regions: { ...(this.state.regions || {}) },
       area: (REGIONS[this.region] || REGIONS.forest).name,
       areaId: this.region,
+      player: { x: this.player.pos.x, z: this.player.pos.z },
       trial: this.trialOf(this.region).id,
       trials: { ...(this.state.trials || {}) },
       materials: { ...(this.state.materials || {}) },

@@ -689,6 +689,16 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
 .map-marker .pin.gold { border-color: var(--gold-bright); background: rgba(230, 201, 143, 0.9); box-shadow: 0 0 20px rgba(230, 201, 143, 0.6); }
 .map-marker .pin.violet { border-color: var(--violet); box-shadow: 0 0 16px rgba(195, 166, 255, 0.4); }
 .map-marker .pin.done { border-color: rgba(159, 232, 182, 0.8); background: rgba(159, 232, 182, 0.75); box-shadow: 0 0 16px rgba(159, 232, 182, 0.4); }
+.map-marker .pin.you {
+  width: 10px; height: 10px; border-radius: 50%; transform: none;
+  border-color: #d8f8ff; background: #9fe8ff;
+  box-shadow: 0 0 0 5px rgba(159, 232, 255, 0.18), 0 0 18px rgba(159, 232, 255, 0.8);
+  animation: you-pulse 1.8s ease-in-out infinite;
+}
+.map-marker .pin.you + span { color: rgba(216, 248, 255, 0.85); }
+@keyframes you-pulse { 50% { box-shadow: 0 0 0 9px rgba(159, 232, 255, 0.1), 0 0 24px rgba(159, 232, 255, 0.95); } }
+.map-you { color: rgba(216, 248, 255, 0.62) !important; }
+.map-you b { color: #cdf3ff; }
 .map-marker span { font-size: 8px; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(244, 236, 216, 0.55); white-space: nowrap; }
 .map-side h3 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin: 0 0 8px; }
 .map-side p { font-size: 11.5px; line-height: 1.8; color: rgba(244, 236, 216, 0.5); margin: 0 0 18px; }

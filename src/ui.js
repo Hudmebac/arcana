@@ -590,9 +590,16 @@ export class UI {
     el.dataset.screen = "map";
     const st = state || this.savedState || {};
     const blooms = st.blooms || [false, false, false];
-    const pos = (x, z) => ({ left: `${50 + x * 0.84}%`, top: `${10 + ((20 - z) / 172) * 86}%` });
+    const pct = (v) => `${Math.max(4, Math.min(96, v)).toFixed(1)}%`;
+    const pos = (x, z) => ({ left: pct(50 + x * 0.84), top: pct(10 + ((20 - z) / 172) * 86) });
+    // Where the mage stands. The map is the forest, so a mark in another land
+    // would sit off the paper: the side panel says where you are instead.
+    const me = st.player || null;
+    const inForest = (st.areaId || "forest") === "forest";
+    const here = !!(me && inForest);
 
     const markers = [];
+    if (here) markers.push(marker("You", pos(me.x, me.z), "you"));
     markers.push(marker("The Shrine Glade", pos(0, -6), "gold"));
     blooms.forEach((done, i) => markers.push(marker(`Bloom ${["I", "II", "III"][i]}`, pos([-26, 28, -4][i], [-34, -46, -64][i]), done ? "done" : "violet")));
     markers.push(marker(st.brambles ? "Burned Thicket" : "Burned Thicket", pos(38, -14), st.brambles ? "done" : ""));
@@ -649,11 +656,15 @@ export class UI {
               <span class="legend-item"><span class="dotmark on"></span>Key place</span>
               <span class="legend-item"><span class="dotmark" style="background:#c3a6ff;box-shadow:0 0 10px #c3a6ff"></span>Corruption</span>
               <span class="legend-item"><span class="dotmark" style="background:#b2e39a;box-shadow:0 0 10px #b2e39a"></span>Healed / complete</span>
+              <span class="legend-item"><span class="dotmark" style="background:#9fe8ff;box-shadow:0 0 10px #9fe8ff"></span>You are here</span>
             </div>
           </div>
           <div class="map-side">
             <h3>${REGION.name}</h3>
             <p>${REGION.blurb}</p>
+            ${me ? `<p class="map-you">${here
+              ? `<b>You are here.</b> Your mark stands where you do, so the map can point the way.`
+              : `<b>This map shows the forest.</b> You stand in ${escapeHtml(st.area || "another land")}.`}</p>` : ""}
             <div class="field-label">What next</div>
             <p class="map-hint"><b style="color:var(--gold)">${escapeHtml(st.lead?.land || REGION.name)}</b> · ${escapeHtml(st.lead?.text || "Look around and see what the forest asks.")}</p>
             <div class="divider" style="margin:16px 0"></div>
