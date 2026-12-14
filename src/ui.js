@@ -614,34 +614,41 @@ export class UI {
           <button class="close-x" data-act="close" aria-label="Close map">✕</button>
         </div>
         <div class="map-body">
-          <div class="map-canvas">
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <defs>
-                <linearGradient id="mapglow" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#8fd8b0" stop-opacity="0.10"/>
-                  <stop offset="100%" stop-color="#0a1a14" stop-opacity="0"/>
-                </linearGradient>
-              </defs>
-              <rect width="100" height="100" fill="url(#mapglow)"/>
-              <path d="M14 60 C18 40 34 30 48 34 C62 20 82 26 88 44 C96 62 84 78 70 82 C58 94 38 92 28 82 C16 78 10 70 14 60Z" fill="none" stroke="rgba(150,200,160,0.14)" stroke-width="0.5"/>
-              <path d="M20 52 C30 44 36 52 44 46 C52 40 60 48 68 42" fill="none" stroke="rgba(150,200,160,0.12)" stroke-width="0.4"/>
-              <path d="M20 66 C30 58 38 68 48 60 C58 52 66 62 78 54" fill="none" stroke="rgba(150,200,160,0.1)" stroke-width="0.4"/>
-              <path d="M68 22 C74 32 70 44 76 54 C80 62 76 74 70 84" fill="none" stroke="rgba(111,216,196,0.28)" stroke-width="0.5"/>
-              <path d="M50 92 C50 78 50 66 50 54 C50 44 50 34 50 22" fill="none" stroke="rgba(230,201,143,0.35)" stroke-width="0.45" stroke-dasharray="1.2 1.6"/>
-              <ellipse cx="70" cy="20" rx="7" ry="4.4" fill="rgba(90,180,180,0.18)" stroke="rgba(140,230,220,0.3)" stroke-width="0.3"/>
-              <circle cx="50" cy="17" r="5.2" fill="rgba(230,201,143,0.08)" stroke="rgba(230,201,143,0.4)" stroke-width="0.4"/>
-              <circle cx="50" cy="85" r="9" fill="rgba(160,110,240,0.08)" stroke="rgba(180,140,255,0.3)" stroke-width="0.4"/>
-              <text x="50" y="9.5" text-anchor="middle" fill="rgba(244,236,216,0.4)" font-size="2.6" letter-spacing="0.8">WHISPERING FOREST</text>
-              <text x="50" y="97" text-anchor="middle" fill="rgba(195,166,255,0.5)" font-size="2.4" letter-spacing="0.8">TO THE CRYSTAL CAVERNS</text>
-            </svg>
-            ${markers.join("")}
+          <div class="map-left">
+            <div class="map-canvas">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="mapglow" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#8fd8b0" stop-opacity="0.10"/>
+                    <stop offset="100%" stop-color="#0a1a14" stop-opacity="0"/>
+                  </linearGradient>
+                </defs>
+                <rect width="100" height="100" fill="url(#mapglow)"/>
+                <path d="M14 60 C18 40 34 30 48 34 C62 20 82 26 88 44 C96 62 84 78 70 82 C58 94 38 92 28 82 C16 78 10 70 14 60Z" fill="none" stroke="rgba(150,200,160,0.14)" stroke-width="0.5"/>
+                <path d="M20 52 C30 44 36 52 44 46 C52 40 60 48 68 42" fill="none" stroke="rgba(150,200,160,0.12)" stroke-width="0.4"/>
+                <path d="M20 66 C30 58 38 68 48 60 C58 52 66 62 78 54" fill="none" stroke="rgba(150,200,160,0.1)" stroke-width="0.4"/>
+                <path d="M68 22 C74 32 70 44 76 54 C80 62 76 74 70 84" fill="none" stroke="rgba(111,216,196,0.28)" stroke-width="0.5"/>
+                <path d="M50 92 C50 78 50 66 50 54 C50 44 50 34 50 22" fill="none" stroke="rgba(230,201,143,0.35)" stroke-width="0.45" stroke-dasharray="1.2 1.6"/>
+                <ellipse cx="70" cy="20" rx="7" ry="4.4" fill="rgba(90,180,180,0.18)" stroke="rgba(140,230,220,0.3)" stroke-width="0.3"/>
+                <circle cx="50" cy="17" r="5.2" fill="rgba(230,201,143,0.08)" stroke="rgba(230,201,143,0.4)" stroke-width="0.4"/>
+                <circle cx="50" cy="85" r="9" fill="rgba(160,110,240,0.08)" stroke="rgba(180,140,255,0.3)" stroke-width="0.4"/>
+                <text x="50" y="9.5" text-anchor="middle" fill="rgba(244,236,216,0.4)" font-size="2.6" letter-spacing="0.8">WHISPERING FOREST</text>
+                <text x="50" y="97" text-anchor="middle" fill="rgba(195,166,255,0.5)" font-size="2.4" letter-spacing="0.8">TO THE CRYSTAL CAVERNS</text>
+              </svg>
+              ${markers.join("")}
+            </div>
+            <div class="map-legend">
+              <span class="legend-item"><span class="dotmark on"></span>Key place</span>
+              <span class="legend-item"><span class="dotmark" style="background:#c3a6ff;box-shadow:0 0 10px #c3a6ff"></span>Corruption</span>
+              <span class="legend-item"><span class="dotmark" style="background:#b2e39a;box-shadow:0 0 10px #b2e39a"></span>Healed / complete</span>
+            </div>
           </div>
           <div class="map-side">
             <h3>${REGION.name}</h3>
             <p>${REGION.blurb}</p>
             <div class="field-label">What next</div>
             <p class="map-hint"><b style="color:var(--gold)">${escapeHtml(st.lead?.land || REGION.name)}</b> · ${escapeHtml(st.lead?.text || "Look around and see what the forest asks.")}</p>
-            <div class="divider" style="margin:22px 0"></div>
+            <div class="divider" style="margin:16px 0"></div>
             <div class="map-list">
               ${mapRow("Cleanse the corruption blooms", blooms.filter(Boolean).length === 3, `${blooms.filter(Boolean).length} / 3`)}
               ${mapRow("Free the Burned Thicket", st.brambles, st.brambles ? "Freed" : "Brambled")}
@@ -649,15 +656,10 @@ export class UI {
               ${mapRow("Enter the Sunken Sanctum", st.gateOpen, st.gateOpen ? "Open" : "Closed")}
               ${mapRow("Restore Terragorn", st.restored, st.restored ? "Restored" : st.bossDefeated ? "Ready" : "Unknown")}
             </div>
-            <div class="divider" style="margin:26px 0"></div>
+            <div class="divider" style="margin:20px 0"></div>
             <div class="field-label">Fast travel</div>
             <p class="map-hint">Choose a region you have opened, then its ward or its trader.</p>
             <div class="map-list">${travelRows}</div>
-            <div class="divider" style="margin:26px 0"></div>
-            <div class="field-label">Legend</div>
-            <div class="map-item" style="border:none;padding:6px 0"><span class="dotmark on"></span><span class="mitem">Key place</span></div>
-            <div class="map-item" style="border:none;padding:6px 0"><span class="dotmark" style="background:#c3a6ff;box-shadow:0 0 10px #c3a6ff"></span><span class="mitem">Corruption</span></div>
-            <div class="map-item" style="border:none;padding:6px 0"><span class="dotmark" style="background:#b2e39a;box-shadow:0 0 10px #b2e39a"></span><span class="mitem">Healed / complete</span></div>
           </div>
         </div>
       </div>
@@ -955,6 +957,8 @@ export class UI {
           <button class="btn small" data-act="journeys">Journeys</button>
           <button class="btn small" data-act="saveGame">Save journey</button>
           <button class="btn small" data-act="toggleMute">${state.muted ? "Sound off" : "Sound on"}</button>
+        </div>
+        <div class="pause-actions" style="margin-top:12px">
           <button class="btn small ghost" data-act="quitToTitle">Return to title</button>
         </div>
       </div>
