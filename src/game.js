@@ -9,7 +9,7 @@ import {
   SAVE_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
   ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
   OUTER_REGIONS, JOURNEYS, SIGILS, ITEMS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary, healScale,
-  DIFFICULTY, TRIALS, MATERIALS, NODE_KINDS, RECIPES, CONTRACTS, SUBBOSSES, ENEMY_DROPS,
+  DIFFICULTY, TRIALS, MATERIALS, NODE_KINDS, RECIPES, CONTRACTS, SUBBOSSES, ENEMY_DROPS, ENEMY_DAMAGE,
 } from "./data.js";
 import {
   createMage, createElder, createTerragorn, createBlightling, createGloomHound,
@@ -3437,7 +3437,7 @@ export class Game {
     const enemy = {
       char, type, region: region.id,
       hp: base.hp * region.hp * difficulty.hp * trial.hp, maxHp: base.hp * region.hp * difficulty.hp * trial.hp,
-      damage: base.damage * region.dmg * trial.dmg, speed: base.speed, radius: base.radius,
+      damage: base.damage * region.dmg * trial.dmg * ENEMY_DAMAGE, speed: base.speed, radius: base.radius,
       armor: region.armor, trial: trial.id,
       xp: Math.round(base.xp * region.xp * trial.xp),
       starlight: Math.round(base.starlight * trial.loot), reach: base.reach,
@@ -3459,8 +3459,9 @@ export class Game {
         ? Math.round(opts.hp * (opts.keeper ? rise : difficulty.hp * trial.hp))
         : Math.round(enemy.maxHp * 1.65);
       // A keeper hits hard enough to matter and soft enough to survive a long
-      // fight. A journey bounty in the old lands keeps its sharper blow.
-      enemy.damage = Math.round(enemy.damage * (opts.keeper ? 1.2 : 1.5));
+      // fight. A journey bounty in the old lands keeps a sharper blow, but a
+      // temper of its own now that every foe carries the extra lift.
+      enemy.damage = Math.round(enemy.damage * (opts.keeper ? 1.2 : 1.3));
       enemy.xp = Math.round(enemy.xp * 3);
       enemy.starlight += 8;
       enemy.keeper = opts.keeper || null;
@@ -3670,7 +3671,8 @@ export class Game {
         this.later(() => {
           if (e.dead || e.dying || this.mode !== "play") return;
           const d = Math.hypot(this.player.pos.x - spot.x, this.player.pos.z - spot.z);
-          if (d < 4.4) this.hurtPlayer(Math.round(e.damage * 1.5), spot);
+          // The slam is the keeper's big beat, not a one-blow kill: 1.2x its hit.
+          if (d < 4.4) this.hurtPlayer(Math.round(e.damage * 1.2), spot);
           this.fx.impact(spot.clone().setY(heightAt(spot.x, spot.z) + 0.2), 0xff8a4c, 2.4);
           this.shake(0.45, 0.3);
         }, 1200);
@@ -4906,7 +4908,9 @@ export class Game {
     // A hit breaks the run of clean blows.
     this.combo = 0;
     this.comboT = 0;
-    this.player.invuln = 0.9;
+    // Short grace: long enough to step clear, short enough that a pack of
+    // three can land again before the first blow is forgotten.
+    this.player.invuln = 0.55;
     this.player.hurtT = 0.34;
     this.mage.hurt();
     this.audio.hurt();
