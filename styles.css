@@ -274,14 +274,8 @@ canvas { display: block; }
   width: 276px; height: 2px; background: rgba(255, 255, 255, 0.12); border-radius: 2px; overflow: hidden;
 }
 .stamina i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, rgba(138, 212, 242, 0.4), rgba(200, 240, 255, 0.8)); transition: width 0.12s; }
-/* the dodge costs a quarter of the bar: a mark shows when one is in hand */
-.stamina::before { content: ""; position: absolute; left: 24%; top: -2px; width: 1px; height: 6px; background: rgba(255, 255, 255, 0.35); }
+/* one cue that a dodge is in hand: the bar glows at a quarter or more */
 .stamina.dodge-ready { box-shadow: 0 0 8px rgba(159, 232, 255, 0.5); }
-.stamina.broke { animation: stamina-broke 0.34s ease-out; }
-@keyframes stamina-broke {
-  0% { background: rgba(255, 120, 120, 0.85); transform: translateX(-50%) scaleY(3); }
-  100% { background: rgba(255, 255, 255, 0.12); transform: translateX(-50%) scaleY(1); }
-}
 
 .companion-chip {
   position: absolute; left: 34px; bottom: 30px; display: flex; align-items: center; gap: 9px;
@@ -743,6 +737,7 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
   width: 78%; height: 2px; background: rgba(0, 0, 0, 0.55); border-radius: 2px; overflow: hidden;
 }
 #lockon .lbar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ffb27a, #ffe6a8); }
+#lockon.no-hp .lbar { display: none; }
 #lockon.boss .lbar i { background: linear-gradient(90deg, #a6d98c, #d8ffc0); }
 .empty-state { grid-column: 1 / -1; padding: 50px 0; text-align: center; font-family: var(--serif); font-size: 19px; color: rgba(244, 236, 216, 0.35); }
 

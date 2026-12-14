@@ -1964,7 +1964,6 @@ export class Game {
       if (this.dodgeDenyT <= 0) {
         this.dodgeDenyT = 0.45;
         this.audio.deny();
-        this.ui.flashStamina();
       }
       return;
     }
@@ -2095,7 +2094,10 @@ export class Game {
       dist,
       name: lock.kind === "boss" ? "Terragorn" : (lock.ref.name || ENEMIES[lock.ref.type]?.name || "Foe"),
       boss: lock.kind === "boss",
-      frac: lock.kind === "boss" ? this.bossHp / this.bossMaxHp : clamp(lock.ref.hp / Math.max(1, lock.ref.maxHp), 0, 1),
+      // The big bar already carries a keeper's health: one signal, not two.
+      frac: lock.kind === "enemy" && lock.ref.keeper && this.keeperBarShown
+        ? undefined
+        : lock.kind === "boss" ? this.bossHp / this.bossMaxHp : clamp(lock.ref.hp / Math.max(1, lock.ref.maxHp), 0, 1),
     });
   }
 
@@ -2749,16 +2751,6 @@ export class Game {
     // Hunter sigil: a bounty feels the difference.
     if (enemy.elite && this.hasSigil("hunter")) dmg *= 1.2;
     enemy.hp -= dmg;
-    // A keeper at the end of its health stops holding back.
-    if (enemy.keeper && !enemy.enraged && enemy.hp > 0 && enemy.hp <= enemy.maxHp * 0.3) {
-      enemy.enraged = true;
-      enemy.speed *= 1.18;
-      enemy.attackCd = Math.min(enemy.attackCd, 0.7);
-      const g = enemy.char.group.position;
-      this.fx.ring(g.clone().setY(g.y + 0.1), 0xff5a3c, 2.4, 0.7);
-      this.ui.toast("<b>The keeper is wounded</b> and fights harder.", "warn");
-      this.audio.tell(enemy.type);
-    }
     if (opts.crit) this.hitstop = Math.max(this.hitstop, 0.05);
     enemy.flash = 0.14;
     if (enemy.char.hit) enemy.char.hit();

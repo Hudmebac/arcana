@@ -182,16 +182,6 @@ export class UI {
     if (on) c.buffText.textContent = `Ember +${Math.round(power * 100)}% · ${Math.ceil(seconds)}s`;
   }
 
-  // The stamina bar flashes when a dodge is refused, so the press is answered.
-  flashStamina() {
-    const el = this.hudEl.querySelector(".stamina");
-    if (!el) return;
-    el.classList.remove("broke");
-    void el.offsetWidth;
-    el.classList.add("broke");
-    setTimeout(() => el.classList.remove("broke"), 340);
-  }
-
   setBag(used, capacity) {
     const c = this.hudCache;
     if (!c || !c.bag) return;
@@ -334,6 +324,7 @@ export class UI {
     if (!el) return;
     if (!info) {
       if (el.classList.contains("show")) el.classList.remove("show");
+      el.classList.remove("no-hp");
       return;
     }
     const name = el.querySelector(".lname");
@@ -347,6 +338,8 @@ export class UI {
     const range = `${Math.round(info.dist)} m`;
     if (dist.textContent !== range) dist.textContent = range;
     const fill = el.querySelector(".lbar i");
+    // A keeper's health sits on the big bar, so the bracket drops its own.
+    el.classList.toggle("no-hp", info.frac === undefined);
     if (fill && info.frac !== undefined) fill.style.width = `${Math.max(0, Math.min(1, info.frac)) * 100}%`;
   }
 
