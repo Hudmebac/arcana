@@ -180,6 +180,15 @@ export class Game {
   save() {
     if (!this.state) return;
     this.state.look = { ...this.look };
+    // Remember the ground under the player's feet, so Continue puts you back
+    // where you stopped. Only a live session counts: the title and customize
+    // screens park the mage in the glade.
+    if (this.mode === "play" || this.mode === "paused" || this.mode === "cinematic") {
+      this.state.pos = {
+        x: Math.round(this.player.pos.x * 10) / 10,
+        z: Math.round(this.player.pos.z * 10) / 10,
+      };
+    }
     this.state.hp = Math.max(1, Math.round(this.player.hp));
     this.state.mana = Math.round(this.player.mana);
     // Gear adds to the max stats at runtime; the save keeps the base numbers.
@@ -270,7 +279,7 @@ export class Game {
     this.resetActorsForTitle();
     this.ui.closeScreens();
     this.ui.savedState = this.uiState();
-    this.ui.showTitle(!!this.saved, this.saved?.look?.name);
+    this.ui.showTitle(!!this.saved, this.saved?.look?.name, this.savedPlaceName());
     this.ui.showHUD(false);
     this.ui.showReticle(false);
     this.ui.setLockOn(null);
@@ -392,7 +401,9 @@ export class Game {
     if (isNew) {
       this.beginDialogue(STORY.intro.map((text) => ({ speaker: "The Whispering Forest", role: "The old wood", text })), "intro");
     } else {
-      this.ui.toast(`Welcome back, <b>${this.look.name}</b>. The forest kept your place.`, "arcane");
+      this.ui.toast(this.resumed
+        ? `Welcome back, <b>${this.look.name}</b>. You stand where you left off.`
+        : `Welcome back, <b>${this.look.name}</b>. The forest kept your place.`, "arcane");
       this.requestLock();
     }
   }
@@ -421,7 +432,9 @@ export class Game {
     this.applySigils();
     this.player.riposte = 0;
     this.ui.setRiposte(false);
-    this.player.pos.set(PLACES.start.x, heightAt(PLACES.start.x, PLACES.start.z), PLACES.start.z);
+    const spot = this.resumeSpot();
+    this.resumed = spot.kept;
+    this.player.pos.set(spot.x, heightAt(spot.x, spot.z), spot.z);
     this.player.vel.set(0, 0, 0);
     this.player.rot = Math.PI;
     this.player.hp = this.player.maxHp;
@@ -451,6 +464,31 @@ export class Game {
     this.ui.showReticle(true);
     this.terragorn.group.position.set(PLACES.terragorn.x, heightAt(PLACES.terragorn.x, PLACES.terragorn.z), PLACES.terragorn.z);
     if (!s.bossDefeated) this.terragorn.setMode("dormant");
+  }
+
+  // The land the save waits in, named on the title screen.
+  savedPlaceName() {
+    const p = this.saved?.pos;
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return "the shrine glade";
+    const def = REGIONS[regionAt(p.x, p.z)];
+    return def ? def.name : "the shrine glade";
+  }
+
+  // Where Continue puts you: the place you last stood, if it is safe to stand
+  // there again. A new journey, a region you have not opened or the Guardian's
+  // arena falls back to the shrine road.
+  resumeSpot() {
+    const p = this.state.pos;
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return { ...PLACES.start, kept: false };
+    const id = regionAt(p.x, p.z);
+    if (id !== "forest" && !(this.state.regions && this.state.regions[id])) return { ...PLACES.start, kept: false };
+    // A point off the map is not a place to stand.
+    const inLand = (r) => !!r && Math.hypot(p.x - r.center.x, p.z - r.center.z) <= r.radius + 12;
+    if (!inLand(REGIONS.forest) && !OUTER_REGIONS.some((rid) => inLand(REGIONS[rid]))) {
+      return { ...PLACES.start, kept: false };
+    }
+    if (!this.state.bossDefeated && dist2(p.x, p.z, PLACES.arena.x, PLACES.arena.z) < 22) return { ...PLACES.start, kept: false };
+    return { x: p.x, z: p.z, kept: true };
   }
 
   applyWorldState() {

@@ -357,7 +357,7 @@ export class UI {
   screen(name) { this.showScreen(name); }
 
   /* ---------------- title ---------------- */
-  showTitle(hasSave, savedName) {
+  showTitle(hasSave, savedName, savedPlace) {
     this.root.querySelectorAll('.screen[data-screen="title"]').forEach((n) => n.remove());
     const el = document.createElement("section");
     el.className = "screen title open";
@@ -376,7 +376,7 @@ export class UI {
             : `<button class="btn primary" data-act="newGame">Begin the Journey</button>`}
           <button class="btn ghost small" data-act="titleCodex">The Arcana</button>
         </div>
-        ${hasSave ? `<div class="saved-note">A journey already begun waits at the shrine glade.</div>` : `<div class="saved-note">A quiet adventure for curious mages, ages 10 and up.</div>`}
+        ${hasSave ? `<div class="saved-note">A journey already begun waits in ${savedPlace || "the shrine glade"}.</div>` : `<div class="saved-note">A quiet adventure for curious mages, ages 10 and up.</div>`}
       </div>
       <div class="title-foot">
         <span><kbd>WASD</kbd> Walk</span>
