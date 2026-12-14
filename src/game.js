@@ -1438,7 +1438,10 @@ export class Game {
 
   updateTimers(dt) {
     for (let i = this.timers.length - 1; i >= 0; i--) {
+      // A callback can reset the list (a new journey, a return to the title),
+      // so a slot may be empty by the time the loop reaches it.
       const t = this.timers[i];
+      if (!t) continue;
       t.t -= dt;
       if (t.t <= 0) {
         this.timers.splice(i, 1);
