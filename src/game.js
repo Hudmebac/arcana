@@ -2968,7 +2968,9 @@ export class Game {
 
   // Water on fire makes steam, fire on water quenches, storm on water shocks
   // the pack, and earth on a slowed foe shatters it. Each spends the first
-  // mark, so the reward is for switching elements, not for one spell.
+  // mark, so the reward is for switching elements, not for one spell. The
+  // bonus damage is small on purpose: the stun, slow and root are the pay, so
+  // a reaction loadout does not cut a keeper fight short.
   elementReaction(enemy, element, dmg) {
     const at = enemy.char.group.position.clone().add(V(0, enemy.char.height * 0.6, 0));
     const react = (label, color, mult, extra) => {
@@ -2987,21 +2989,21 @@ export class Game {
     };
     if (element === "water" && enemy.burn > 0) {
       enemy.burn = 0;
-      react("STEAM", 0xd8f0ff, 0.5, () => { enemy.stun = Math.max(enemy.stun, 0.5); });
+      react("STEAM", 0xd8f0ff, 0.12, () => { enemy.stun = Math.max(enemy.stun, 0.5); });
       return true;
     }
     if (element === "fire" && enemy.wet > 0) {
       enemy.wet = 0;
-      react("QUENCH", 0xffb27a, 0.45, () => { enemy.slow = Math.max(enemy.slow, 2.5); });
+      react("QUENCH", 0xffb27a, 0.1, () => { enemy.slow = Math.max(enemy.slow, 2.5); });
       return true;
     }
     if (element === "storm" && enemy.wet > 0) {
       enemy.wet = 0;
-      react("SHOCK", 0xbfe0ff, 0.4, () => this.arcChain(at, enemy, dmg * 0.35, 0xbfe0ff));
+      react("SHOCK", 0xbfe0ff, 0.09, () => this.arcChain(at, enemy, dmg * 0.35, 0xbfe0ff));
       return true;
     }
     if (element === "earth" && enemy.slow > 0) {
-      react("SHATTER", 0xd8c08a, 0.5, () => { enemy.root = Math.max(enemy.root, 0.8); });
+      react("SHATTER", 0xd8c08a, 0.12, () => { enemy.root = Math.max(enemy.root, 0.8); });
       return true;
     }
     return false;
