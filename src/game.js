@@ -486,7 +486,7 @@ export class Game {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene();
@@ -499,19 +499,19 @@ export class Game {
       this.composer.renderTarget2.samples = 4;
     }
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.45, 0.62, 0.9);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.6, 0.95);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.applyGraphics();
   }
 
   setupScene() {
-    this.scene.fog = new THREE.FogExp2(0xc9d8c4, 0.0048);
-    this.scene.background = new THREE.Color(0xc9d8c4);
+    this.scene.fog = new THREE.FogExp2(0xcfe0d6, 0.0043);
+    this.scene.background = new THREE.Color(0xcfe0d6);
 
-    this.hemi = new THREE.HemisphereLight(0xd9ecff, 0x66705a, 1.0);
+    this.hemi = new THREE.HemisphereLight(0xdfefff, 0x6a7a5c, 1.12);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xffe9c8, 2.35);
+    this.sun = new THREE.DirectionalLight(0xfff0d2, 2.6);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.left = -34;
@@ -3919,6 +3919,7 @@ export class Game {
   applyGear() {
     const mods = { power: 0, maxHp: 0, maxMana: 0, resist: 0, manaRegen: 0 };
     const gear = this.state.gear || {};
+    if (this.mage && this.mage.setWeapon) this.mage.setWeapon(gear.weapon || null);
     for (const slot of ["weapon", "armour", "trinket"]) {
       const it = ITEMS[gear[slot]];
       if (!it || !it.mods) continue;

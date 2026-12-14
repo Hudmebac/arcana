@@ -153,7 +153,12 @@ export function createMage(look) {
   const body = new THREE.Group();
   group.add(body);
 
-  const robeMat = M(colors.robe.color, { roughness: 0.94 });
+  // Sheen gives the cloth a soft rim under the sun instead of a flat matte cone.
+  const robeMat = new THREE.MeshPhysicalMaterial({
+    color: colors.robe.color, roughness: 0.93, metalness: 0.02, flatShading: true,
+    sheen: 0.6, sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(colors.trim.color).lerp(new THREE.Color(0xffffff), 0.4),
+  });
   const robeDark = M(new THREE.Color(colors.robe.color).multiplyScalar(0.62).getHex(), { roughness: 1 });
   const trimMat = M(colors.trim.color, { roughness: 0.6, metalness: 0.35 });
   const skinMat = M(colors.skin.color, { roughness: 0.95 });
@@ -200,7 +205,11 @@ export function createMage(look) {
     pa.setZ(i, Math.sin((x / 0.66 + 0.5) * Math.PI) * 0.11 + Math.pow((y + 0.56) / 1.12, 2) * 0.12);
   }
   capeGeo.computeVertexNormals();
-  const cape = put(body, capeGeo, new THREE.MeshStandardMaterial({ color: colors.robe.color, roughness: 0.95, side: THREE.DoubleSide, flatShading: true }), [0, 0.72, -0.44], [0.08, 0, 0]);
+  const cape = put(body, capeGeo, new THREE.MeshPhysicalMaterial({
+    color: colors.robe.color, roughness: 0.94, side: THREE.DoubleSide, flatShading: true,
+    sheen: 0.5, sheenRoughness: 0.75,
+    sheenColor: new THREE.Color(colors.trim.color).lerp(new THREE.Color(0xffffff), 0.35),
+  }), [0, 0.72, -0.44], [0.08, 0, 0]);
   cape.scale.set(1.16, 1.04, 1);
   cape.castShadow = true;
   put(body, new THREE.BoxGeometry(0.75, 0.03, 0.015), trimMat, [0, 0.17, -0.47], [0.08, 0, 0]);
@@ -220,6 +229,36 @@ export function createMage(look) {
   for (const s of [-1, 1]) {
     put(body, new THREE.TorusGeometry(0.17, 0.014, 4, 12, Math.PI * 1.1), trimMat, [s * 0.31, 1.12, 0], [Math.PI / 2, 0, s * 0.18]);
   }
+
+  // belt with a metal buckle, low on the waist, and a small hip pouch
+  put(body, new THREE.CylinderGeometry(0.332, 0.34, 0.075, 12, 1, true), leather, [0, 0.745, 0]);
+  const beltBuckle = put(body, new THREE.BoxGeometry(0.1, 0.08, 0.028), trimMat, [0, 0.745, 0.362]);
+  beltBuckle.castShadow = false;
+  put(body, new THREE.BoxGeometry(0.16, 0.17, 0.1), leather, [0.29, 0.55, 0.11], [0, 0.42, 0]);
+  put(body, new THREE.BoxGeometry(0.165, 0.05, 0.105), trimMat, [0.29, 0.63, 0.11], [0, 0.42, 0]);
+
+  // a lowered cowl sits behind the head: an open collar with a bright rim, so
+  // the hood reads without hiding the face or the hair
+  const cowlGeo = new THREE.CylinderGeometry(0.30, 0.40, 0.24, 12, 1, true, Math.PI * 0.36, Math.PI * 1.28);
+  put(body, cowlGeo, robeDark, [0, 1.27, 0], [0.05, 0, 0]);
+  const hoodPeak = put(body, new THREE.ConeGeometry(0.21, 0.36, 7), robeDark, [0, 1.4, -0.3], [-0.62, 0, 0]);
+  hoodPeak.scale.set(1.25, 1, 0.8);
+  const cowlRimGeo = new THREE.TorusGeometry(0.302, 0.017, 4, 20, Math.PI * 1.5);
+  cowlRimGeo.rotateZ(Math.PI * 0.75);
+  cowlRimGeo.rotateX(Math.PI / 2);
+  const cowlRim = put(body, cowlRimGeo, trimMat, [0, 1.385, 0], [0.05, 0, 0]);
+  cowlRim.castShadow = false;
+
+  // chest sigil: a small gem in the element colour, with a gold ring around it
+  const sigilMat = new THREE.MeshStandardMaterial({
+    color: 0xff8a4c, emissive: 0xff8a4c, emissiveIntensity: 1.6, roughness: 0.3, metalness: 0.1, flatShading: true,
+  });
+  const sigil = put(body, new THREE.OctahedronGeometry(0.072, 0), sigilMat, [0, 1.06, 0.295], [0, 0, 0], [0.85, 1.25, 0.5]);
+  sigil.castShadow = false;
+  const sigilRing = put(body, new THREE.TorusGeometry(0.1, 0.011, 4, 16), trimMat, [0, 1.06, 0.288]);
+  sigilRing.castShadow = false;
+  const sigilGlow = glowSprite(0xff8a4c, 0.42, body);
+  sigilGlow.position.set(0, 1.06, 0.32);
 
   // head
   const head = new THREE.Group();
@@ -263,6 +302,9 @@ export function createMage(look) {
     put(elbow, new THREE.CylinderGeometry(0.07, 0.085, 0.3, 7), robeMat, [0, -0.15, 0]);
     put(elbow, new THREE.CylinderGeometry(0.14, 0.075, 0.16, 8, 1, true), robeDark, [0, -0.27, 0]);
     put(elbow, new THREE.TorusGeometry(0.082, 0.018, 4, 10), trimMat, [0, -0.3, 0], [Math.PI / 2, 0, 0]);
+    // leather wrist wrap under the cuff
+    put(elbow, new THREE.CylinderGeometry(0.078, 0.084, 0.075, 8, 1, true), leather, [0, -0.325, 0]);
+    put(elbow, new THREE.TorusGeometry(0.085, 0.009, 4, 10), trimMat, [0, -0.352, 0], [Math.PI / 2, 0, 0]);
     const hand = new THREE.Group();
     hand.position.set(0, -0.35, 0);
     elbow.add(hand);
@@ -277,17 +319,49 @@ export function createMage(look) {
   staff.position.set(0, 0, 0.02);
   staff.rotation.set(0.12, 0, 0.16);
   armR.hand.add(staff);
-  put(staff, new THREE.CylinderGeometry(0.028, 0.033, 1.68, 6), leather, [0, 0.52, 0]);
-  put(staff, new THREE.CylinderGeometry(0.04, 0.04, 0.12, 6), trimMat, [0, 1.28, 0]);
-  put(staff, new THREE.TorusGeometry(0.055, 0.02, 4, 10), trimMat, [0, -0.32, 0], [Math.PI / 2, 0, 0]);
-  const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 1), new THREE.MeshStandardMaterial({
-    color: 0xffb070, emissive: 0xff7a30, emissiveIntensity: 2.4, roughness: 0.25, metalness: 0,
+  // Own materials on the shaft and prongs, so a worn weapon can change the look.
+  const shaftMat = M(0x3a2b1e, { roughness: 0.96 });
+  const prongMat = M(0x8a6a3c, { roughness: 0.5, metalness: 0.42 });
+  put(staff, new THREE.CylinderGeometry(0.026, 0.036, 1.68, 6), shaftMat, [0, 0.52, 0]);
+  put(staff, new THREE.CylinderGeometry(0.04, 0.04, 0.12, 6), prongMat, [0, 1.28, 0]);
+  put(staff, new THREE.TorusGeometry(0.055, 0.02, 4, 10), prongMat, [0, -0.32, 0], [Math.PI / 2, 0, 0]);
+  // leather wraps up the shaft and a grip under the hand
+  put(staff, new THREE.CylinderGeometry(0.039, 0.039, 0.14, 7), leather, [0, -0.3, 0]);
+  for (const y of [0.1, 0.34, 1.2]) {
+    put(staff, new THREE.TorusGeometry(0.038, 0.011, 4, 9), leather, [0, y, 0], [Math.PI / 2, 0, 0]);
+  }
+
+  // Crystal head: a cut gem, an additive core and small shards that circle it.
+  const crystal = new THREE.Mesh(new THREE.IcosahedronGeometry(0.085, 0), new THREE.MeshStandardMaterial({
+    color: 0xffb070, emissive: 0xff7a30, emissiveIntensity: 1.5, roughness: 0.22, metalness: 0.05, flatShading: true,
   }));
-  orb.position.set(0, 1.42, 0);
-  staff.add(orb);
-  const orbGlow = glowSprite(0xffa060, 0.75, staff);
+  crystal.position.set(0, 1.42, 0);
+  staff.add(crystal);
+  const orb = crystal;
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 6), new THREE.MeshBasicMaterial({
+    color: 0xffd2a8, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  core.position.copy(crystal.position);
+  staff.add(core);
+  const shardGroup = new THREE.Group();
+  shardGroup.position.copy(crystal.position);
+  staff.add(shardGroup);
+  const shardMat = new THREE.MeshStandardMaterial({
+    color: 0xffb070, emissive: 0xff7a30, emissiveIntensity: 1.7, roughness: 0.35, metalness: 0.05, flatShading: true,
+  });
+  const shards = [];
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const sh = new THREE.Mesh(new THREE.TetrahedronGeometry(0.031, 0), shardMat);
+    sh.position.set(Math.cos(a) * 0.15, Math.sin(a * 1.7) * 0.03, Math.sin(a) * 0.15);
+    sh.rotation.set(a, a * 0.6, 0);
+    sh.castShadow = false;
+    shardGroup.add(sh);
+    shards.push(sh);
+  }
+  const orbGlow = glowSprite(0xffa060, 0.32, staff);
   orbGlow.position.set(0, 1.42, 0);
-  const ringGeo = new THREE.TorusGeometry(0.15, 0.012, 4, 18);
+  const ringGeo = new THREE.TorusGeometry(0.112, 0.01, 4, 18);
   const staffRing = new THREE.Mesh(ringGeo, trimMat);
   staffRing.position.set(0, 1.42, 0);
   staffRing.rotation.set(Math.PI / 2, 0, 0);
@@ -298,19 +372,25 @@ export function createMage(look) {
   staff.add(ring2);
   // a second halo appears as the attunement is trained
   const rankRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.215, 0.01, 4, 22),
+    new THREE.TorusGeometry(0.16, 0.009, 4, 22),
     new THREE.MeshBasicMaterial({ color: 0xff8a4c, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }),
   );
   rankRing.position.set(0, 1.42, 0);
   rankRing.rotation.set(Math.PI / 2, 0, 0);
   rankRing.visible = false;
   staff.add(rankRing);
-  // three prongs and a branch curl cradling the orb
+  // three prongs with glowing tips and a branch curl cradling the crystal
+  const tipMat = new THREE.MeshBasicMaterial({ color: 0xffc890, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+  const tips = [];
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2;
-    put(staff, new THREE.ConeGeometry(0.024, 0.2, 4), trimMat, [Math.cos(a) * 0.13, 1.52, Math.sin(a) * 0.13], [0.2, a, 0]);
+    put(staff, new THREE.ConeGeometry(0.02, 0.17, 4), prongMat, [Math.cos(a) * 0.1, 1.515, Math.sin(a) * 0.1], [0.2, a, 0]);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 5), tipMat);
+    tip.position.set(Math.cos(a) * 0.112, 1.605, Math.sin(a) * 0.112);
+    staff.add(tip);
+    tips.push(tip);
   }
-  put(staff, new THREE.TorusGeometry(0.155, 0.024, 4, 14, Math.PI * 1.25), leather, [0, 1.42, 0], [0, 0, -Math.PI * 0.35]);
+  put(staff, new THREE.TorusGeometry(0.118, 0.02, 4, 14, Math.PI * 1.25), leather, [0, 1.42, 0], [0, 0, -Math.PI * 0.35]);
 
   // boots peeking from robe
   const boots = [];
@@ -322,6 +402,8 @@ export function createMage(look) {
   const anim = { t: 0, phase: 0, speed: 0, castT: 0, hurtT: 0, dodgeT: 0 };
   let orbColor = new THREE.Color(0xff8a4c);
   let rank = 1;
+  let weaponEmissive = 2.2;
+  let weaponScale = 1;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function applyLook(next) {
@@ -332,6 +414,9 @@ export function createMage(look) {
     trimMat.color.setHex(c.trim.color);
     sashMat.color.setHex(c.trim.color);
     trimMat.emissive = new THREE.Color(c.trim.color).multiplyScalar(0.12);
+    const sheen = new THREE.Color(c.trim.color).lerp(new THREE.Color(0xffffff), 0.4);
+    robeMat.sheenColor.copy(sheen);
+    cape.material.sheenColor.copy(sheen);
     skinMat.color.setHex(c.skin.color);
     hairMat.color.setHex(c.hair.color);
     if (next.style !== look.style) buildHair(next.style, hairMat, robeMat, head, hairGroup, cap);
@@ -344,15 +429,39 @@ export function createMage(look) {
     orb.material.emissive.copy(orbColor);
     orbGlow.material.color.copy(orbColor);
     rankRing.material.color.copy(orbColor);
+    shardMat.color.copy(orbColor);
+    shardMat.emissive.copy(orbColor);
+    sigilMat.color.copy(orbColor);
+    sigilMat.emissive.copy(orbColor);
+    sigilGlow.material.color.copy(orbColor);
+    core.material.color.copy(orbColor).lerp(new THREE.Color(0xffffff), 0.6);
+    tipMat.color.copy(orbColor).lerp(new THREE.Color(0xffffff), 0.45);
+  }
+
+  // A worn weapon changes the staff: wood, stone head and gem brightness.
+  const WEAPON_LOOK = {
+    oakStave: { shaft: 0x6a4a2c, rough: 0.95, prong: 0x9a7a46, metal: 0.32, scale: 0.96, glow: 2.0 },
+    emberRod: { shaft: 0x2a211c, rough: 0.84, prong: 0x5a4636, metal: 0.5, scale: 1.08, glow: 3.0 },
+    crystalStave: { shaft: 0xc8d4de, rough: 0.55, prong: 0xe6c98f, metal: 0.62, scale: 1.15, glow: 2.8 },
+  };
+  function setWeapon(id) {
+    const w = WEAPON_LOOK[id] || { shaft: 0x3a2b1e, rough: 0.96, prong: 0x8a6a3c, metal: 0.42, scale: 1, glow: 2.2 };
+    shaftMat.color.setHex(w.shaft);
+    shaftMat.roughness = w.rough;
+    prongMat.color.setHex(w.prong);
+    prongMat.metalness = w.metal;
+    weaponEmissive = w.glow;
+    weaponScale = w.scale;
+    setRankGlow(rank);
   }
 
   // Rank 2 and 3 grow the gem, brighten its halo and add a ring of light.
   function setRankGlow(next) {
     rank = Math.max(1, Math.min(3, Math.round(Number(next) || 1)));
-    orb.scale.setScalar(0.92 + (rank - 1) * 0.11);
+    orb.scale.setScalar((0.92 + (rank - 1) * 0.11) * weaponScale);
     rankRing.visible = rank > 1;
     rankRing.scale.setScalar(1 + (rank - 2) * 0.2);
-    orbGlow.material.opacity = 0.72 + (rank - 1) * 0.1;
+    orbGlow.material.opacity = 0.45 + (rank - 1) * 0.07;
   }
 
   function cast(kind) {
@@ -402,11 +511,30 @@ export function createMage(look) {
     head.rotation.x = Math.sin(t * 1.2) * 0.02 - castEnv * 0.08;
 
     orb.position.y = 1.42 + Math.sin(t * 2.2) * 0.012 * (reduce ? 0 : 1);
-    orbGlow.scale.setScalar((0.72 + castEnv * 0.5) * (1 + Math.sin(t * 3.1) * 0.06) * (0.9 + (rank - 1) * 0.17));
-    orb.material.emissiveIntensity = 2.2 + Math.sin(t * 3) * 0.4 + castEnv * 2 + (rank - 1) * 0.55;
+    core.position.y = orb.position.y;
+    shardGroup.position.y = orb.position.y;
+    orbGlow.scale.setScalar((0.24 + castEnv * 0.18) * (1 + Math.sin(t * 3.1) * 0.06) * (0.9 + (rank - 1) * 0.1) * weaponScale);
+    orb.material.emissiveIntensity = weaponEmissive + Math.sin(t * 3) * 0.4 + castEnv * 2 + (rank - 1) * 0.55;
+    core.material.opacity = 0.8 + Math.sin(t * 4.1) * 0.15;
+    core.scale.setScalar((1 + Math.sin(t * 3.4) * 0.09) * (0.95 + castEnv * 0.35));
     if (rankRing.visible) rankRing.rotation.z += dt * 0.5;
     staffRing.rotation.z += dt * 0.6;
     ring2.rotation.y += dt * 0.4;
+    // crystal turns slowly, shards circle it, the chest sigil answers the cast
+    orb.rotation.y += dt * 0.38;
+    orb.rotation.x += dt * 0.12;
+    if (!reduce) {
+      shardGroup.rotation.y += dt * 0.9;
+      shardGroup.rotation.x = Math.sin(t * 0.8) * 0.12;
+      for (let i = 0; i < shards.length; i++) {
+        const sh = shards[i];
+        sh.position.y = Math.sin(t * 1.7 + i * 2.1) * 0.04;
+        sh.rotation.z += dt * 1.4;
+      }
+    }
+    sigilMat.emissiveIntensity = 1.3 + Math.sin(t * 2.6) * 0.3 + castEnv * 1.2;
+    sigilGlow.material.opacity = 0.3 + Math.sin(t * 2.6) * 0.06 + castEnv * 0.25;
+    tipMat.opacity = 0.7 + Math.sin(t * 3.6) * 0.2 + castEnv * 0.3;
 
     for (let i = 0; i < boots.length; i++) {
       const s = i === 0 ? 1 : -1;
@@ -417,7 +545,7 @@ export function createMage(look) {
 
   return {
     group, head, hand: armR.hand, staff, orbMat: orb.material,
-    anim, applyLook, setElement, setRankGlow, cast, hurt, update,
+    anim, applyLook, setElement, setRankGlow, setWeapon, cast, hurt, update,
     radius: 0.45, height: 1.8,
   };
 }

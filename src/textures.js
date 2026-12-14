@@ -65,8 +65,89 @@ export function groundTexture() {
     ctx.lineTo(x + (Math.random() - 0.5) * 12, y + (Math.random() - 0.5) * 12);
     ctx.stroke();
   }
+  // short bent grass strands, so the floor reads as living ground up close
+  for (let i = 0; i < 380; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
+    const a = Math.random() * Math.PI * 2;
+    const len = 4 + Math.random() * 9;
+    const bend = (Math.random() - 0.5) * 5;
+    ctx.strokeStyle = Math.random() > 0.5 ? "rgba(112,128,86,0.4)" : "rgba(72,88,58,0.34)";
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + Math.cos(a) * len * 0.6 + bend, y + Math.sin(a) * len * 0.6, x + Math.cos(a) * len, y + Math.sin(a) * len);
+    ctx.stroke();
+  }
+  // small pebbles: dark seat, pale top, a speck of highlight
+  for (let i = 0; i < 46; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
+    const r = 1.3 + Math.random() * 2.6;
+    ctx.fillStyle = "rgba(58,54,44,0.42)";
+    ctx.beginPath(); ctx.ellipse(x + 0.7, y + 0.9, r, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(186,182,166,0.5)";
+    ctx.beginPath(); ctx.ellipse(x, y, r * 0.92, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(240,238,224,0.5)";
+    ctx.beginPath(); ctx.ellipse(x - r * 0.25, y - r * 0.28, r * 0.34, r * 0.24, 0, 0, Math.PI * 2); ctx.fill();
+  }
   ground = finish(c, 46, 46);
   return ground;
+}
+
+/* ---------------- ground relief ---------------- */
+let groundBump = null;
+export function groundBumpTexture() {
+  if (groundBump) return groundBump;
+  const { c, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = "#808080";
+  ctx.fillRect(0, 0, 256, 256);
+  // broad soft mounds, then grit. Grey is the surface, white is raised.
+  for (let i = 0; i < 90; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
+    const r = 10 + Math.random() * 40;
+    const up = Math.random() > 0.45;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, up ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.16)");
+    g.addColorStop(1, "rgba(128,128,128,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  for (let i = 0; i < 2600; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
+    const r = 0.6 + Math.random() * 1.5;
+    const v = Math.random() > 0.5 ? 255 : 0;
+    ctx.fillStyle = `rgba(${v},${v},${v},${0.06 + Math.random() * 0.12})`;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  groundBump = new THREE.CanvasTexture(c);
+  groundBump.wrapS = groundBump.wrapT = THREE.RepeatWrapping;
+  groundBump.repeat.set(46, 46);
+  groundBump.anisotropy = 4;
+  return groundBump;
+}
+
+/* ---------------- soft clouds for the sky ---------------- */
+let clouds = null;
+export function cloudTexture() {
+  if (clouds) return clouds;
+  const { c, ctx } = makeCanvas(256, 128);
+  ctx.clearRect(0, 0, 256, 128);
+  for (let i = 0; i < 26; i++) {
+    const x = 40 + Math.random() * 176;
+    const y = 46 + Math.random() * 40;
+    const r = 16 + Math.random() * 34;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(255,255,255,0.28)");
+    g.addColorStop(0.55, "rgba(255,255,255,0.12)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  clouds = new THREE.CanvasTexture(c);
+  clouds.colorSpace = THREE.SRGBColorSpace;
+  clouds.wrapS = clouds.wrapT = THREE.ClampToEdgeWrapping;
+  return clouds;
 }
 
 /* ---------------- worked stone floors ---------------- */

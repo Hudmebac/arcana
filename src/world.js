@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { glowTexture, createBrazier } from "./characters.js";
-import { groundTexture, stoneTexture, waterTexture, waterfallTexture, foamTexture, ashTexture, marshTexture, crystalTexture, tiled } from "./textures.js";
+import { groundTexture, groundBumpTexture, cloudTexture, stoneTexture, waterTexture, waterfallTexture, foamTexture, ashTexture, marshTexture, crystalTexture, tiled } from "./textures.js";
 import { REGIONS, OUTER_REGIONS, SHOPS, CHESTS, GATHER, NODE_KINDS } from "./data.js";
 
 const TAU = Math.PI * 2;
@@ -317,6 +317,9 @@ export class World {
     this.nodes = [];
     this.zenithMotes = [];
     this.time = 0;
+    // One clock shared by the grass and fern shaders, so the wind moves as one.
+    this.windTime = { value: 0 };
+    this.clouds = [];
     this.gateOpen = false;
     this.vaultOpen = false;
     this.bramblesBurned = false;
@@ -353,9 +356,9 @@ export class World {
       depthWrite: false,
       fog: false,
       uniforms: {
-        top: { value: new THREE.Color(0x6f9ec4) },
-        mid: { value: new THREE.Color(0xc9d8c8) },
-        bottom: { value: new THREE.Color(0xf4e6c6) },
+        top: { value: new THREE.Color(0x7ba7cf) },
+        mid: { value: new THREE.Color(0xd8e6d8) },
+        bottom: { value: new THREE.Color(0xfbeed4) },
       },
       vertexShader: `varying vec3 vPos; void main(){ vPos = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vPos;
@@ -396,6 +399,24 @@ export class World {
         cone.rotation.y = this.rand() * TAU;
         this.group.add(cone);
       }
+    }
+
+    // Soft cloud banks high over the wood. They drift slowly, so the sky is
+    // never a flat wall of colour.
+    const cloudTex = cloudTexture();
+    for (let i = 0; i < 11; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: cloudTex, color: i % 3 ? 0xffffff : 0xfff0d8, transparent: true,
+        opacity: 0.4 + this.rand() * 0.3, depthWrite: false, fog: false,
+      });
+      const sprite = new THREE.Sprite(mat);
+      const a = this.rand() * TAU;
+      const r = 170 + this.rand() * 150;
+      const w = 90 + this.rand() * 120;
+      sprite.position.set(Math.cos(a) * r, 78 + this.rand() * 46, Math.sin(a) * r - 40);
+      sprite.scale.set(w, w * 0.42, 1);
+      this.group.add(sprite);
+      this.clouds.push({ sprite, drift: 0.5 + this.rand() * 0.8, r });
     }
   }
 
@@ -515,12 +536,39 @@ export class World {
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true, map: groundTexture() });
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 1, metalness: 0, flatShading: true,
+      map: groundTexture(), bumpMap: groundBumpTexture(), bumpScale: 0.55,
+    });
     const terrain = new THREE.Mesh(geo, mat);
     terrain.receiveShadow = true;
     this.group.add(terrain);
     this.terrain = terrain;
 
+  }
+
+  // Let a gentle wind move the instanced grass and ferns. The sway is small and
+  // starts at the root, so nothing lifts off the ground.
+  makeWindy(mat, amp) {
+    const time = this.windTime;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWindTime = time;
+      shader.vertexShader = `uniform float uWindTime;\n${shader.vertexShader}`.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float windPhase = instanceMatrix[3][0] * 0.55 + instanceMatrix[3][2] * 0.42;
+        #else
+          float windPhase = 0.0;
+        #endif
+        float windSway = sin(uWindTime * 1.55 + windPhase) * ${amp.toFixed(4)} + sin(uWindTime * 2.9 + windPhase * 1.7) * ${(amp * 0.4).toFixed(4)};
+        float windLift = max(0.0, transformed.y);
+        transformed.x += windSway * windLift;
+        transformed.z += windSway * 0.55 * windLift;`,
+      );
+    };
+    mat.customProgramCacheKey = () => `wind-${amp}`;
+    return mat;
   }
 
   nearPlace(x, z, pad = 0) {
@@ -654,6 +702,7 @@ export class World {
       return g;
     }));
     const grassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+    this.makeWindy(grassMat, 0.075);
     const grass = new THREE.InstancedMesh(grassGeo, grassMat, 1700);
     for (let i = 0; i < 1700; i++) {
       const x = (rand() * 2 - 1) * 92;
@@ -686,6 +735,7 @@ export class World {
     }
     const fernGeo = mergeGeometries(fernParts);
     const fernMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+    this.makeWindy(fernMat, 0.045);
     const ferns = new THREE.InstancedMesh(fernGeo, fernMat, 760);
     for (let i = 0; i < 760; i++) {
       let x = (rand() * 2 - 1) * 88, z = -140 + rand() * 166;
@@ -2690,6 +2740,13 @@ export class World {
 
   update(dt, time) {
     this.time = time;
+    this.windTime.value = time;
+    // Clouds drift and wrap around the wood, so the same banks keep passing.
+    for (const c of this.clouds) {
+      const p = c.sprite.position;
+      p.x += c.drift * dt;
+      if (p.x > c.r) p.x = -c.r;
+    }
     if (this.water) {
       this.water.position.y = Math.sin(time * 0.9) * 0.03;
       this.water.material.opacity = 0.8 + Math.sin(time * 0.7) * 0.03;
