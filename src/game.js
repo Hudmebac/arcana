@@ -2104,7 +2104,11 @@ export class Game {
   // A keeper near the mage shows a named bar: a twenty-five second fight needs
   // a gauge you can read without locking on.
   updateKeeperBar() {
-    if (this.bossActive) return;
+    // A bar belongs to a fight in progress, not to a death card or a menu.
+    if (this.bossActive || this.mode !== "play" || this.ui.currentScreen) {
+      if (this.keeperBarShown) { this.keeperBarShown = false; this.ui.boss(false); }
+      return;
+    }
     const live = Object.values(this.keepers || {}).filter((e) => e && !e.dead && !e.dying);
     let near = null;
     let best = 34;

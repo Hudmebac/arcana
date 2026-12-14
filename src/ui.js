@@ -384,6 +384,8 @@ export class UI {
 
   boss(show, data = {}) {
     this.bossEl.classList.toggle("show", show);
+    // A keeper bar sits under the quest card, so it never covers the goal.
+    this.bossEl.classList.toggle("keeper", /^keeper/i.test(data.subtitle || ""));
     if (!show) return;
     if (!this.bossEl.dataset.built || (data.name && data.name !== this.bossName)) {
       this.bossName = data.name;

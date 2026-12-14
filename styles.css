@@ -389,6 +389,18 @@ canvas { display: block; }
   content: ""; position: absolute; inset: 0;
   background: repeating-linear-gradient(90deg, transparent 0 9.7%, rgba(0,0,0,0.45) 9.7% 10%);
 }
+/* A keeper bar is a small one: it sits below the quest card and never covers it. */
+#boss-ui.keeper {
+  top: 200px; width: min(430px, 56vw);
+  padding: 8px 18px 10px;
+  background: rgba(6, 18, 14, 0.82);
+  border: 1px solid rgba(230, 201, 143, 0.28);
+  border-radius: 3px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+#boss-ui.keeper .boss-sub { font-size: 8.5px; letter-spacing: 0.32em; margin-bottom: 4px; color: #dbe7c6; }
+#boss-ui.keeper .boss-name { font-size: clamp(15px, 1.7vw, 20px); letter-spacing: 0.12em; }
+#boss-ui.keeper .boss-track { height: 6px; margin-top: 7px; }
 
 /* toasts */
 #toasts {
