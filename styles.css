@@ -691,6 +691,16 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
 .map-item .dotmark.on { background: var(--gold); box-shadow: 0 0 10px rgba(230, 201, 143, 0.6); }
 .map-item .mitem { font-size: 11px; color: rgba(244, 236, 216, 0.62); }
 .map-item .mstate { margin-left: auto; font-size: 8.5px; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(244, 236, 216, 0.32); }
+.map-item.map-travel { align-items: center; }
+.map-hint { font-size: 10.5px; line-height: 1.7; color: rgba(244, 236, 216, 0.38); margin: 6px 0 12px; }
+.mjump { margin-left: auto; display: flex; gap: 6px; flex: 0 0 auto; }
+.mjump-btn {
+  font-family: var(--sans); font-size: 8px; letter-spacing: 0.18em; text-transform: uppercase;
+  padding: 6px 10px; border-radius: 3px; cursor: pointer;
+  background: rgba(9, 30, 24, 0.55); border: 1px solid var(--gold-line-soft);
+  color: rgba(244, 236, 216, 0.66); transition: color 140ms, border-color 140ms, box-shadow 140ms;
+}
+.mjump-btn:hover, .mjump-btn:focus-visible { border-color: var(--gold-bright); color: var(--gold-bright); box-shadow: 0 0 16px rgba(230, 201, 143, 0.2); }
 
 /* pause */
 .pause-wrap { max-width: 620px; margin: 0 auto; padding: 14vh 5vw 8vh; }

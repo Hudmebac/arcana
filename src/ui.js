@@ -3,7 +3,7 @@ import {
   ELEMENTS, FUSIONS, fusionFor, QUEST_STAGES, BESTIARY, LORE, STORY,
   HAIR_COLORS, HAIR_STYLES, ROBES, TRIMS, SKIN_TONES, ORIGINS, lookColors, REGION,
   SPELL_RANKS, REGIONS, OUTER_REGIONS, JOURNEYS, SIGILS, SIGIL_ORDER,
-  ITEMS, GEAR_SLOTS, BAG, itemSummary,
+  ITEMS, GEAR_SLOTS, BAG, itemSummary, SHOPS,
 } from "./data.js";
 
 const svg = (inner, w = 24) => `<svg viewBox="0 0 ${w} ${w}" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
@@ -580,11 +580,10 @@ export class UI {
     markers.push(marker(st.vaultOpen ? "Deep Root Vault" : "Sealed Vault", pos(-44, -70), st.vaultOpen ? "done" : ""));
     markers.push(marker(st.gateOpen ? "Sunken Sanctum" : "Sanctum Gate", pos(0, -98), st.gateOpen ? "gold" : ""));
     markers.push(marker(st.restored ? "Terragorn Restored" : "Guardian's Arena", pos(0, -124), st.restored ? "done" : "violet"));
-    const outerRows = OUTER_REGIONS.map((id) => {
-      const r = REGIONS[id];
-      const open = !!(st.regions && st.regions[id]);
-      return mapRow(r.name, open, open ? "Ward open" : `Level ${r.reqLevel}`);
-    }).join("");
+    const travelRows = [REGIONS.forest]
+      .concat(OUTER_REGIONS.map((id) => REGIONS[id]))
+      .map((r) => travelRow(r, r.id === "forest" || !!(st.regions && st.regions[r.id])))
+      .join("");
 
     el.innerHTML = `
       <div class="map-wrap">
@@ -630,8 +629,9 @@ export class UI {
               ${mapRow("Restore Terragorn", st.restored, st.restored ? "Restored" : st.bossDefeated ? "Ready" : "Unknown")}
             </div>
             <div class="divider" style="margin:26px 0"></div>
-            <div class="field-label">Beyond the wood</div>
-            <div class="map-list">${outerRows}</div>
+            <div class="field-label">Fast travel</div>
+            <p class="map-hint">Choose a region you have opened, then its ward or its trader.</p>
+            <div class="map-list">${travelRows}</div>
             <div class="divider" style="margin:26px 0"></div>
             <div class="field-label">Legend</div>
             <div class="map-item" style="border:none;padding:6px 0"><span class="dotmark on"></span><span class="mitem">Key place</span></div>
@@ -1126,6 +1126,16 @@ function marker(label, pos, kind) {
   return `<div class="map-marker" style="left:${pos.left};top:${pos.top}">
     <div class="pin ${kind || ""}"></div><span>${escapeHtml(label)}</span>
   </div>`;
+}
+
+function travelRow(reg, open) {
+  const ward = reg.id === "forest" ? "Shrine" : "Ward";
+  const shop = SHOPS.find((s) => s.region === reg.id);
+  if (!open) {
+    return `<div class="map-item map-travel"><span class="dotmark"></span><span class="mitem">${escapeHtml(reg.name)}</span><span class="mstate">Locked · Level ${reg.reqLevel}</span></div>`;
+  }
+  const jump = (spot, label) => `<button class="mjump-btn" data-act="travel" data-region="${reg.id}" data-spot="${spot}" aria-label="Travel to ${escapeHtml(reg.name)} ${label.toLowerCase()}">${label}</button>`;
+  return `<div class="map-item map-travel"><span class="dotmark on"></span><span class="mitem">${escapeHtml(reg.name)}</span><span class="mjump">${jump("ward", ward)}${shop ? jump("trader", "Trader") : ""}</span></div>`;
 }
 
 function mapRow(label, done, state) {

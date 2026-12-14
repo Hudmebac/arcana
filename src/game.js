@@ -312,6 +312,7 @@ export class Game {
     });
     this.ui.on("codex", () => this.openCodex());
     this.ui.on("map", () => this.openMap());
+    this.ui.on("travel", ({ region, spot }) => this.travelTo(region, spot));
     this.ui.on("titleCodex", () => this.openCodex());
     this.ui.on("pause", () => { if (this.mode === "play") this.pause(); });
     this.ui.on("resume", () => this.resume());
@@ -728,6 +729,81 @@ export class Game {
     this.ui.showReticle(false);
     if (document.pointerLockElement) document.exitPointerLock();
     this.ui.openMap(this.uiState());
+  }
+
+  // The map carries you to a region you have already opened. You land by its
+  // ward, or beside its trader's counter with a moment of grace.
+  travelTo(id, spot) {
+    const def = REGIONS[id];
+    if (!def) return;
+    if (this.mode === "title" || this.mode === "customize" || this.overlayReturn === "title") return;
+    if (id !== "forest" && !(this.state.regions && this.state.regions[id])) return;
+    if (this.bossActive && !this.state.bossDefeated) {
+      this.ui.toast("The Guardian's dream holds you here.", "warn");
+      this.audio.deny();
+      return;
+    }
+    const shop = SHOPS.find((s) => s.region === id);
+    let x;
+    let z;
+    let label;
+    if (spot === "trader" && shop) {
+      const dx = def.center.x - shop.x;
+      const dz = def.center.z - shop.z;
+      const len = Math.hypot(dx, dz) || 1;
+      x = shop.x + (dx / len) * 2.6;
+      z = shop.z + (dz / len) * 2.6;
+      label = shop.name;
+    } else {
+      const ward = def.ward || { x: 0, z: 2 };
+      const dx = def.center.x - ward.x;
+      const dz = def.center.z - ward.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const ux = dx / len;
+      const uz = dz / len;
+      // A gate sits on the edge of its land, and the shore and hollow gates
+      // stand just outside it. Walk the line toward the middle until the
+      // region owns the ground, so the area name and palette arrive with you.
+      let step = def.ward ? 6 : 0;
+      if (def.ward) {
+        x = ward.x + ux * step;
+        z = ward.z + uz * step;
+        for (let s = step; s <= 60; s += 2) {
+          if (regionAt(ward.x + ux * s, ward.z + uz * s) === id) {
+            x = ward.x + ux * s;
+            z = ward.z + uz * s;
+            step = s;
+            break;
+          }
+        }
+      } else {
+        x = ward.x;
+        z = ward.z;
+      }
+      label = !def.ward ? "the shrine glade" : step <= 10 ? "the ward" : "the road inside the ward";
+    }
+    const p = this.player;
+    p.pos.set(x, heightAt(x, z) + 0.06, z);
+    p.vel.set(0, 0, 0);
+    p.invuln = Math.max(p.invuln, 1.8);
+    this.mage.group.position.copy(p.pos);
+    // Nothing from the fight you left behind follows you through the map.
+    this.lockTarget = null;
+    this.ui.setLockOn(null);
+    this.clearProjectiles();
+    this.enemyProjectiles = [];
+    if (this.channel) this.cancelChannel("The cleansing is interrupted.");
+    if (this.wolf) this.wolf.group.position.set(x - 1.8, heightAt(x - 1.8, z - 1.8) + 0.04, z - 1.8);
+    // Face the middle of the land you just arrived in.
+    this.cam.yaw = Math.atan2(-(def.center.x - x), -(def.center.z - z));
+    this.cam.pitch = -0.22;
+    this.cam.init = false;
+    this.syncRegion();
+    this.closeOverlay();
+    this.ui.toast(`<b>${def.name}</b> · you arrive at ${label}.`, "arcane");
+    this.fx.ring(p.pos.clone().setY(p.pos.y + 0.08), 0x9fe8b0, 2.2, 0.5);
+    this.audio.ward();
+    this.save();
   }
 
   closeOverlay() {
