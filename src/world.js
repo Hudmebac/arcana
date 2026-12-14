@@ -1336,7 +1336,7 @@ export class World {
     const barrierGroup = new THREE.Group();
     g.add(barrierGroup);
     const barrier = new THREE.Mesh(
-      new THREE.PlaneGeometry(9.2, 9.4),
+      new THREE.PlaneGeometry(26, 9.4),
       new THREE.MeshBasicMaterial({ color: 0x9a6cff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
     );
     barrier.position.set(0, 4.9, 0);
@@ -1346,15 +1346,30 @@ export class World {
         new THREE.CylinderGeometry(0.03, 0.03, 9.2, 4),
         new THREE.MeshBasicMaterial({ color: 0xd0b0ff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }),
       );
-      strand.position.set((i / 8 - 0.5) * 8.6, 4.8, 0.05);
+      strand.position.set((i / 8 - 0.5) * 24.4, 4.8, 0.05);
       barrierGroup.add(strand);
     }
     const bg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xa070ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.35 }));
-    bg.position.set(0, 5, 0); bg.scale.set(13, 11, 1); barrierGroup.add(bg);
+    bg.position.set(0, 5, 0); bg.scale.set(30, 11, 1); barrierGroup.add(bg);
     this.gateGroup = g;
     this.gateBarrier = barrierGroup;
     this.gateBlock = { x, z, r: 4.2, active: () => !this.gateOpen };
     this.blockers.push(this.gateBlock);
+    // The seal is a ring of corruption around the sanctum, not a fence just
+    // around the arch. The ring passes through the gate, so a mage who walks
+    // round the columns meets the same seal and still needs the blooms.
+    const arena = PLACES.arena;
+    const ringR = Math.hypot(x - arena.x, z - arena.z);
+    const stepA = 2.6 / ringR;
+    this.sealBlocks = [];
+    for (let a = 0; a < TAU; a += stepA) {
+      const b = {
+        x: arena.x + Math.cos(a) * ringR, z: arena.z + Math.sin(a) * ringR,
+        r: 1.6, active: () => !this.gateOpen,
+      };
+      this.sealBlocks.push(b);
+      this.blockers.push(b);
+    }
     this.gateRuneMat = runeMat;
   }
 
