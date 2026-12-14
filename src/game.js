@@ -4,6 +4,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import {
   SAVE_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
   ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
@@ -321,6 +322,7 @@ export class Game {
   applyGraphics() {
     const c = this.comfort();
     if (this.bloom) this.bloom.enabled = !c.soft;
+    if (this.motes) this.motes.pts.visible = !c.soft;
     if (this.renderer) {
       this.renderer.setPixelRatio(c.soft || this.autoQuality ? 1 : Math.min(window.devicePixelRatio || 1, this.pixelCap || 1.35));
       this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -508,6 +510,8 @@ export class Game {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
+    // Three r187 dropped the soft variant, so PCF with a larger map and a
+    // normal bias gives the clean edge instead.
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 600);
@@ -521,6 +525,36 @@ export class Game {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.6, 0.95);
     this.composer.addPass(this.bloom);
+    // A light film grade: a soft edge darkening, a touch more colour and a
+    // little grain, so the picture reads as a filmed scene, not a flat render.
+    this.grade = new ShaderPass({
+      uniforms: {
+        tDiffuse: { value: null },
+        time: { value: 0 },
+        vig: { value: 0.9 },
+        grain: { value: 0.016 },
+        contrast: { value: 1.05 },
+        saturation: { value: 1.1 },
+      },
+      vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float time, vig, grain, contrast, saturation;
+        varying vec2 vUv;
+        void main() {
+          vec4 c = texture2D(tDiffuse, vUv);
+          float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+          c.rgb = mix(vec3(l), c.rgb, saturation);
+          c.rgb = (c.rgb - 0.5) * contrast + 0.5;
+          vec2 d = vUv - 0.5;
+          float v = smoothstep(0.86, 0.22, length(d) * vig);
+          c.rgb *= mix(0.8, 1.0, v);
+          float n = fract(sin(dot(vUv * vec2(1024.0, 768.0) + time, vec2(12.9898, 78.233))) * 43758.5453);
+          c.rgb += (n - 0.5) * grain;
+          gl_FragColor = c;
+        }`,
+    });
+    this.composer.addPass(this.grade);
     this.composer.addPass(new OutputPass());
     this.applyGraphics();
   }
@@ -533,7 +567,7 @@ export class Game {
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff0d2, 2.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.left = -26;
     this.sun.shadow.camera.right = 26;
     this.sun.shadow.camera.top = 26;
@@ -547,6 +581,11 @@ export class Game {
     const fill = new THREE.DirectionalLight(0xa9c9ff, 0.46);
     fill.position.set(-30, 22, -18);
     this.scene.add(fill);
+    // A cool rim light from behind lifts every body off the background.
+    this.rim = new THREE.DirectionalLight(0xbcd8ff, 0.6);
+    this.rim.position.set(-18, 12, -26);
+    this.scene.add(this.rim);
+    this.scene.add(this.rim.target);
 
     this.world = new World(this.scene);
     this.fx = new FX(this.scene);
@@ -563,6 +602,112 @@ export class Game {
     this.terragorn.group.position.set(PLACES.terragorn.x, heightAt(PLACES.terragorn.x, PLACES.terragorn.z), PLACES.terragorn.z);
     this.scene.add(this.terragorn.group);
     this.terragorn.setMode("dormant");
+
+    // Every body gets a soft patch of shade, so it sits on the ground.
+    this.mage.group.add(this.contactShadow(1.15));
+    this.elder.group.add(this.contactShadow(1.0));
+    this.buildEnvironment();
+    this.motes = this.makeMotes();
+  }
+
+  // A small sky bake gives every surface a soft reflection and sky light, so
+  // cloth, metal and ice stop looking flat.
+  buildEnvironment() {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const env = new THREE.Scene();
+    const geo = new THREE.SphereGeometry(20, 24, 16);
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        top: { value: new THREE.Color(0x9fc4e8) },
+        mid: { value: new THREE.Color(0xd8e8dc) },
+        bottom: { value: new THREE.Color(0x6a7a5c) },
+      },
+      vertexShader: `varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform vec3 top, mid, bottom;
+        varying vec3 vP;
+        void main() {
+          float h = normalize(vP).y;
+          vec3 c = mix(bottom, mid, smoothstep(-0.35, 0.15, h));
+          c = mix(c, top, smoothstep(0.1, 0.85, h));
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    });
+    env.add(new THREE.Mesh(geo, mat));
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(2.4, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff0cc }));
+    sun.position.set(6, 9, -12);
+    env.add(sun);
+    const rt = pmrem.fromScene(env, 0.02);
+    this.scene.environment = rt.texture;
+    this.scene.environmentIntensity = 0.5;
+    geo.dispose();
+    mat.dispose();
+    sun.geometry.dispose();
+    sun.material.dispose();
+    pmrem.dispose();
+  }
+
+  // A soft round patch of shade under a body. Cheap, and it grounds every
+  // character far better than a hard shadow alone.
+  contactShadow(scale = 1) {
+    if (!this.shadowTex) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const g = c.getContext("2d");
+      const grd = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+      grd.addColorStop(0, "rgba(0,0,0,0.5)");
+      grd.addColorStop(0.55, "rgba(0,0,0,0.2)");
+      grd.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = grd;
+      g.fillRect(0, 0, 64, 64);
+      this.shadowTex = new THREE.CanvasTexture(c);
+    }
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.7 * scale, 1.7 * scale),
+      new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false }),
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = 0.035;
+    mesh.renderOrder = 1;
+    return mesh;
+  }
+
+  // Slow motes of pollen in the air around the mage: the wood feels alive.
+  makeMotes() {
+    const count = 220;
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 44;
+      pos[i * 3 + 1] = Math.random() * 9 + 0.4;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 44;
+    }
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      size: 0.1, map: glowTexture(), transparent: true, opacity: 0.45,
+      depthWrite: false, blending: THREE.AdditiveBlending, color: 0xfff0c8,
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    this.scene.add(pts);
+    return { pts, geo, pos };
+  }
+
+  updateMotes(dt) {
+    const m = this.motes;
+    if (!m) return;
+    const p = this.player.pos;
+    m.pts.position.set(p.x, p.y, p.z);
+    const arr = m.pos;
+    for (let i = 0; i < arr.length; i += 3) {
+      arr[i] += Math.sin(this.time * 0.4 + i) * dt * 0.14;
+      arr[i + 1] += dt * 0.18;
+      arr[i + 2] += Math.cos(this.time * 0.33 + i) * dt * 0.14;
+      if (arr[i + 1] > 9.5) arr[i + 1] = 0.4;
+    }
+    m.geo.attributes.position.needsUpdate = true;
   }
 
   resize() {
@@ -1551,6 +1696,8 @@ export class Game {
     }
 
     this.world.update(dt, this.time);
+    this.updateMotes(dt);
+    if (this.grade) this.grade.uniforms.time.value = this.time;
     this.fx.update(dt);
     this.elder.update(dt);
     this.terragorn.update(dt);
@@ -1566,9 +1713,12 @@ export class Game {
      full look. */
   watchFrameRate(dt) {
     if (this.mode !== "play" || this.autoQuality || !this.renderer) return;
+    // A tab switch or a load hitch is not a slow machine. The loop caps dt at
+    // 0.05, so a frame at the cap is a stall, not a measure.
+    if (dt > 0.045) { this.frameAcc = 0; this.frameCount = 0; return; }
     this.frameAcc = (this.frameAcc || 0) + dt;
     this.frameCount = (this.frameCount || 0) + 1;
-    if (this.frameAcc < 3) return;
+    if (this.frameAcc < 3 || this.frameCount < 90) return;
     const avg = this.frameAcc / this.frameCount;
     this.frameAcc = 0;
     this.frameCount = 0;
@@ -1587,6 +1737,11 @@ export class Game {
     this.sun.position.set(c.x + 30, c.y + 50, c.z + 24);
     this.sun.target.position.set(c.x, c.y + 1, c.z);
     this.sun.target.updateMatrixWorld();
+    if (this.rim) {
+      this.rim.position.set(c.x - 18, c.y + 12, c.z - 26);
+      this.rim.target.position.set(c.x, c.y + 1, c.z);
+      this.rim.target.updateMatrixWorld();
+    }
   }
 
   updateTitle(dt) {
@@ -2048,8 +2203,14 @@ export class Game {
       pos.y += (Math.random() - 0.5) * s;
       pos.z += (Math.random() - 0.5) * s;
     }
+    // A slow breath in the camera and a small roll on a strafe: the view feels
+    // held rather than locked to a rail.
+    pos.x += Math.sin(this.time * 0.7) * 0.012 + Math.sin(this.time * 1.31) * 0.005;
+    pos.y += Math.cos(this.time * 0.93) * 0.008;
     this.camera.position.copy(pos);
     this.camera.lookAt(focus);
+    const strafe = p.vel.x * cyRight.x + p.vel.z * cyRight.z;
+    this.camera.rotateZ(clamp(-strafe * 0.0035, -0.02, 0.02));
     this.camTarget.copy(focus);
   }
 
@@ -2755,7 +2916,22 @@ export class Game {
     // Hunter sigil: a bounty feels the difference.
     if (enemy.elite && this.hasSigil("hunter")) dmg *= 1.2;
     enemy.hp -= dmg;
-    if (opts.crit) this.hitstop = Math.max(this.hitstop, 0.05);
+    // A blow shoves the foe a little, so a hit has weight.
+    if (!opts.silent && !enemy.keeper) {
+      const g = enemy.char.group.position;
+      const dx = g.x - this.player.pos.x;
+      const dz = g.z - this.player.pos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const push = Math.min(0.2, dmg * 0.0035);
+      g.x += (dx / d) * push;
+      g.z += (dz / d) * push;
+    }
+    if (opts.crit) {
+      this.hitstop = Math.max(this.hitstop, 0.05);
+      this.camKick = Math.min(0.3, this.camKick + 0.05);
+      // A critical blow makes a small foe flinch for a heartbeat.
+      if (!enemy.keeper) enemy.stun = Math.max(enemy.stun, 0.12);
+    }
     enemy.flash = 0.14;
     if (enemy.char.hit) enemy.char.hit();
     const p = enemy.char.group.position.clone().add(V(0, enemy.char.height * 0.6, 0));
@@ -3178,6 +3354,7 @@ export class Game {
     // Difficulty is fixed per region: nothing scales with the player's level,
     // so levels and trained ranks are what carry you further out.
     char.group.position.set(x, heightAt(x, z), z);
+    char.group.add(this.contactShadow(1.25));
     this.scene.add(char.group);
     const enemy = {
       char, type, region: region.id,
