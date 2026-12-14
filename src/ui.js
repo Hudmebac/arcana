@@ -3,7 +3,7 @@ import {
   ELEMENTS, FUSIONS, fusionFor, QUEST_STAGES, BESTIARY, LORE, STORY,
   HAIR_COLORS, HAIR_STYLES, ROBES, TRIMS, SKIN_TONES, ORIGINS, lookColors, REGION,
   SPELL_RANKS, REGIONS, OUTER_REGIONS, JOURNEYS, SIGILS, SIGIL_ORDER,
-  ITEMS, GEAR_SLOTS, BAG, itemSummary, SHOPS,
+  ITEMS, GEAR_SLOTS, BAG, itemSummary, SHOPS, DIFFICULTY,
 } from "./data.js";
 
 const svg = (inner, w = 24) => `<svg viewBox="0 0 ${w} ${w}" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
@@ -60,6 +60,7 @@ export class UI {
     this.currentScreen = null;
     this.lookDraft = null;
     this.codexTab = "elements";
+    this.difficulty = "balanced";
     this.mapBuilt = false;
     this.dialogue = null;
     this.savedState = null;
@@ -425,6 +426,14 @@ export class UI {
         </div>
 
         <div class="field">
+          <div class="field-label">How the forest fights</div>
+          <div class="chips" id="diff-chips">
+            ${DIFFICULTY.map((d) => `<button class="chip ${d.id === this.difficulty ? "on" : ""}" data-diff="${d.id}" title="${escapeHtml(d.note)}">${d.name}</button>`).join("")}
+          </div>
+          <p class="cust-note" id="diff-note" style="margin-top:10px">${DIFFICULTY.find((d) => d.id === this.difficulty).note} You can change it later in the pause menu.</p>
+        </div>
+
+        <div class="field">
           <div class="field-label">Robe colour</div>
           <div class="swatches" id="robe-swatches">
             ${ROBES.map((r) => `<button class="swatch ${r.id === look.robe ? "on" : ""}" data-set="robe" data-value="${r.id}" title="${r.name}" style="background:${hex(r.color)}"></button>`).join("")}
@@ -474,6 +483,15 @@ export class UI {
 
     const panel = el.querySelector(".customize-panel");
     panel.addEventListener("click", (e) => {
+      const d = e.target.closest("[data-diff]");
+      if (d) {
+        this.difficulty = d.dataset.diff;
+        el.querySelectorAll("[data-diff]").forEach((n) => n.classList.toggle("on", n === d));
+        const def = DIFFICULTY.find((x) => x.id === d.dataset.diff);
+        el.querySelector("#diff-note").textContent = `${def.note} You can change it later in the pause menu.`;
+        this.emit("difficulty", { id: d.dataset.diff });
+        return;
+      }
       const b = e.target.closest("[data-set]");
       if (!b) return;
       const key = b.dataset.set, value = b.dataset.value;
@@ -621,6 +639,9 @@ export class UI {
           <div class="map-side">
             <h3>${REGION.name}</h3>
             <p>${REGION.blurb}</p>
+            <div class="field-label">What next</div>
+            <p class="map-hint"><b style="color:var(--gold)">${escapeHtml(st.lead?.land || REGION.name)}</b> · ${escapeHtml(st.lead?.text || "Look around and see what the forest asks.")}</p>
+            <div class="divider" style="margin:22px 0"></div>
             <div class="map-list">
               ${mapRow("Cleanse the corruption blooms", blooms.filter(Boolean).length === 3, `${blooms.filter(Boolean).length} / 3`)}
               ${mapRow("Free the Burned Thicket", st.brambles, st.brambles ? "Freed" : "Brambled")}
@@ -687,7 +708,7 @@ export class UI {
           <div>
             <div class="kicker">What the road is asking</div>
             <h2 class="screen-title">Journeys</h2>
-            <p class="subtitle" style="margin-top:10px">Three roads, three quarries each. Every step pays, and each road leaves two sigils in your hand.</p>
+            <p class="subtitle" style="margin-top:10px">${JOURNEYS.length} roads, three quarries each. Every step pays, and each road leaves two sigils in your hand.</p>
           </div>
           <button class="close-x" data-act="close" aria-label="Close journeys">✕</button>
         </div>
@@ -822,6 +843,8 @@ export class UI {
           }).join("")}
         </div>
       </div>`).join("");
+    const bless = state.blessings || { hp: 0, mana: 0 };
+    const blessCost = (n) => 60 + n * 40;
     const fusion = fusionFor(loadout[0], loadout[1]);
     const ranks = state.ranks || {};
     const ownedSigils = [...new Set(state.sigils || [])];
@@ -863,7 +886,19 @@ export class UI {
         </div>
         <p class="pause-sub">${state.area || REGION.name} · ${state.name || "Aster"}, ${state.origin || "Shrine-Born"}.<br>Take your time. The forest is patient.</p>
 
-        <div class="field-label">Controls</div>
+        <div class="field" style="margin-top:18px">
+          <div class="field-label">The road ahead</div>
+          <p class="cust-note" style="margin-top:8px"><b style="color:var(--gold)">${escapeHtml(state.lead?.land || REGION.name)}</b> · ${escapeHtml(state.lead?.text || "Look around and see what the forest asks.")}</p>
+        </div>
+
+        <div class="field" style="margin-top:22px">
+          <div class="field-label">How the forest fights</div>
+          <div class="chips" id="pause-diff">
+            ${DIFFICULTY.map((d) => `<button class="chip ${d.id === (state.difficulty || "balanced") ? "on" : ""}" data-act="difficulty" data-id="${d.id}" title="${escapeHtml(d.note)}">${d.name}</button>`).join("")}
+          </div>
+        </div>
+
+        <div class="field-label" style="margin-top:22px">Controls</div>
         <div class="controls">
           <div class="control"><kbd>WASD</kbd> Walk</div>
           <div class="control"><kbd>Shift</kbd> Sprint</div>
@@ -893,7 +928,29 @@ export class UI {
           : `<div class="cust-note" style="margin-top:10px">Sigils are earned on the roads of Gloomroot, Emberfall and the Caverns.</div>`}
         <div class="cust-note" style="margin-top:14px">Fusion ready: <span style="color:var(--gold)">${fusion ? fusion.name : "none"}</span> ${fusion ? `· ${fusion.cost} mana` : ""}</div>
 
-        <div class="pause-actions" style="margin-top:34px">
+        <div class="field" style="margin-top:22px">
+          <div class="field-label">Comfort</div>
+          <div class="chips" style="margin-top:8px">
+            ${[[0.6, "Slow look"], [1, "Normal look"], [1.6, "Quick look"]].map(([v, label]) => `<button class="chip ${Math.abs((state.comfort?.look ?? 1) - v) < 0.01 ? "on" : ""}" data-act="comfort" data-key="look" data-value="${v}">${label}</button>`).join("")}
+          </div>
+          <div class="chips" style="margin-top:8px">
+            <button class="chip ${state.comfort?.shake !== false ? "on" : ""}" data-act="comfort" data-key="shake" data-value="1">Screen shake on</button>
+            <button class="chip ${state.comfort?.shake === false ? "on" : ""}" data-act="comfort" data-key="shake" data-value="0">Screen shake off</button>
+            <button class="chip ${state.comfort?.soft ? "on" : ""}" data-act="comfort" data-key="soft" data-value="1">Soft graphics</button>
+            <button class="chip ${!state.comfort?.soft ? "on" : ""}" data-act="comfort" data-key="soft" data-value="0">Full glow</button>
+          </div>
+        </div>
+
+        <div class="field" style="margin-top:22px">
+          <div class="field-label">Shrine blessings</div>
+          <p class="cust-note" style="margin-top:8px">${state.atShrine ? "The shrine is listening. Each offering is a small, permanent gift." : "Stand beside a shrine in the glade to make an offering."}</p>
+          <div class="pause-actions" style="margin-top:10px">
+            <button class="btn small ${state.atShrine ? "" : "ghost"}" data-act="bless" data-kind="hp" ${(bless.hp || 0) >= 5 ? "disabled" : ""}>${(bless.hp || 0) >= 5 ? "Health at its fullest" : `+8 health · ${blessCost(bless.hp || 0)} crystals`}</button>
+            <button class="btn small ${state.atShrine ? "" : "ghost"}" data-act="bless" data-kind="mana" ${(bless.mana || 0) >= 5 ? "disabled" : ""}>${(bless.mana || 0) >= 5 ? "Mana at its fullest" : `+8 mana · ${blessCost(bless.mana || 0)} crystals`}</button>
+          </div>
+        </div>
+
+        <div class="pause-actions" style="margin-top:30px">
           <button class="btn primary" data-act="resume">Resume</button>
           <button class="btn small" data-act="journeys">Journeys</button>
           <button class="btn small" data-act="saveGame">Save journey</button>

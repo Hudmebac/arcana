@@ -117,10 +117,13 @@ Terragorn, Guardian of Earth, fights you from inside a bad dream. You break the 
 - A codex and a map that fill in as you explore.
 - Fast travel: open the map, then jump to the ward or the trader of any region you have opened.
 - The save keeps your last spot, so **Continue** puts you back there, not at the shrine. It saves quietly while you walk, so closing the tab keeps your place.
-- Shrines that heal you and clear burns.
+- Shrines that heal you and clear burns, and take crystal offerings for +8 health or +8 mana, five times each.
 - Six regions, six trading posts and eighteen treasure chests.
-- Three regional quest lines with nine steps and three bounty elites.
-- Six sigils with two slots, and a riposte reward for a well-timed dodge.
+- Five regional quest lines with fifteen steps and five bounty elites.
+- Ten sigils with two slots, and a riposte reward for a well-timed dodge.
+- Three difficulties, chosen when you make a mage and changeable in the pause menu: Story, Balanced and Brave.
+- A road ahead: the pause screen and the map name the next thing to do and the land it waits in.
+- Comfort settings in the pause menu: look speed, screen shake on or off, and soft graphics for slower laptops.
 - Saves in `localStorage` under the key `guardians-of-arcana-v2`.
 - Procedural music and sound effects. No audio files.
 

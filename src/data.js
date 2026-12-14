@@ -129,6 +129,15 @@ export const SPELL_RANKS = {
   armourPierce: 11,            // rank * this is the armour it offsets
 };
 
+// ---------------- difficulty ----------------
+// One choice, made when the mage is made and changeable in the pause menu.
+// dmg is the damage you take, hp is the health foes carry. Nothing else moves.
+export const DIFFICULTY = [
+  { id: "story", name: "Story", note: "Gentle fights. You take 40% less damage and foes carry less health.", dmg: 0.6, hp: 0.85 },
+  { id: "balanced", name: "Balanced", note: "The forest as it was written.", dmg: 1, hp: 1 },
+  { id: "brave", name: "Brave", note: "Harder blows and tougher foes. More glory when you win.", dmg: 1.35, hp: 1.2 },
+];
+
 const F = (a, b) => [a, b].sort((x, y) => ELEMENT_ORDER.indexOf(x) - ELEMENT_ORDER.indexOf(y));
 
 function fusion(id, name, pair, kind, color, css, power, cost, cooldown, desc, extra = {}) {
@@ -472,8 +481,12 @@ export const SIGILS = {
   tide: { id: "tide", name: "Tidebound", note: "+8 mana a second", color: "#7fe2ee" },
   farsight: { id: "farsight", name: "Farsight", note: "+15 m lock-on range", color: "#c3a6ff" },
   duelist: { id: "duelist", name: "Duelist", note: "Riposte lasts 2 s longer", color: "#ffb27a" },
+  gleaner: { id: "gleaner", name: "Gleaner", note: "+30% crystals from foes", color: "#ffe08a" },
+  mend: { id: "mend", name: "Mend", note: "+35% healing from food and shrines", color: "#a8f0c0" },
+  hunter: { id: "hunter", name: "Hunter", note: "+20% damage to bounties", color: "#ffd0a0" },
+  strider: { id: "strider", name: "Strider", note: "+6 mana a second while walking", color: "#9fd8ff" },
 };
-export const SIGIL_ORDER = ["swift", "warded", "keen", "tide", "farsight", "duelist"];
+export const SIGIL_ORDER = ["swift", "warded", "keen", "tide", "farsight", "duelist", "gleaner", "mend", "hunter", "strider"];
 
 // ---------------- journeys ----------------
 // Three regional quest lines, three steps each. Each step ends on a bounty,
@@ -517,6 +530,32 @@ export const JOURNEYS = [
       {
         label: "Break the Hollow Sentinel", goal: { type: "bounty", enemy: "shardsentry", count: 1 },
         bounty: { name: "Hollow Sentinel", x: 0, z: -208, hp: 400 },
+      },
+    ],
+  },
+  {
+    id: "shore", region: "shore", name: "Salt and Rope",
+    blurb: "The tide left something of its own on the sand, and it is not ready to go back.",
+    sigils: ["gleaner", "mend"],
+    steps: [
+      { label: "Quiet the lantern wisps", goal: { type: "kill", enemy: "wisp", count: 8 } },
+      { label: "Clear the crawlers from the shallows", goal: { type: "kill", enemy: "fencrawler", count: 8 } },
+      {
+        label: "Face the Salt Widow", goal: { type: "bounty", enemy: "fencrawler", count: 1 },
+        bounty: { name: "The Salt Widow", x: 22, z: 146, hp: 320 },
+      },
+    ],
+  },
+  {
+    id: "starfall", region: "starfall", name: "The Fallen Sky",
+    blurb: "A star came down here and never cooled. Someone has been feeding it.",
+    sigils: ["hunter", "strider"],
+    steps: [
+      { label: "Break the fallen sentries", goal: { type: "kill", enemy: "shardsentry", count: 6 } },
+      { label: "Dark the ash wraiths", goal: { type: "kill", enemy: "ashwraith", count: 6 } },
+      {
+        label: "Put out the Last Lantern", goal: { type: "bounty", enemy: "shardsentry", count: 1 },
+        bounty: { name: "The Last Lantern", x: -150, z: -186, hp: 430 },
       },
     ],
   },

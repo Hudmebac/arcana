@@ -8,6 +8,7 @@ import {
   SAVE_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
   ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
   OUTER_REGIONS, JOURNEYS, SIGILS, ITEMS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary,
+  DIFFICULTY,
 } from "./data.js";
 import {
   createMage, createElder, createTerragorn, createBlightling, createGloomHound,
@@ -24,6 +25,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = (k) => k * k * (3 - 2 * k);
 const angleLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * clamp(t, 0, 1);
 const dist2 = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+const blessingCost = (n) => 60 + n * 40;
 
 function segmentDistance(p, a, b) {
   const ab = b.clone().sub(a);
@@ -69,6 +71,9 @@ function freshState(look) {
     bagUpgrades: 0,
     gear: { weapon: null, armour: null, trinket: null },
     chests: {},
+    difficulty: "balanced",
+    comfort: { look: 1, shake: true, soft: false },
+    blessings: { hp: 0, mana: 0 },
   };
   if (origin.id === "shrineborn") { state.maxMana += 15; }
   if (origin.id === "rootwalker") { state.maxHp += 20; }
@@ -111,6 +116,7 @@ export class Game {
     this.camKick = 0;
     this.ambT = 6;
     this.heartT = 0;
+    this.difficultyDraft = "balanced";
 
     this.saved = this.loadSave();
     this.look = this.saved?.look ? { ...this.saved.look } : defaultLook();
@@ -130,7 +136,7 @@ export class Game {
     this.lockTarget = null;
     this.bossActive = false;
     this.bossAwakened = false;
-    this.bossMaxHp = ENEMIES.terragorn.hp;
+    this.bossMaxHp = Math.round(ENEMIES.terragorn.hp * this.difficultyDef().hp);
     this.bossHp = this.bossMaxHp;
     this.bossPhase = 1;
     this.bossAttackCd = 2.5;
@@ -222,6 +228,117 @@ export class Game {
     document.addEventListener("visibilitychange", () => { if (document.hidden) keep(); });
   }
 
+  /* ---------------- how the world answers ---------------- */
+  // Difficulty only moves two numbers: the damage you take and the health foes
+  // carry. Everything else in the road stays as written.
+  difficultyDef() {
+    return DIFFICULTY.find((d) => d.id === this.state?.difficulty) || DIFFICULTY[1];
+  }
+
+  setDifficulty(id) {
+    if (!DIFFICULTY.some((d) => d.id === id)) return;
+    this.state.difficulty = id;
+    this.save();
+    this.audio.ui();
+    const d = this.difficultyDef();
+    this.ui.toast(`Difficulty: <b>${d.name}</b>. ${d.note}`, "arcane");
+    if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+  }
+
+  comfort() {
+    return { look: 1, shake: true, soft: false, ...(this.state?.comfort || {}) };
+  }
+
+  setComfort(key, value) {
+    const c = this.comfort();
+    if (key === "look") c.look = clamp(Number(value) || 1, 0.4, 2);
+    else if (key === "shake" || key === "soft") c[key] = !!value;
+    else return;
+    this.state.comfort = c;
+    this.applyGraphics();
+    this.save();
+    this.audio.ui();
+    if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+  }
+
+  // Soft mode turns off the bloom glow and drops the pixel ratio, for slow
+  // laptops and anyone who wants a calmer screen.
+  applyGraphics() {
+    const c = this.comfort();
+    if (this.bloom) this.bloom.enabled = !c.soft;
+    if (this.renderer) {
+      this.renderer.setPixelRatio(c.soft ? 1 : Math.min(window.devicePixelRatio || 1, 1.85));
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+    if (this.composer) this.composer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  nearShrine() {
+    return dist2(this.player.pos.x, this.player.pos.z, PLACES.shrine.x, PLACES.shrine.z) < 9;
+  }
+
+  // Spare crystals become a small permanent gift at a shrine. The offering
+  // lands in the save's base numbers, so gear maths stays correct.
+  bless(kind) {
+    if (kind !== "hp" && kind !== "mana") return;
+    if (!this.nearShrine()) {
+      this.ui.toast("Stand beside a shrine to make an offering.", "warn");
+      this.audio.deny();
+      return;
+    }
+    const b = this.state.blessings || (this.state.blessings = { hp: 0, mana: 0 });
+    const taken = b[kind] || 0;
+    if (taken >= 5) { this.ui.toast("That blessing is as full as it goes.", "warn"); this.audio.deny(); return; }
+    const cost = blessingCost(taken);
+    if (this.state.crystals < cost) {
+      this.ui.toast(`An offering costs <b>${cost} crystals</b>.`, "warn");
+      this.audio.deny();
+      return;
+    }
+    this.state.crystals -= cost;
+    b[kind] = taken + 1;
+    if (kind === "hp") {
+      this.state.maxHp += 8;
+      this.player.maxHp += 8;
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 8);
+    } else {
+      this.state.maxMana += 8;
+      this.player.maxMana += 8;
+      this.player.mana = Math.min(this.player.maxMana, this.player.mana + 8);
+    }
+    this.fx.ring(this.player.pos, kind === "hp" ? 0xbfffb0 : 0x9fe8ff, 2.6, 0.6);
+    this.fx.heal(this.player.pos.clone().add(V(0, 0.6, 0)), kind === "hp" ? 0xbfffb0 : 0x9fe8ff, 2);
+    this.audio.levelUp();
+    this.ui.toast(`<b>Blessing</b> · ${kind === "hp" ? "+8 maximum health" : "+8 maximum mana"}. The shrine keeps count.`, "arcane");
+    this.updateVitals();
+    this.save();
+    if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+  }
+
+  // One honest sentence about the nearest unfinished thing. The pause screen
+  // and the map both show it, so a mage is never left guessing where to go.
+  nextLead() {
+    const s = this.state;
+    const blooms = s.blooms.filter(Boolean).length;
+    const forest = REGIONS.forest.name;
+    if (!s.metMaren) return { land: forest, text: "Speak with Elder Maren beside the shrine." };
+    if (blooms < 3) return { land: forest, text: `Cleanse the corruption blooms · ${blooms} / 3. Press M for the map.` };
+    if (!s.gateOpen) return { land: forest, text: "Open the sanctum gate in the north of the forest." };
+    if (!s.bossDefeated) return { land: forest, text: "Enter the Guardian's arena and face Terragorn." };
+    if (!s.restored) return { land: forest, text: "Restore Terragorn at the heart of the sanctum." };
+    for (const j of JOURNEYS) {
+      const def = REGIONS[j.region];
+      if (!s.regions?.[j.id]) return { land: def.name, text: `Unseal this land at its ward · needs level ${def.reqLevel}.` };
+      const js = this.journeyState(j.id);
+      if (js.done) continue;
+      const step = this.journeyStep(j.id);
+      if (!step) continue;
+      const tally = step.goal.type === "bounty" ? "" : ` · ${js.count} / ${step.goal.count}`;
+      return { land: def.name, text: `${j.name}: ${step.label}${tally}.` };
+    }
+    return { land: "The wide world", text: "Every road is walked. Open the chests, hunt the bounties, gather the sigils." };
+  }
+
   setupRenderer() {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.85));
@@ -244,6 +361,7 @@ export class Game {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.45, 0.62, 0.9);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.applyGraphics();
   }
 
   setupScene() {
@@ -290,7 +408,7 @@ export class Game {
     const w = window.innerWidth, h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.85));
+    this.renderer.setPixelRatio(this.comfort().soft ? 1 : Math.min(window.devicePixelRatio || 1, 1.85));
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
   }
@@ -349,6 +467,12 @@ export class Game {
     this.ui.on("resume", () => this.resume());
     this.ui.on("screenClose", () => this.closeOverlay());
     this.ui.on("saveGame", () => { this.save(); this.ui.toast("Journey saved."); });
+    this.ui.on("difficulty", ({ id }) => {
+      if (this.mode === "customize") this.difficultyDraft = id;
+      else this.setDifficulty(id);
+    });
+    this.ui.on("comfort", ({ key, value }) => this.setComfort(key, key === "look" ? value : value === "1"));
+    this.ui.on("bless", ({ kind }) => this.bless(kind));
     this.ui.on("toggleMute", () => this.toggleMute());
     this.ui.on("quitToTitle", () => this.quitToTitle());
     this.ui.on("loadoutChange", (loadout) => this.setLoadout(loadout));
@@ -371,6 +495,8 @@ export class Game {
 
   newGame() {
     this.look = defaultLook();
+    this.difficultyDraft = "balanced";
+    this.ui.difficulty = this.difficultyDraft;
     this.mage.applyLook(this.look);
     this.mage.setElement(ELEMENTS.fire.color);
     this.state = freshState(this.look);
@@ -395,6 +521,7 @@ export class Game {
     const look = { ...draft, name: safeName || "Aster" };
     this.look = look;
     this.state = freshState(look);
+    this.state.difficulty = this.difficultyDraft || "balanced";
     this.mage.applyLook(look);
     this.startJourney(true);
   }
@@ -415,6 +542,7 @@ export class Game {
     this.ui.letterbox(false);
     this.ui.setCompanion(this.state.wolf ? "Spirit Wolf" : null, "#7fe2ee");
     this.ui.setLoadout(this.state.loadout[0], this.state.loadout[1], fusionFor(this.state.loadout[0], this.state.loadout[1]));
+    this.applyGraphics();
     this.updateQuest();
     this.updateVitals(true);
     this.audio.setMuted(!!this.state.muted);
@@ -470,7 +598,7 @@ export class Game {
     this.cam.dist = 7.2;
     this.cam.init = false;
     this.lockTarget = null;
-    this.bossMaxHp = ENEMIES.terragorn.hp;
+    this.bossMaxHp = Math.round(ENEMIES.terragorn.hp * this.difficultyDef().hp);
     this.bossHp = this.bossMaxHp;
     this.bossPhase = 1;
     this.bossActive = false;
@@ -658,7 +786,8 @@ export class Game {
 
   // LMB looks; RMB turns the body to wherever the view is pointing.
   aimMouse(dx, dy) {
-    this.turnView(-dx * 0.0026, dy * 0.0019);
+    const look = this.comfort().look;
+    this.turnView(-dx * 0.0026 * look, dy * 0.0019 * look);
     if (this.mouseBtn.right) this.faceView();
   }
 
@@ -898,6 +1027,11 @@ export class Game {
     const origin = ORIGINS.find((o) => o.id === this.look.origin) || ORIGINS[0];
     return {
       ...this.state,
+      difficulty: this.state.difficulty || "balanced",
+      comfort: this.comfort(),
+      blessings: { hp: 0, mana: 0, ...(this.state.blessings || {}) },
+      lead: this.nextLead(),
+      atShrine: this.nearShrine(),
       name: this.look.name,
       origin: origin.name,
       loadout: [...this.state.loadout],
@@ -1295,7 +1429,9 @@ export class Game {
       if (this.shieldHandle) { this.shieldHandle.kill(); this.shieldHandle = null; }
     }
     // Enough regen to keep the two-rune rhythm going through a boss fight; fusions still bite.
-    p.mana = Math.min(p.maxMana, p.mana + dt * (20 + (this.hasSigil("tide") ? 8 : 0) + (this.gearMods?.manaRegen || 0)));
+    const walking = Math.hypot(p.vel.x, p.vel.z) > 0.6;
+    p.mana = Math.min(p.maxMana, p.mana + dt * (20 + (this.hasSigil("tide") ? 8 : 0)
+      + (this.gearMods?.manaRegen || 0) + (this.hasSigil("strider") && walking ? 6 : 0)));
     if (p.riposte > 0) {
       p.riposte = Math.max(0, p.riposte - dt);
       if (p.riposte === 0) this.ui.setRiposte(false);
@@ -2155,6 +2291,8 @@ export class Game {
         this.ui.toast("Armour turns the bolt. <b>Train your attunements</b> from the pause menu.", "warn");
       }
     }
+    // Hunter sigil: a bounty feels the difference.
+    if (enemy.elite && this.hasSigil("hunter")) dmg *= 1.2;
     enemy.hp -= dmg;
     if (opts.crit) this.hitstop = Math.max(this.hitstop, 0.05);
     enemy.flash = 0.14;
@@ -2191,7 +2329,7 @@ export class Game {
     }
     this.addXp(enemy.xp);
     this.journeyKill(enemy);
-    this.state.crystals += enemy.starlight;
+    this.state.crystals += this.hasSigil("gleaner") ? Math.round(enemy.starlight * 1.3) : enemy.starlight;
     this.updateVitals();
     this.save();
   }
@@ -2245,13 +2383,14 @@ export class Game {
     else char = createBlightling();
     const base = ENEMIES[type] || ENEMIES.blightling;
     const region = REGIONS[regionId || regionAt(x, z)] || REGIONS.forest;
+    const difficulty = this.difficultyDef();
     // Difficulty is fixed per region: nothing scales with the player's level,
     // so levels and trained ranks are what carry you further out.
     char.group.position.set(x, heightAt(x, z), z);
     this.scene.add(char.group);
     const enemy = {
       char, type, region: region.id,
-      hp: base.hp * region.hp, maxHp: base.hp * region.hp,
+      hp: base.hp * region.hp * difficulty.hp, maxHp: base.hp * region.hp * difficulty.hp,
       damage: base.damage * region.dmg, speed: base.speed, radius: base.radius,
       armor: region.armor,
       xp: Math.round(base.xp * region.xp), starlight: base.starlight, reach: base.reach,
@@ -2262,7 +2401,7 @@ export class Game {
     // carries its own health so the fight lands at about nine good casts on
     // every road; the 1.65x fallback keeps the shape for any future elite.
     if (opts.elite) {
-      enemy.hp = enemy.maxHp = opts.hp ?? Math.round(enemy.maxHp * 1.65);
+      enemy.hp = enemy.maxHp = opts.hp ? Math.round(opts.hp * difficulty.hp) : Math.round(enemy.maxHp * 1.65);
       enemy.damage = Math.round(enemy.damage * 1.5);
       enemy.xp = Math.round(enemy.xp * 3);
       enemy.starlight += 8;
@@ -2915,7 +3054,7 @@ export class Game {
   }
 
   restAtShrine() {
-    this.player.hp = this.player.maxHp;
+    this.healPlayer(this.player.maxHp, false);
     this.player.mana = this.player.maxMana;
     this.player.stamina = 100;
     this.player.burn = 0;
@@ -3499,7 +3638,8 @@ export class Game {
     }
     let dmg = amount
       * (this.hasSigil("warded") ? 0.88 : 1)
-      * (1 - (this.gearMods?.resist || 0));
+      * (1 - (this.gearMods?.resist || 0))
+      * this.difficultyDef().dmg;
     if (this.player.shield > 0) {
       const absorbed = Math.min(this.player.shield, dmg);
       this.player.shield -= absorbed;
@@ -3544,6 +3684,7 @@ export class Game {
 
   healPlayer(amount, showText = true) {
     if (amount <= 0) return;
+    if (this.hasSigil("mend")) amount *= 1.35;
     const before = this.player.hp;
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount);
     const healed = Math.round(this.player.hp - before);
@@ -3719,6 +3860,7 @@ export class Game {
   }
 
   shake(amount, duration) {
+    if (!this.comfort().shake) return;
     this.shakeAmt = Math.max(this.shakeAmt, amount);
     this.shakeT = Math.max(this.shakeT, duration);
     this.shakeDur = Math.max(duration, 0.001);
