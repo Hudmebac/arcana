@@ -45,7 +45,7 @@ bun build src/main.js --target browser --outdir dist
 
 ## What is in the game
 
-### Six regions, one continuous world
+### Nine lands, one continuous world
 
 | Region | Level | What happens there |
 | --- | --- | --- |
@@ -55,8 +55,16 @@ bun build src/main.js --target browser --outdir dist
 | Crystal Caverns | 11 | Blue crystal clusters you can shatter for area damage, armoured shard sentries |
 | Tidefall Shore | 14 | Pale dunes, tide pools, wreck ribs, and wisps over open sand |
 | Starfall Hollow | 17 | A night-blue bowl of fallen stars, sentries and ash wraiths |
+| Frostveil Pass | 21 | Wind-packed ridges, rime stalkers that hunt by sound, and blue ice |
+| The Sunken Court | 25 | Terraces stepping down into green water, court revenants with bows |
+| Ashen Citadel | 29 | A raised black plateau, iron wardens, and braziers that never bank |
+| Radiant Zenith | 33 | A pale gold stair into clear air, zenith guards, and the last keeper |
 
-The outer regions have fixed difficulty. Enemies do not scale with your level, so ranks and gear are what carry you deeper. Enemies hit harder than they did in earlier builds, and the last two roads hit hardest of all.
+Every land has fixed difficulty. Enemies do not scale with your level, so ranks and gear are what carry you deeper. The four deep lands are the hardest roads in the game: armour, ranged foes and long fights.
+
+### Trials: make a land harder on purpose
+
+Once a land is unsealed, the pause menu can set its **trial**: Walk, Trial or Nightmare. A trial raises enemy health and damage, and pays back in experience, crystals and materials. A Nightmare frost stalker carries twice the health and drops the best things in the game. The story never changes.
 
 ### Six attunements and fifteen fusions
 
@@ -66,7 +74,7 @@ Every spell has three ranks. Ranks add power and cut through armour. Two attuned
 
 ### Journeys, bounties and sigils
 
-Each outer region holds a three-step journey: kill a quarry, then another, then face a named elite. The Bogmaw waits in the marsh, the Cinder Herald in the wastes and the Hollow Sentinel in the caverns. Every step pays experience and crystals. Each road also leaves behind two of the six sigils. A bounty wears a gold crown and a ring on the ground, and its strike glows gold before it lands.
+Every land holds a three-step journey: clear a quarry, then gather or fight again, then face a named elite. The Bogmaw waits in the marsh, the Cinder Herald in the wastes, the Hollow Sentinel in the caverns, the Rimewarden in the pass, the Drowned King in the court, the Ashen Lord in the citadel and the Zenith Warden at the top of the stair. Every step pays experience and crystals. Each road also leaves behind sigils for your two slots. A bounty wears a gold crown and a ring on the ground, and its strike glows gold before it lands.
 
 Sigils are small passives, and you slot two at a time in the pause menu:
 
@@ -80,6 +88,27 @@ Sigils are small passives, and you slot two at a time in the pause menu:
 | Duelist | Riposte lasts 2 s longer |
 
 Press `J` for the journeys log. It shows every step, what it pays and how far you have come.
+
+### Gathering, the workbench and contracts
+
+Six materials grow, drop or hide in the world, and they take no bag space:
+
+| Material | Where it comes from |
+| --- | --- |
+| Moonleaf | Herbs in the forest, marsh and shore, and every forest foe |
+| Stormiron | Ore in the wastes and caverns, and ash wraiths |
+| Rime Core | Crystal nodes and rime stalkers in Frostveil Pass |
+| Relic Shard | Rubble and court revenants in the Sunken Court |
+| Ashsteel | Blooms and iron wardens in the Ashen Citadel |
+| Starforged Sand | Starlight crust and zenith guards in Radiant Zenith |
+
+Walk to a glowing node and press `E` to gather. A node gives 2 or 3 units, then rests for a minute and a half. Fallen foes leave a material behind, more often on a harder trial.
+
+Press `B`, then **Open the workbench**, to craft. Eight recipes turn materials into bandages, moon tea, an ember tonic, four pieces of gear (Rime Stave, Court Mail, Ashen Plate, Zenith Crown) and a satchel that holds six more things.
+
+**Contracts** are small repeatable jobs, two per deep land. They ask for kills or gathering, pay crystals, experience and materials, and reopen as soon as they are claimed. Press `J` to read them and claim the ones that are done.
+
+**Keepers** hold each deep land: the Rimewarden, the Drowned King, the Ashen Lord and the Zenith Warden. Each wears a gold crown and guards a piece of the best gear. Defeat one and it returns after eight minutes, so its land can be walked again.
 
 ### A bag, a blade and a bargain
 
@@ -99,9 +128,9 @@ Three slots are worn at once: weapon, armour and jewellery. Every item in the ba
 
 ### Trading posts and treasure
 
-A trader waits in every region: Pell the Pedlar at the shrine glade, the Reed Market in the marsh, Ash Camp in the wastes, the Crystal Factor in the caverns, Tidefall Post on the shore and Starfall Camp in the hollow. A stall keeps a patch of calm: no enemy will start a fight within reach of the counter, so a bag can be sorted in peace. Each stall sells food and gear for crystals. Each also sells **more bag space**: 6 more kinds at a time, up to 30, for 60, 110 then 180 crystals.
+A trader waits in every land: Pell the Pedlar at the shrine glade, the Reed Market in the marsh, Ash Camp in the wastes, the Crystal Factor in the caverns, Tidefall Post on the shore, Starfall Camp in the hollow, Rime Post in the pass, the Drowned Stall in the court, Forge Camp in the citadel and Sky Camp at the zenith. A stall keeps a patch of calm: no enemy will start a fight within reach of the counter, so a bag can be sorted in peace. Each stall sells food and gear for crystals. Each also sells **more bag space**: 6 more kinds at a time, up to 30, for 60, 110 then 180 crystals.
 
-Eighteen chests are hidden across the six regions, three to a region. Walk close and press `E`. A chest pays crystals and often an item, and a handful of the best weapons, robes and charms are found only this way. Opened chests stay open in the save.
+Thirty chests are hidden across the nine lands, three to a land. Walk close and press `E`. A chest pays crystals and often an item, and a handful of the best weapons, robes and charms are found only this way. Opened chests stay open in the save.
 
 ### A dodge that answers back
 
@@ -116,10 +145,13 @@ Terragorn, Guardian of Earth, fights you from inside a bad dream. You break the 
 - A spirit wolf companion that fights beside you and cannot fall.
 - A codex and a map that fill in as you explore.
 - Fast travel: open the map, then jump to the ward or the trader of any region you have opened.
+- The pause menu is two columns: the road and the controls on the left, the loadout, training, sigils, comfort and blessings on the right.
 - The save keeps your last spot, so **Continue** puts you back there, not at the shrine. It saves quietly while you walk, so closing the tab keeps your place.
 - Shrines that heal you and clear burns, and take crystal offerings for +8 health or +8 mana, five times each.
-- Six regions, six trading posts and eighteen treasure chests.
-- Five regional quest lines with fifteen steps and five bounty elites.
+- Nine lands, ten trading posts and thirty treasure chests.
+- Nine regional quest lines: twenty-seven steps, nine bounty elites and four keepers.
+- Gathering, crafting and eight repeatable contracts.
+- Three trials for every unsealed land, set from the pause menu.
 - Ten sigils with two slots, and a riposte reward for a well-timed dodge.
 - Three difficulties, chosen when you make a mage and changeable in the pause menu: Story, Balanced and Brave.
 - A road ahead: the pause screen and the map name the next thing to do and the land it waits in.

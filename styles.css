@@ -710,10 +710,22 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
 .mjump-btn:hover, .mjump-btn:focus-visible { border-color: var(--gold-bright); color: var(--gold-bright); box-shadow: 0 0 16px rgba(230, 201, 143, 0.2); }
 
 /* pause */
-.pause-wrap { max-width: 700px; margin: 0 auto; padding: 9vh 5vw 8vh; }
-.pause-title { font-family: var(--serif); font-size: 46px; margin: 0; }
-.pause-sub { color: rgba(244, 236, 216, 0.45); font-size: 11.5px; line-height: 1.8; margin: 12px 0 30px; }
-.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 30px; margin: 22px 0 30px; }
+.pause-wrap { max-width: 1040px; margin: 0 auto; padding: 3vh 5vw 3vh; }
+/* Tight gaps inside the pause only: everything must sit above the fold at 900 px. */
+.pause-wrap .field { margin-top: 14px !important; }
+.pause-wrap .field-label[style] { margin-top: 16px !important; }
+.pause-wrap .controls { margin-top: 12px; gap: 6px 22px; }
+.pause-wrap .pause-actions { margin-top: 16px !important; }
+.pause-wrap .pause-actions + .pause-actions { margin-top: 8px !important; }
+.pause-wrap .train-row { padding: 7px 0; }
+/* Two columns at wide screens: the road and the controls on the left, the
+   loadout and the settings on the right. Nothing important sits below the fold. */
+.pause-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 54px; align-items: start; }
+.pause-col { min-width: 0; }
+.pause-cols .field:first-child { margin-top: 0 !important; }
+.pause-title { font-family: var(--serif); font-size: 38px; margin: 0; }
+.pause-sub { color: rgba(244, 236, 216, 0.45); font-size: 11.5px; line-height: 1.7; margin: 6px 0 14px; }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 22px; margin: 16px 0 0; }
 .control { display: flex; align-items: center; gap: 10px; font-size: 11px; color: rgba(244, 236, 216, 0.55); }
 .control kbd {
   min-width: 28px; text-align: center; padding: 3px 7px; font-size: 9px;
@@ -773,6 +785,8 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
   .customize-panel { width: 100%; max-width: 520px; background: linear-gradient(96deg, rgba(3,12,9,.97) 60%, rgba(3,12,9,.8)); }
   .stage-hint, .stage-caption { display: none; }
   .map-body { grid-template-columns: 1fr; }
+  .pause-cols { grid-template-columns: 1fr; gap: 0; }
+  .pause-col + .pause-col { margin-top: 4px; }
   .quest { top: 88px; max-width: 80vw; }
   .vitals { left: 18px; top: 16px; }
   .hud-tools { right: 16px; top: 16px; }
@@ -892,4 +906,47 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
   .item-actions { grid-column: 1 / -1; justify-content: flex-start; }
   .item-glyph { width: 40px; height: 40px; }
   .bag-foot, .shop-upgrade { flex-direction: column; align-items: flex-start; gap: 12px; }
+}
+
+/* ---------------- workbench & contracts ---------------- */
+.craft-wrap {
+  width: min(1060px, 94vw); max-height: 88vh; overflow-y: auto;
+  padding: 34px 38px 32px;
+  background: radial-gradient(ellipse at 50% 0%, rgba(24, 52, 42, 0.96), rgba(7, 19, 15, 0.985) 72%);
+  border: 1px solid var(--gold-line);
+  box-shadow: 0 34px 100px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.craft-wrap::-webkit-scrollbar { width: 6px; }
+.craft-wrap::-webkit-scrollbar-thumb { background: rgba(230, 201, 143, 0.22); border-radius: 6px; }
+.craft-pouch { display: flex; flex-wrap: wrap; gap: 8px; }
+.craft-mat {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 11px; font-size: 10px; letter-spacing: 0.08em;
+  border: 1px solid rgba(244, 236, 216, 0.12); border-radius: 2px;
+  color: rgba(244, 236, 216, 0.4); background: rgba(8, 24, 19, 0.4);
+}
+.craft-mat.on { color: rgba(244, 236, 216, 0.8); border-color: rgba(244, 236, 216, 0.2); }
+.craft-mat i { width: 7px; height: 7px; transform: rotate(45deg); background: var(--c, #e6c98f); opacity: 0.55; }
+.craft-mat.on i { opacity: 1; box-shadow: 0 0 10px var(--c, #e6c98f); }
+.craft-mat b { font-weight: 400; color: var(--gold-bright); }
+.craft-list { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; }
+.craft-row {
+  display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr) auto;
+  align-items: center; gap: 14px; padding: 10px 12px;
+  background: rgba(8, 24, 19, 0.45); border: 1px solid rgba(244, 236, 216, 0.1); border-radius: 2px;
+}
+.craft-row .train-name b { display: block; font-size: 8.5px; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.55; margin: 3px 0 0; }
+.craft-cost { display: inline-block; margin-top: 4px; font-size: 10px; letter-spacing: 0.06em; }
+.craft-cost .have { color: rgba(159, 227, 176, 0.85); }
+.craft-cost .lack { color: rgba(255, 176, 140, 0.8); }
+.map-trial { display: block; margin-top: 3px; font-style: normal; font-size: 8.5px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(230, 201, 143, 0.45); }
+@media (max-width: 1000px) {
+  .craft-wrap { padding: 26px 22px; max-height: 92vh; }
+  .craft-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .craft-row .train-desc { grid-column: 1 / -1; }
+}
+@media (max-width: 620px) {
+  .craft-wrap { width: 100%; max-height: 100vh; border-left: 0; border-right: 0; padding: 22px 16px; }
+  .craft-row { grid-template-columns: 1fr; align-items: start; }
+  .craft-pouch { gap: 6px; }
 }

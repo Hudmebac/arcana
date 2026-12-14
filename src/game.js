@@ -8,12 +8,13 @@ import {
   SAVE_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
   ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
   OUTER_REGIONS, JOURNEYS, SIGILS, ITEMS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary,
-  DIFFICULTY,
+  DIFFICULTY, TRIALS, MATERIALS, NODE_KINDS, RECIPES, CONTRACTS, SUBBOSSES, ENEMY_DROPS,
 } from "./data.js";
 import {
   createMage, createElder, createTerragorn, createBlightling, createGloomHound,
   createThornWisp, createSpiritWolf, createFenCrawler, createAshWraith,
   createShardSentry, createEliteMark, glowTexture,
+  createFrostling, createRevenant, createIronWarden, createZenithGuard,
 } from "./characters.js";
 import { World, PLACES, heightAt, regionAt } from "./world.js";
 import { FX } from "./spells.js";
@@ -74,6 +75,13 @@ function freshState(look) {
     difficulty: "balanced",
     comfort: { look: 1, shake: true, soft: false },
     blessings: { hp: 0, mana: 0 },
+    // The pouch counts gathered things; it takes no bag space.
+    materials: {},
+    // One trial level per land, 1 = Walk.
+    trials: {},
+    contracts: {},
+    keeperDown: {},
+    keeperTime: {},
   };
   if (origin.id === "shrineborn") { state.maxMana += 15; }
   if (origin.id === "rootwalker") { state.maxHp += 20; }
@@ -235,6 +243,34 @@ export class Game {
     return DIFFICULTY.find((d) => d.id === this.state?.difficulty) || DIFFICULTY[1];
   }
 
+  // A land's own trial. The forest has none: it is the place you learn in.
+  trialOf(regionId) {
+    const id = Number(this.state?.trials?.[regionId] || 1);
+    return TRIALS.find((t) => t.id === id) || TRIALS[0];
+  }
+
+  setTrial(regionId, level) {
+    const id = REGIONS[regionId] ? regionId : this.region;
+    if (id === "forest") {
+      this.ui.toast("The forest keeps its own pace.", "warn");
+      this.audio.deny();
+      return;
+    }
+    if (!this.state.regions?.[id]) {
+      this.ui.toast("Unseal this land at its ward first.", "warn");
+      this.audio.deny();
+      return;
+    }
+    const next = Math.max(1, Math.min(TRIALS.length, Math.round(Number(level) || 1)));
+    if (!this.state.trials) this.state.trials = {};
+    this.state.trials[id] = next;
+    this.save();
+    this.audio.ui();
+    const t = TRIALS[next - 1];
+    this.ui.toast(`<b>${REGIONS[id].name} · ${t.name}</b>. ${t.note}`, "arcane");
+    if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+  }
+
   setDifficulty(id) {
     if (!DIFFICULTY.some((d) => d.id === id)) return;
     this.state.difficulty = id;
@@ -336,7 +372,14 @@ export class Game {
       const tally = step.goal.type === "bounty" ? "" : ` · ${js.count} / ${step.goal.count}`;
       return { land: def.name, text: `${j.name}: ${step.label}${tally}.` };
     }
-    return { land: "The wide world", text: "Every road is walked. Open the chests, hunt the bounties, gather the sigils." };
+    const untried = OUTER_REGIONS.find((id) => this.state.regions?.[id] && (this.state.trials?.[id] || 1) === 1);
+    if (untried) {
+      return {
+        land: REGIONS[untried].name,
+        text: "Set this land to Trial or Nightmare in the pause menu. Harder foes, better drops.",
+      };
+    }
+    return { land: "The wide world", text: "Every road is walked. Gather, forge, and set a land to Nightmare for its best drops." };
   }
 
   setupRenderer() {
@@ -491,6 +534,10 @@ export class Game {
     this.ui.on("keepExploring", () => this.keepExploring());
     this.ui.on("revive", () => this.revive());
     this.ui.on("dialogueDone", ({ id }) => this.afterDialogue(id));
+    this.ui.on("trial", ({ region, level }) => this.setTrial(region, level));
+    this.ui.on("craft", ({ id }) => this.craftRecipe(id));
+    this.ui.on("craftOpen", () => this.openCraft());
+    this.ui.on("claimContract", ({ id }) => this.claimContract(id));
   }
 
   newGame() {
@@ -1039,6 +1086,11 @@ export class Game {
       ranks: { ...(this.state.ranks || {}) },
       regions: { ...(this.state.regions || {}) },
       area: (REGIONS[this.region] || REGIONS.forest).name,
+      areaId: this.region,
+      trial: this.trialOf(this.region).id,
+      trials: { ...(this.state.trials || {}) },
+      materials: { ...(this.state.materials || {}) },
+      contracts: CONTRACTS.map((c) => ({ ...c, ...this.contractState(c.id) })),
       muted: this.state.muted,
       flowers: this.state.blooms,
     };
@@ -1161,6 +1213,21 @@ export class Game {
     else this.save();
   }
 
+  // The middle step of a deep-road journey asks for materials, not kills.
+  journeyGather(item, n = 1) {
+    const id = this.region;
+    const j = this.journeyOf(id);
+    if (!j || !this.state.regions?.[id]) return;
+    const js = this.journeyState(id);
+    if (js.done) return;
+    const step = this.journeyStep(id);
+    if (!step || step.goal.type !== "gather" || step.goal.item !== item) return;
+    js.count += n;
+    this.refreshJourneyUi();
+    if (js.count >= step.goal.count) this.advanceJourney(id);
+    else this.save();
+  }
+
   advanceJourney(id) {
     const j = this.journeyOf(id);
     const js = this.journeyState(id);
@@ -1194,6 +1261,7 @@ export class Game {
     for (const j of JOURNEYS) {
       if (this.state.regions?.[j.id]) this.spawnBounty(j.id);
     }
+    this.spawnKeepers();
   }
 
   spawnBounty(id) {
@@ -2329,9 +2397,271 @@ export class Game {
     }
     this.addXp(enemy.xp);
     this.journeyKill(enemy);
+    this.contractKill(enemy);
     this.state.crystals += this.hasSigil("gleaner") ? Math.round(enemy.starlight * 1.3) : enemy.starlight;
+    this.dropLoot(enemy, p);
+    if (enemy.keeper) this.keeperFalls(enemy);
     this.updateVitals();
     this.save();
+  }
+
+  /* ---------------- loot & the pouch ---------------- */
+  // A fallen foe leaves one thing from its land. Elites leave more, and bring
+  // a bandage or a bottle for the road home.
+  dropLoot(enemy, point) {
+    const mats = ENEMY_DROPS[enemy.type];
+    if (!mats || !mats.length) return;
+    const trial = this.trialOf(enemy.region);
+    const elite = !!enemy.elite;
+    if (elite) {
+      this.addMaterial(mats[0], 2, true);
+      if (Math.random() < 0.35) {
+        const pick = ["bandage", "ration", "moonTea"][Math.floor(Math.random() * 3)];
+        if (this.canAdd(pick)) {
+          this.bagAdd(pick, 1);
+          this.ui.toast(`<b>${enemy.name || "The elite"}</b> also leaves a <b>${ITEMS[pick].name}</b>.`, "arcane");
+        }
+      }
+      this.fx.burst(point, MATERIALS[mats[0]].color, 18, 3.2, 0.18);
+      return;
+    }
+    const chance = Math.min(0.95, 0.45 * trial.loot);
+    if (Math.random() > chance) return;
+    const n = Math.random() > 0.85 ? 2 : 1;
+    this.addMaterial(mats[0], n, n > 1);
+  }
+
+  materialCount(id) {
+    return (this.state.materials && this.state.materials[id]) || 0;
+  }
+
+  addMaterial(id, n = 1, spoken = false) {
+    if (!MATERIALS[id] || n <= 0) return;
+    if (!this.state.materials) this.state.materials = {};
+    this.state.materials[id] = this.materialCount(id) + n;
+    if (spoken) {
+      const m = MATERIALS[id];
+      this.ui.toast(`<b>+${n} ${m.name}</b> · ${m.where}`, "arcane");
+    }
+  }
+
+  // All or nothing: a recipe never eats half of what you gathered.
+  spendMaterials(need = {}) {
+    for (const id in need) if (this.materialCount(id) < need[id]) return false;
+    for (const id in need) this.state.materials[id] = this.materialCount(id) - need[id];
+    return true;
+  }
+
+  /* ---------------- gathering ---------------- */
+  nodeNear() {
+    const nodes = this.world?.nodes;
+    if (!nodes) return null;
+    let best = null;
+    let bestD = 3.4;
+    for (const node of nodes) {
+      if (!node.alive) continue;
+      const d = dist2(this.player.pos.x, this.player.pos.z, node.x, node.z);
+      if (d < bestD) { bestD = d; best = node; }
+    }
+    return best;
+  }
+
+  gatherNode(node) {
+    if (!node || !node.alive) return;
+    const kind = NODE_KINDS[node.kind];
+    const trial = this.trialOf(node.region);
+    let n = 2 + (trial.loot >= 1.7 ? 1 : 0) + (Math.random() < 0.25 ? 1 : 0);
+    if (!this.world.takeNode(node)) return;
+    this.addMaterial(node.item, n);
+    this.addXp(8 + this.state.level * 2);
+    this.journeyGather(node.item, n);
+    this.contractGather(node.item, n);
+    const p = V(node.x, heightAt(node.x, node.z) + 0.7, node.z);
+    this.fx.burst(p, MATERIALS[node.item].color, 14, 2.4, 0.16);
+    this.fx.ring(p, MATERIALS[node.item].color, 1.3, 0.45);
+    this.audio.ui();
+    this.ui.toast(`<b>+${n} ${MATERIALS[node.item].name}</b>${kind ? ` · ${kind.name}` : ""}`, "arcane");
+    this.updateVitals();
+    this.save();
+  }
+
+  /* ---------------- crafting ---------------- */
+  recipeOf(id) {
+    return RECIPES.find((r) => r.id === id) || null;
+  }
+
+  craftable(id) {
+    const r = this.recipeOf(id);
+    if (!r) return false;
+    for (const m in r.need) if (this.materialCount(m) < r.need[m]) return false;
+    if (r.id === "satchel") return true;
+    return this.canAdd(r.out.item);
+  }
+
+  craftState() {
+    return {
+      materials: { ...(this.state.materials || {}) },
+      recipes: RECIPES.map((r) => ({
+        ...r,
+        can: this.craftable(r.id),
+        have: { ...r.need },
+      })),
+      bagUsed: this.bagUsed(),
+      bagCapacity: this.bagCapacity(),
+      crystals: this.state.crystals,
+    };
+  }
+
+  openCraft() {
+    if (!this.state || this.mode === "title" || this.mode === "customize") return;
+    this.overlayReturn = this.ui.currentScreen === "pause" ? "pause" : "play";
+    this.mode = "paused";
+    this.ui.setPrompt(null);
+    this.ui.showReticle(false);
+    this.ui.setLockOn(null);
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.audio.ui();
+    if (this.ui.openCraft) this.ui.openCraft(this.craftState());
+    else this.ui.toast("The crafting bench is not ready yet.", "warn");
+  }
+
+  craftRecipe(id) {
+    const r = this.recipeOf(id);
+    if (!r) return;
+    for (const m in r.need) {
+      if (this.materialCount(m) < r.need[m]) {
+        this.ui.toast(`Not enough <b>${MATERIALS[m].name}</b>.`, "warn");
+        this.audio.deny();
+        return;
+      }
+    }
+    const satchel = r.id === "satchel";
+    if (!satchel && !this.canAdd(r.out.item)) {
+      this.ui.toast("Your bag is full. <b>Make room first.</b>", "warn");
+      this.audio.deny();
+      return;
+    }
+    if (!this.spendMaterials(r.need)) return;
+    if (satchel) {
+      this.state.bagSlots = Math.min(BAG.max + 6, (this.state.bagSlots || BAG.base) + 6);
+      this.ui.toast(`The satchel holds more. <b>${this.bagCapacity()} kinds</b> of thing now.`, "arcane");
+    } else {
+      this.bagAdd(r.out.item, r.out.n || 1);
+      this.ui.toast(`Forged <b>${ITEMS[r.out.item].name}</b>.`, "arcane");
+    }
+    this.audio.levelUp();
+    this.updateVitals();
+    this.save();
+    if (this.ui.currentScreen === "craft" && this.ui.openCraft) this.ui.openCraft(this.craftState());
+    if (this.ui.currentScreen === "bag") this.refreshBagScreen();
+  }
+
+  /* ---------------- contracts ---------------- */
+  contractState(id) {
+    if (!this.state.contracts) this.state.contracts = {};
+    const c = this.state.contracts[id] || (this.state.contracts[id] = { count: 0, done: false });
+    return c;
+  }
+
+  contractKill(enemy) {
+    if (!enemy || !enemy.region) return;
+    for (const c of CONTRACTS) {
+      if (c.region !== enemy.region || c.goal.type !== "kill" || c.goal.enemy !== enemy.type) continue;
+      const st = this.contractState(c.id);
+      if (st.done) continue;
+      st.count++;
+      if (st.count >= c.goal.count) {
+        st.done = true;
+        this.ui.toast(`<b>Contract ready</b> · ${c.label}. Claim it from Journeys.`, "arcane");
+      }
+    }
+  }
+
+  contractGather(item, n = 1) {
+    for (const c of CONTRACTS) {
+      if (c.goal.type !== "gather" || c.goal.item !== item) continue;
+      const st = this.contractState(c.id);
+      if (st.done) continue;
+      st.count += n;
+      if (st.count >= c.goal.count) {
+        st.done = true;
+        this.ui.toast(`<b>Contract ready</b> · ${c.label}. Claim it from Journeys.`, "arcane");
+      }
+    }
+  }
+
+  // Repeatable on purpose: the road stays worth walking.
+  claimContract(id) {
+    const c = CONTRACTS.find((x) => x.id === id);
+    if (!c) return;
+    const st = this.contractState(id);
+    if (!st.done) {
+      this.ui.toast(`Not finished yet · ${c.label}.`, "warn");
+      this.audio.deny();
+      return;
+    }
+    const r = c.reward;
+    this.state.crystals += r.crystals || 0;
+    if (r.xp) this.addXp(r.xp);
+    for (const m in (r.mats || {})) this.addMaterial(m, r.mats[m]);
+    st.count = 0;
+    st.done = false;
+    this.audio.levelUp();
+    this.ui.flash("#ffe8a0", 0.16, 420);
+    this.ui.toast(`<b>Contract paid</b> · ${r.crystals} crystals${r.mats ? `, ${Object.keys(r.mats).map((m) => `${r.mats[m]} ${MATERIALS[m].name}`).join(" and ")}` : ""}. It is open again.`, "arcane");
+    this.updateVitals();
+    this.save();
+    if (this.ui.currentScreen === "journal") this.ui.openJournal(this.uiState());
+  }
+
+  /* ---------------- keepers of the deep roads ---------------- */
+  // One named keeper per land. It waits where it is put, and comes back after
+  // a while, so a land can be farmed without the world feeling emptied.
+  spawnKeepers() {
+    if (!this.state.keeperDown) this.state.keeperDown = {};
+    if (!this.state.keeperTime) this.state.keeperTime = {};
+    this.keepers = this.keepers || {};
+    for (const b of SUBBOSSES) {
+      if (!this.state.regions?.[b.region]) continue;
+      const down = this.state.keeperDown[b.id];
+      if (down) {
+        const since = Date.now() - (this.state.keeperTime[b.id] || 0);
+        if (since < 8 * 60 * 1000) continue;
+        this.state.keeperDown[b.id] = false;
+      }
+      const alive = this.keepers[b.id];
+      if (alive && !alive.dead && !alive.dying) continue;
+      const e = this.spawnEnemy(b.enemy, b.x, b.z, b.region, {
+        elite: true, name: b.name, hp: b.hp, keeper: b.id,
+      });
+      this.keepers[b.id] = e;
+      const p = V(b.x, heightAt(b.x, b.z) + 0.2, b.z);
+      this.fx.ring(p, 0xffc890, 4, 0.9);
+    }
+  }
+
+  keeperFalls(enemy) {
+    const b = SUBBOSSES.find((x) => x.id === enemy.keeper);
+    if (!b) return;
+    this.state.keeperDown[b.id] = true;
+    this.state.keeperTime[b.id] = Date.now();
+    this.keepers = this.keepers || {};
+    delete this.keepers[b.id];
+    const drop = b.drop;
+    if (drop && ITEMS[drop] && this.canAdd(drop)) {
+      this.bagAdd(drop, 1);
+      this.ui.toast(`<b>${b.name} falls.</b> The keep left behind: <b>${ITEMS[drop].name}</b>.`, "arcane");
+    } else {
+      this.state.crystals += 140;
+      this.ui.toast(`<b>${b.name} falls.</b> The keep pays 140 crystals for the full bag.`, "arcane");
+    }
+    this.audio.levelUp();
+    this.ui.flash("#fff0c8", 0.2, 600);
+    this.later(() => {
+      if (!this.state) return;
+      this.state.keeperDown[b.id] = false;
+      this.spawnKeepers();
+    }, 8 * 60 * 1000);
   }
 
   hitBoss(dmg, opts = {}) {
@@ -2380,20 +2710,26 @@ export class Game {
     else if (type === "fencrawler") char = createFenCrawler();
     else if (type === "ashwraith") char = createAshWraith();
     else if (type === "shardsentry") char = createShardSentry();
+    else if (type === "frostling") char = createFrostling();
+    else if (type === "revenant") char = createRevenant();
+    else if (type === "ironwarden") char = createIronWarden();
+    else if (type === "zenithguard") char = createZenithGuard();
     else char = createBlightling();
     const base = ENEMIES[type] || ENEMIES.blightling;
     const region = REGIONS[regionId || regionAt(x, z)] || REGIONS.forest;
     const difficulty = this.difficultyDef();
+    const trial = this.trialOf(region.id);
     // Difficulty is fixed per region: nothing scales with the player's level,
     // so levels and trained ranks are what carry you further out.
     char.group.position.set(x, heightAt(x, z), z);
     this.scene.add(char.group);
     const enemy = {
       char, type, region: region.id,
-      hp: base.hp * region.hp * difficulty.hp, maxHp: base.hp * region.hp * difficulty.hp,
-      damage: base.damage * region.dmg, speed: base.speed, radius: base.radius,
-      armor: region.armor,
-      xp: Math.round(base.xp * region.xp), starlight: base.starlight, reach: base.reach,
+      hp: base.hp * region.hp * difficulty.hp * trial.hp, maxHp: base.hp * region.hp * difficulty.hp * trial.hp,
+      damage: base.damage * region.dmg * trial.dmg, speed: base.speed, radius: base.radius,
+      armor: region.armor, trial: trial.id,
+      xp: Math.round(base.xp * region.xp * trial.xp),
+      starlight: Math.round(base.starlight * trial.loot), reach: base.reach,
       attackCd: 1 + Math.random() * 1.4, burn: 0, burnTick: 0, slow: 0, stun: 0,
       root: 0, dead: false, dying: 0, flash: 0, home: V(x, 0, z), strafe: Math.random() < 0.5 ? 1 : -1,
     };
@@ -2401,10 +2737,13 @@ export class Game {
     // carries its own health so the fight lands at about nine good casts on
     // every road; the 1.65x fallback keeps the shape for any future elite.
     if (opts.elite) {
-      enemy.hp = enemy.maxHp = opts.hp ? Math.round(opts.hp * difficulty.hp) : Math.round(enemy.maxHp * 1.65);
+      enemy.hp = enemy.maxHp = opts.hp
+        ? Math.round(opts.hp * difficulty.hp * trial.hp)
+        : Math.round(enemy.maxHp * 1.65);
       enemy.damage = Math.round(enemy.damage * 1.5);
       enemy.xp = Math.round(enemy.xp * 3);
       enemy.starlight += 8;
+      enemy.keeper = opts.keeper || null;
       enemy.radius *= 1.35;
       enemy.reach += 0.3;
       enemy.elite = true;
@@ -2536,6 +2875,8 @@ export class Game {
       e.char.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     }
     this.enemies = [];
+    // The keepers went with them, so the next scene must spawn them again.
+    this.keepers = {};
   }
 
   // A trader's counter keeps a patch of calm: no fight starts within reach of
@@ -2871,6 +3212,15 @@ export class Game {
       if (d < 3.6) add(d, `chest:${chest.id}`, "Open the chest", { id: chest.id });
     }
 
+    // Gathering nodes stand last in line: a chest or a trader at your elbow
+    // is always the more useful answer.
+    const node = this.nodeNear();
+    if (node) {
+      const kind = NODE_KINDS[node.kind];
+      const d = dist2(p.x, p.z, node.x, node.z);
+      add(d + 3, "node", kind ? kind.verb : "Gather", { node });
+    }
+
     options.sort((a, b) => a.dist - b.dist);
     const best = options[0] || null;
     this.near = best;
@@ -2901,6 +3251,7 @@ export class Game {
       case "core": this.startRestoration(); break;
       case "shrine": this.restAtShrine(); break;
       case "chest": this.openChest(n.data.id); break;
+      case "node": this.gatherNode(n.data.node); break;
       default:
         if (typeof n.type === "string" && n.type.startsWith("ward:")) this.openRegionGate(n.data.id);
         else if (typeof n.type === "string" && n.type.startsWith("shop:")) this.openShop(n.data.id);
@@ -3334,7 +3685,8 @@ export class Game {
   }
 
   /* ---------------- bag, gear, shops & treasure ---------------- */
-  bagCapacity() { return Math.min(BAG.max, this.state.bagSlots || BAG.base); }
+  // A woven satchel carries six beyond the shop's own limit.
+  bagCapacity() { return Math.min(BAG.max + 6, this.state.bagSlots || BAG.base); }
   bagUsed() { return (this.state.bag || []).length; }
   bagCount(id) {
     return (this.state.bag || []).filter((r) => r.id === id).reduce((n, r) => n + r.n, 0);
@@ -3498,6 +3850,17 @@ export class Game {
     const item = ITEMS[id];
     if (!item || !item.slot) return;
     if (!this.bagCount(id)) return;
+    // A satchel is worn once: it widens the bag, then it is gone.
+    if (item.bagSlots) {
+      this.bagRemove(id, 1);
+      this.state.bagSlots = Math.min(BAG.max + 6, this.bagCapacity() + item.bagSlots);
+      this.audio.levelUp();
+      this.ui.toast(`The bag now holds <b>${this.bagCapacity()} kinds</b> of thing.`, "arcane");
+      this.updateVitals();
+      this.save();
+      this.refreshBagScreen();
+      return;
+    }
     const slot = item.slot;
     const before = this.state.gear?.[slot] || null;
     this.bagRemove(id, 1);
@@ -3593,7 +3956,7 @@ export class Game {
     }
     this.state.crystals -= cost;
     this.state.bagUpgrades = (this.state.bagUpgrades || 0) + 1;
-    this.state.bagSlots = Math.min(BAG.max, this.bagCapacity() + BAG.step);
+    this.state.bagSlots = Math.min(BAG.max + 6, this.bagCapacity() + BAG.step);
     this.audio.levelUp();
     this.ui.toast(`The bag now holds <b>${this.bagCapacity()} kinds</b> of thing.`, "arcane");
     this.updateVitals();
@@ -3778,6 +4141,7 @@ export class Game {
     this.updateVitals();
     this.refreshJourneyUi();
     this.spawnBounties();
+    this.spawnKeepers();
   }
 
   // Crystals buy trained ranks; ranks are the answer to armoured foes.

@@ -4,6 +4,7 @@ import {
   HAIR_COLORS, HAIR_STYLES, ROBES, TRIMS, SKIN_TONES, ORIGINS, lookColors, REGION,
   SPELL_RANKS, REGIONS, OUTER_REGIONS, JOURNEYS, SIGILS, SIGIL_ORDER,
   ITEMS, GEAR_SLOTS, BAG, itemSummary, SHOPS, DIFFICULTY,
+  MATERIALS, MATERIAL_ORDER, CONTRACTS, TRIALS,
 } from "./data.js";
 
 const svg = (inner, w = 24) => `<svg viewBox="0 0 ${w} ${w}" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
@@ -598,9 +599,16 @@ export class UI {
     markers.push(marker(st.vaultOpen ? "Deep Root Vault" : "Sealed Vault", pos(-44, -70), st.vaultOpen ? "done" : ""));
     markers.push(marker(st.gateOpen ? "Sunken Sanctum" : "Sanctum Gate", pos(0, -98), st.gateOpen ? "gold" : ""));
     markers.push(marker(st.restored ? "Terragorn Restored" : "Guardian's Arena", pos(0, -124), st.restored ? "done" : "violet"));
+    const landMeta = (id) => {
+      const j = JOURNEYS.find((x) => x.id === id);
+      const js = (st.journeys || {})[id];
+      const trial = TRIALS.find((t) => t.id === ((st.trials || {})[id] || 1)) || TRIALS[0];
+      const step = j ? (js?.done ? "Journey clear" : `Journey ${Math.min((js?.step || 0) + 1, j.steps.length)} / ${j.steps.length}`) : "";
+      return `${trial.name}${step ? ` · ${step}` : ""}`;
+    };
     const travelRows = [REGIONS.forest]
       .concat(OUTER_REGIONS.map((id) => REGIONS[id]))
-      .map((r) => travelRow(r, r.id === "forest" || !!(st.regions && st.regions[r.id])))
+      .map((r) => travelRow(r, r.id === "forest" || !!(st.regions && st.regions[r.id]), `Level ${r.reqLevel} · ${r.id === "forest" ? "The old wood" : landMeta(r.id)}`))
       .join("");
 
     el.innerHTML = `
@@ -658,7 +666,7 @@ export class UI {
             </div>
             <div class="divider" style="margin:20px 0"></div>
             <div class="field-label">Fast travel</div>
-            <p class="map-hint">Choose a region you have opened, then its ward or its trader.</p>
+            <p class="map-hint">Nine lands, each harder than the last. Choose one you have opened, then its ward or its trader. The name after each land is its trial.</p>
             <div class="map-list">${travelRows}</div>
           </div>
         </div>
@@ -677,9 +685,29 @@ export class UI {
     el.dataset.screen = "journal";
     const journeys = state.journeys || {};
     const sigils = state.sigils || [];
+    const opened = state.regions || {};
+    const mats = state.materials || {};
+    const pouchItems = MATERIAL_ORDER.map((id) => {
+      const m = MATERIALS[id];
+      const n = mats[id] || 0;
+      return `<span class="craft-mat ${n ? "on" : ""}" style="--c:${hex(m.color)}"><i></i>${escapeHtml(m.name)} <b>${n}</b></span>`;
+    }).join("");
+    const liveContracts = (state.contracts || CONTRACTS.map((c) => ({ ...c, count: 0, done: false })))
+      .filter((c) => opened[c.region]);
+    const contractRows = liveContracts.map((c) => {
+      const reward = [`${c.reward.crystals} crystals`, `${c.reward.xp} xp`]
+        .concat(Object.entries(c.reward.mats || {}).map(([m, n]) => `${n} ${MATERIALS[m].name}`))
+        .join(" · ");
+      return `<div class="craft-row">
+        <span class="train-name">${escapeHtml(c.label)}<b>${REGIONS[c.region].name}</b></span>
+        <span class="train-desc">${escapeHtml(reward)} · ${c.count} / ${c.goal.count}</span>
+        <button class="btn small ${c.done ? "" : "ghost"}" data-act="claimContract" data-id="${c.id}" ${c.done ? "" : "disabled"}>${c.done ? "Claim" : "Working"}</button>
+      </div>`;
+    }).join("");
     const cards = JOURNEYS.map((j) => {
       const js = journeys[j.id] || { step: 0, count: 0, done: false };
       const open = !!(state.regions && state.regions[j.id]);
+      const trialName = (TRIALS.find((t) => t.id === ((state.trials || {})[j.region] || 1)) || TRIALS[0]).name;
       const steps = j.steps.map((s, i) => {
         const done = i < js.step;
         const active = !js.done && i === js.step;
@@ -694,7 +722,7 @@ export class UI {
       return `<article class="journey ${open ? "" : "locked"} ${js.done ? "done" : ""}">
         <div class="journey-head">
           <div>
-            <div class="kicker">${REGIONS[j.region].name}</div>
+            <div class="kicker">${REGIONS[j.region].name}${open ? ` · ${escapeHtml(trialName)} trial` : ""}</div>
             <h3>${escapeHtml(j.name)}</h3>
           </div>
           <div class="journey-badge">${js.done ? "Complete" : open ? `Step ${Math.min(js.step + 1, j.steps.length)} / ${j.steps.length}` : `Level ${REGIONS[j.region].reqLevel}`}</div>
@@ -715,6 +743,13 @@ export class UI {
           <button class="close-x" data-act="close" aria-label="Close journeys">✕</button>
         </div>
         <div class="journal-grid">${cards}</div>
+        <div class="field-label" style="margin-top:34px">Contracts · never finished</div>
+        <p class="subtitle" style="margin-top:8px">Small jobs in the deep lands. Finish one, claim it, and it opens again.</p>
+        <div class="craft-list" style="margin-top:14px">
+          ${contractRows || `<div class="cust-note">No contracts yet. Unseal Frostveil Pass or a deeper land and its work will appear here.</div>`}
+        </div>
+        <div class="field-label" style="margin-top:26px">Pouch</div>
+        <div class="craft-pouch" style="margin-top:10px">${pouchItems}</div>
         <div class="codex-note">Sigils: <b>${sigils.length} / ${SIGIL_ORDER.length}</b> found. Slot two of them in the pause menu. <kbd>J</kbd> opens this page anywhere.</div>
       </div>
     `;
@@ -733,6 +768,12 @@ export class UI {
     const cap = state.bagSlots || BAG.base;
     const gear = state.gear || {};
     const total = gearTotals(gear);
+    const mats = state.materials || {};
+    const pouchItems = MATERIAL_ORDER.map((id) => {
+      const m = MATERIALS[id];
+      const n = mats[id] || 0;
+      return `<span class="craft-mat ${n ? "on" : ""}" style="--c:${hex(m.color)}"><i></i>${escapeHtml(m.name)} <b>${n}</b></span>`;
+    }).join("");
     el.innerHTML = `
       <div class="bag-wrap">
         <div class="screen-head">
@@ -755,8 +796,11 @@ export class UI {
         <div class="item-list">
           ${bag.length ? bag.map((row) => bagRow(row)).join("") : `<div class="cust-note">The bag is empty. Bandages and food keep a mage standing; treasure chests and shops fill it quickly.</div>`}
         </div>
+        <div class="field-label" style="margin-top:26px">Pouch</div>
+        <div class="craft-pouch">${pouchItems}</div>
         <div class="bag-foot">
-          <div class="cust-note">Chests hide in every region. A gold shine on the ground means someone left something behind.</div>
+          <div class="cust-note">Gathering fills the pouch, not the bag. <b>Take the materials to the workbench</b> to turn them into salves, staves and plate.</div>
+          <button class="btn small" data-act="craftOpen">Open the workbench</button>
           ${state.bagCost !== null && state.bagCost !== undefined
             ? `<button class="btn small ${(state.crystals ?? 0) < state.bagCost ? "ghost" : ""}" data-act="buyBagSlots">More space · ${state.bagCost} crystals</button>`
             : `<span class="cust-note">The bag cannot grow further.</span>`}
@@ -765,6 +809,55 @@ export class UI {
     `;
     this.root.appendChild(el);
     this.showScreen("bag");
+    this.showHUD(true);
+  }
+
+  /* ---------------- workbench ---------------- */
+  openCraft(state) {
+    this.savedState = state;
+    this.root.querySelectorAll('.screen[data-screen="craft"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen dim";
+    el.dataset.screen = "craft";
+    const mats = state.materials || {};
+    const pouchItems = MATERIAL_ORDER.map((id) => {
+      const m = MATERIALS[id];
+      const n = mats[id] || 0;
+      return `<span class="craft-mat ${n ? "on" : ""}" style="--c:${hex(m.color)}"><i></i>${escapeHtml(m.name)} <b>${n}</b></span>`;
+    }).join("");
+    const rows = (state.recipes || []).map((r) => {
+      const cost = Object.entries(r.need || {}).map(([m, n]) => {
+        const ok = (mats[m] || 0) >= n;
+        return `<span class="${ok ? "have" : "lack"}">${n} ${escapeHtml(MATERIALS[m].name)}</span>`;
+      }).join(" · ");
+      return `<div class="craft-row">
+        <span class="train-name">${escapeHtml(r.name)}</span>
+        <span class="train-desc">${escapeHtml(r.desc)}<br><span class="craft-cost">${cost}</span></span>
+        <button class="btn small ${r.can ? "" : "ghost"}" data-act="craft" data-id="${r.id}" ${r.can ? "" : "disabled"}>Craft</button>
+      </div>`;
+    }).join("");
+    el.innerHTML = `
+      <div class="craft-wrap">
+        <div class="screen-head">
+          <div>
+            <div class="kicker">What the road gave you</div>
+            <h2 class="screen-title">The Workbench</h2>
+            <p class="subtitle" style="margin-top:10px">Gather what the lands leave lying about, then make something worth carrying. Nothing here costs crystals.</p>
+          </div>
+          <button class="close-x" data-act="close" aria-label="Close workbench">✕</button>
+        </div>
+        <div class="field-label">Pouch</div>
+        <div class="craft-pouch" style="margin-top:10px">${pouchItems}</div>
+        <div class="field-label" style="margin-top:26px">Recipes</div>
+        <div class="craft-list">${rows}</div>
+        <div class="bag-foot" style="margin-top:24px">
+          <div class="cust-note">Bag space: <b>${state.bagUsed ?? 0} / ${state.bagCapacity ?? BAG.base}</b>. Gear needs a free slot; the satchel makes more.</div>
+          <button class="btn small" data-act="bag">Back to the bag</button>
+        </div>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("craft");
     this.showHUD(true);
   }
 
@@ -849,6 +942,17 @@ export class UI {
     const blessCost = (n) => 60 + n * 40;
     const fusion = fusionFor(loadout[0], loadout[1]);
     const ranks = state.ranks || {};
+    const trialRegion = state.areaId || state.region || null;
+    const trialOpen = !!(trialRegion && state.regions && state.regions[trialRegion]);
+    const trialNow = (state.trials && state.trials[trialRegion]) || 1;
+    const trialBlock = trialOpen ? `
+        <div class="field" style="margin-top:22px">
+          <div class="field-label">Land trial · ${escapeHtml(state.area || REGIONS[trialRegion].name)}</div>
+          <div class="chips" style="margin-top:8px">
+            ${TRIALS.map((t) => `<button class="chip ${t.id === trialNow ? "on" : ""}" data-act="trial" data-region="${trialRegion}" data-level="${t.id}" title="${escapeHtml(t.note)}">${t.name}</button>`).join("")}
+          </div>
+          <p class="cust-note" style="margin-top:8px">A harder trial pays more crystals, materials and experience. The story stays the same.</p>
+        </div>` : "";
     const ownedSigils = [...new Set(state.sigils || [])];
     const sigilSlots = state.sigilSlots || [null, null];
     const sigilRows = [0, 1].map((slot) => `
@@ -888,7 +992,9 @@ export class UI {
         </div>
         <p class="pause-sub">${state.area || REGION.name} · ${state.name || "Aster"}, ${state.origin || "Shrine-Born"}.<br>Take your time. The forest is patient.</p>
 
-        <div class="field" style="margin-top:18px">
+        <div class="pause-cols">
+        <div class="pause-col">
+        <div class="field" style="margin-top:0">
           <div class="field-label">The road ahead</div>
           <p class="cust-note" style="margin-top:8px"><b style="color:var(--gold)">${escapeHtml(state.lead?.land || REGION.name)}</b> · ${escapeHtml(state.lead?.text || "Look around and see what the forest asks.")}</p>
         </div>
@@ -899,6 +1005,7 @@ export class UI {
             ${DIFFICULTY.map((d) => `<button class="chip ${d.id === (state.difficulty || "balanced") ? "on" : ""}" data-act="difficulty" data-id="${d.id}" title="${escapeHtml(d.note)}">${d.name}</button>`).join("")}
           </div>
         </div>
+        ${trialBlock}
 
         <div class="field-label" style="margin-top:22px">Controls</div>
         <div class="controls">
@@ -918,18 +1025,6 @@ export class UI {
           <div class="control"><kbd>C</kbd> Codex &nbsp; <kbd>M</kbd> Map &nbsp; <kbd>J</kbd> Journeys</div>
         </div>
 
-        <div class="field-label" style="margin-top:26px">Loadout</div>
-        ${rows}
-        <div class="field-label" style="margin-top:22px">Attunement training</div>
-        <div class="train-list">${trainRows}</div>
-        <div class="cust-note" style="margin-top:10px">Armour in the Emberfall and the Caverns shrugs off untrained spells.</div>
-        <div class="field-label" style="margin-top:22px">Sigils · two at a time</div>
-        ${sigilRows}
-        ${ownedSigils.length
-          ? `<div class="sigil-notes">${ownedSigils.map((id) => `<div class="sigil-note" style="--c:${SIGILS[id].color}"><b>${SIGILS[id].name}</b><span>${SIGILS[id].note}</span></div>`).join("")}</div>`
-          : `<div class="cust-note" style="margin-top:10px">Sigils are earned on the roads of Gloomroot, Emberfall and the Caverns.</div>`}
-        <div class="cust-note" style="margin-top:14px">Fusion ready: <span style="color:var(--gold)">${fusion ? fusion.name : "none"}</span> ${fusion ? `· ${fusion.cost} mana` : ""}</div>
-
         <div class="field" style="margin-top:22px">
           <div class="field-label">Comfort</div>
           <div class="chips" style="margin-top:8px">
@@ -942,6 +1037,19 @@ export class UI {
             <button class="chip ${!state.comfort?.soft ? "on" : ""}" data-act="comfort" data-key="soft" data-value="0">Full glow</button>
           </div>
         </div>
+        </div>
+        <div class="pause-col">
+        <div class="field-label">Loadout</div>
+        ${rows}
+        <div class="field-label" style="margin-top:22px">Attunement training</div>
+        <div class="train-list">${trainRows}</div>
+        <div class="cust-note" style="margin-top:10px">Armour in the Emberfall and the Caverns shrugs off untrained spells.</div>
+        <div class="field-label" style="margin-top:22px">Sigils · two at a time</div>
+        ${sigilRows}
+        ${ownedSigils.length
+          ? ""
+          : `<div class="cust-note" style="margin-top:10px">Sigils are earned on the roads of Gloomroot, Emberfall, the Caverns and the deep lands beyond.</div>`}
+        <div class="cust-note" style="margin-top:14px">Fusion ready: <span style="color:var(--gold)">${fusion ? fusion.name : "none"}</span> ${fusion ? `· ${fusion.cost} mana` : ""}</div>
 
         <div class="field" style="margin-top:22px">
           <div class="field-label">Shrine blessings</div>
@@ -951,15 +1059,15 @@ export class UI {
             <button class="btn small ${state.atShrine ? "" : "ghost"}" data-act="bless" data-kind="mana" ${(bless.mana || 0) >= 5 ? "disabled" : ""}>${(bless.mana || 0) >= 5 ? "Mana at its fullest" : `+8 mana · ${blessCost(bless.mana || 0)} crystals`}</button>
           </div>
         </div>
+        </div>
+        </div>
 
         <div class="pause-actions" style="margin-top:30px">
           <button class="btn primary" data-act="resume">Resume</button>
           <button class="btn small" data-act="journeys">Journeys</button>
           <button class="btn small" data-act="saveGame">Save journey</button>
           <button class="btn small" data-act="toggleMute">${state.muted ? "Sound off" : "Sound on"}</button>
-        </div>
-        <div class="pause-actions" style="margin-top:12px">
-          <button class="btn small ghost" data-act="quitToTitle">Return to title</button>
+          <button class="btn small ghost" data-act="quitToTitle" style="margin-left:auto">Return to title</button>
         </div>
       </div>
     `;
@@ -1189,14 +1297,14 @@ function marker(label, pos, kind) {
   </div>`;
 }
 
-function travelRow(reg, open) {
+function travelRow(reg, open, meta) {
   const ward = reg.id === "forest" ? "Shrine" : "Ward";
   const shop = SHOPS.find((s) => s.region === reg.id);
   if (!open) {
     return `<div class="map-item map-travel"><span class="dotmark"></span><span class="mitem">${escapeHtml(reg.name)}</span><span class="mstate">Locked · Level ${reg.reqLevel}</span></div>`;
   }
   const jump = (spot, label) => `<button class="mjump-btn" data-act="travel" data-region="${reg.id}" data-spot="${spot}" aria-label="Travel to ${escapeHtml(reg.name)} ${label.toLowerCase()}">${label}</button>`;
-  return `<div class="map-item map-travel"><span class="dotmark on"></span><span class="mitem">${escapeHtml(reg.name)}</span><span class="mjump">${jump("ward", ward)}${shop ? jump("trader", "Trader") : ""}</span></div>`;
+  return `<div class="map-item map-travel"><span class="dotmark on"></span><span class="mitem">${escapeHtml(reg.name)}${meta ? `<em class="map-trial">${escapeHtml(meta)}</em>` : ""}</span><span class="mjump">${jump("ward", ward)}${shop ? jump("trader", "Trader") : ""}</span></div>`;
 }
 
 function mapRow(label, done, state) {

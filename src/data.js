@@ -115,10 +115,54 @@ export const REGIONS = {
     enemies: ["shardsentry", "ashwraith", "shardsentry"], pack: 6,
     blurb: "A bowl of night-blue stone, full of fallen stars that still remember burning.",
   },
+  frost: {
+    id: "frost", name: "Frostveil Pass", subtitle: "Where the wind keeps its teeth",
+    center: { x: 170, z: 150 }, radius: 66, reqLevel: 21,
+    ward: { x: 104, z: 92 },
+    hp: 4.0, dmg: 2.2, xp: 5.2, armor: 20,
+    fog: 0xdfe8f0, fogDensity: 0.0072, sky: 0xd8e4ee,
+    skyTop: 0x6f8fb0, skyMid: 0xc6d8e6, skyBottom: 0xeef4f8, sunOpacity: 0.55,
+    hemiSky: 0xe8f4ff, hemiGround: 0x5a6470, sun: 0xe4f0ff, sunI: 2.0,
+    enemies: ["frostling", "hound", "frostling"], pack: 6,
+    blurb: "Blue snow over old road stones. The cold here is patient and well fed.",
+  },
+  sunken: {
+    id: "sunken", name: "The Sunken Court", subtitle: "A hall under green water",
+    center: { x: -140, z: 120 }, radius: 68, reqLevel: 25,
+    ward: { x: -78, z: 72 },
+    hp: 4.8, dmg: 2.4, xp: 6.0, armor: 24,
+    fog: 0xa8cabc, fogDensity: 0.0088, sky: 0xa4c4bc,
+    skyTop: 0x33605e, skyMid: 0x7fa8a4, skyBottom: 0xcfe4d8, sunOpacity: 0.4,
+    hemiSky: 0xc8ece4, hemiGround: 0x3a4c46, sun: 0xd6f0e4, sunI: 1.8,
+    enemies: ["revenant", "wisp", "revenant"], pack: 6,
+    blurb: "Marble steps that go down into still water, and a throne nobody sits on.",
+  },
+  citadel: {
+    id: "citadel", name: "Ashen Citadel", subtitle: "The forge that never banked",
+    center: { x: 150, z: -176 }, radius: 70, reqLevel: 29,
+    ward: { x: 86, z: -116 },
+    hp: 5.6, dmg: 2.7, xp: 7.2, armor: 28,
+    fog: 0xbfa898, fogDensity: 0.0076, sky: 0xb8a294,
+    skyTop: 0x5c3a34, skyMid: 0xa88678, skyBottom: 0xe8c8a8, sunOpacity: 0.5,
+    hemiSky: 0xffd8bc, hemiGround: 0x4a3a34, sun: 0xffc79a, sunI: 2.0,
+    enemies: ["ironwarden", "ashwraith", "ironwarden"], pack: 5,
+    blurb: "Black walls, red windows, and a bell that rings for no one.",
+  },
+  zenith: {
+    id: "zenith", name: "Radiant Zenith", subtitle: "The last bright stair",
+    center: { x: -190, z: 236 }, radius: 64, reqLevel: 33,
+    ward: { x: -132, z: 196 },
+    hp: 6.6, dmg: 3.0, xp: 8.6, armor: 32,
+    fog: 0xe8e0cc, fogDensity: 0.0058, sky: 0xe4dcc8,
+    skyTop: 0x2c4a78, skyMid: 0x9fc0dc, skyBottom: 0xf8eccc, sunOpacity: 0.7,
+    hemiSky: 0xfff4d8, hemiGround: 0x5c5a50, sun: 0xfff0cc, sunI: 2.4,
+    enemies: ["zenithguard", "revenant", "zenithguard"], pack: 5,
+    blurb: "Steps of pale gold climbing into clear air. Everything here is watching.",
+  },
 };
 
 // The regions beyond the forest, in the order the story points to them.
-export const OUTER_REGIONS = ["marsh", "ember", "caverns", "shore", "starfall"];
+export const OUTER_REGIONS = ["marsh", "ember", "caverns", "shore", "starfall", "frost", "sunken", "citadel", "zenith"];
 
 // Spell training: crystals buy ranks, ranks cut through armour.
 export const SPELL_RANKS = {
@@ -405,6 +449,26 @@ export const BESTIARY = [
     fx: "Heavy armour. Train your attunements — low ranks barely scratch it.",
   },
   {
+    id: "frostling", name: "Rime Stalker", meta: "Pass · Hunter",
+    desc: "A lean shape of packed snow with a cold blue heart. It hunts by sound and does not leave tracks.",
+    fx: "Fast. It circles before it strikes.",
+  },
+  {
+    id: "revenant", name: "Court Revenant", meta: "Court · Archer",
+    desc: "A courtier who kept every appointment, including the last one. The bow is waterlogged and still true.",
+    fx: "Ranged. Break the line or close the water.",
+  },
+  {
+    id: "ironwarden", name: "Iron Warden", meta: "Citadel · Armoured",
+    desc: "A suit of plate that the forge forgot to finish emptying. It walks the wall on a schedule nobody set.",
+    fx: "Heavy armour and a long reach. Train your ranks.",
+  },
+  {
+    id: "zenithguard", name: "Zenith Guard", meta: "Zenith · Watcher",
+    desc: "Light, standing up. It has been at the top of the stair since the stair was built, and it asks one question.",
+    fx: "Ranged, quick, and patient. Keep moving.",
+  },
+  {
     id: "wolf", name: "Spirit Wolf", meta: "Ally · Companion",
     desc: "An old guardian of the thicket, freed from a cage of black brambles. Its fur is the colour of moonlight on water.",
     fx: "Fights beside you. Cannot fall.",
@@ -454,7 +518,23 @@ export const ENEMIES = {
   // Boss health is set against the +50% spell power a level-6 mage carries:
   // a plain 1 / 2 rotation burns it down in about 26 seconds.
   terragorn: { name: "Terragorn", hp: 1140, speed: 2.0, damage: 26, radius: 3.2, xp: 220, starlight: 30, color: 0x9fd08a },
+  // The deep roads. Each one is a step harder than the last, and each asks for
+  // a different answer: speed, range, armour, or nerve.
+  frostling: { name: "Rime Stalker", hp: 120, speed: 3.4, damage: 18, radius: 0.55, xp: 44, starlight: 5, reach: 1.5, attackCd: 2.0, color: 0xcfe8ff },
+  revenant: { name: "Court Revenant", hp: 165, speed: 2.1, damage: 22, radius: 0.65, xp: 56, starlight: 6, reach: 15, attackCd: 2.6, color: 0x8fb8c8 },
+  ironwarden: { name: "Iron Warden", hp: 230, speed: 1.9, damage: 28, radius: 0.85, xp: 70, starlight: 8, reach: 2.2, attackCd: 2.4, color: 0x9a8f7a },
+  zenithguard: { name: "Zenith Guard", hp: 200, speed: 2.5, damage: 32, radius: 0.7, xp: 88, starlight: 10, reach: 17, attackCd: 2.5, color: 0xffe3a0 },
 };
+
+// ---------------- trials ----------------
+// Each land can be set to a harder trial from the pause menu once you have
+// unsealed it. A trial lifts health and damage, and pays back in experience,
+// crystals and materials. Nothing else about the land changes.
+export const TRIALS = [
+  { id: 1, name: "Walk", note: "The land as it is written.", hp: 1, dmg: 1, loot: 1, xp: 1 },
+  { id: 2, name: "Trial", note: "Foes carry 45% more health and hit 25% harder. Crystals and materials rise.", hp: 1.45, dmg: 1.25, loot: 1.7, xp: 1.3 },
+  { id: 3, name: "Nightmare", note: "Foes carry twice the health and hit half again as hard. The best drops live here.", hp: 2.0, dmg: 1.5, loot: 2.4, xp: 1.7 },
+];
 
 // The forest holds ~717 XP end to end (enemies 84, cleanses 135, brambles 28,
 // wolf 40, relic 60, Terragorn 220, restoration 150) — level 10 by itself.
@@ -463,7 +543,8 @@ export const ENEMIES = {
 // (155 XP) covers 11. Packs respawn, so a player who skips a fight is never
 // walled in short of the next level.
 export const XP_LEVELS = [0, 30, 80, 145, 210, 270, 350, 450, 570, 700, 850, 1020, 1220,
-  1450, 1700, 1980, 2280, 2600, 2950, 3320];
+  1450, 1700, 1980, 2280, 2600, 2950, 3320, 3720, 4150, 4620, 5120, 5660, 6250, 6890,
+  7580, 8330, 9140, 10010, 10950, 11960, 13050, 14230, 15500, 16870, 18340, 19920, 21620];
 
 export const REGION = {
   name: "The Whispering Forest",
@@ -559,6 +640,58 @@ export const JOURNEYS = [
       },
     ],
   },
+  {
+    id: "frost", region: "frost", name: "The Long Thaw",
+    blurb: "The pass has been closed since before the village had a name. Something up there likes it closed.",
+    sigils: ["keen", "swift"],
+    steps: [
+      { label: "Clear the rime stalkers from the road", goal: { type: "kill", enemy: "frostling", count: 10 } },
+      { label: "Break rime cores from the glacier", goal: { type: "gather", item: "rimecore", count: 8 } },
+      {
+        label: "Face the Rimewarden", goal: { type: "bounty", enemy: "frostling", count: 1 },
+        bounty: { name: "The Rimewarden", x: 176, z: 140, hp: 1800 },
+      },
+    ],
+  },
+  {
+    id: "sunken", region: "sunken", name: "A Court With No King",
+    blurb: "The hall went under quietly. The court kept its manners, and its grudges.",
+    sigils: ["warded", "tide"],
+    steps: [
+      { label: "Lay the court revenants to rest", goal: { type: "kill", enemy: "revenant", count: 10 } },
+      { label: "Search the relic piles", goal: { type: "gather", item: "relicshard", count: 8 } },
+      {
+        label: "Put down the Drowned King", goal: { type: "bounty", enemy: "revenant", count: 1 },
+        bounty: { name: "The Drowned King", x: -148, z: 112, hp: 2400 },
+      },
+    ],
+  },
+  {
+    id: "citadel", region: "citadel", name: "The Bell That Rings Alone",
+    blurb: "The forge has been burning for a hundred years and has made nothing but soldiers.",
+    sigils: ["duelist", "mend"],
+    steps: [
+      { label: "Break the iron wardens", goal: { type: "kill", enemy: "ironwarden", count: 8 } },
+      { label: "Chisel ashsteel from the bloom", goal: { type: "gather", item: "ashsteel", count: 8 } },
+      {
+        label: "Topple the Ashen Lord", goal: { type: "bounty", enemy: "ironwarden", count: 1 },
+        bounty: { name: "The Ashen Lord", x: 156, z: -186, hp: 3000 },
+      },
+    ],
+  },
+  {
+    id: "zenith", region: "zenith", name: "The Last Bright Stair",
+    blurb: "Every road in the world points here. Only one mage has ever come back down.",
+    sigils: ["farsight", "hunter"],
+    steps: [
+      { label: "Hold the stair against the zenith guard", goal: { type: "kill", enemy: "zenithguard", count: 8 } },
+      { label: "Scoop starlight crust from the steps", goal: { type: "gather", item: "starforged", count: 8 } },
+      {
+        label: "Meet the Zenith Warden", goal: { type: "bounty", enemy: "zenithguard", count: 1 },
+        bounty: { name: "The Zenith Warden", x: -186, z: 246, hp: 3600 },
+      },
+    ],
+  },
 ];
 
 // ---------------- goods, gear & shops ----------------
@@ -623,7 +756,132 @@ export const ITEMS = {
   wolfFang: item("wolfFang", "Wolf-Fang Charm", "trinket", "ring", 0,
     "A gift the spirit wolf insists you keep. +6% spell power, +10 health.",
     { slot: "trinket", mods: { power: 0.06, maxHp: 10 }, treasure: true }),
+
+  // --- forged from what the deep roads leave lying about ---
+  rimeStave: item("rimeStave", "Rime Stave", "weapon", "staff", 0,
+    "A rod of blue ice that never melts. +30% spell power, +10 mana.",
+    { slot: "weapon", mods: { power: 0.30, maxMana: 10 }, forged: true }),
+  courtMail: item("courtMail", "Court Mail", "armour", "armour", 0,
+    "Green-bronze rings from a drowned hall. +50 health, −16% damage taken.",
+    { slot: "armour", mods: { maxHp: 50, resist: 0.16 }, forged: true }),
+  ashenPlate: item("ashenPlate", "Ashen Plate", "armour", "armour", 0,
+    "Citadel steel, still warm. +70 health, −18% damage taken, +10 mana.",
+    { slot: "armour", mods: { maxHp: 70, resist: 0.18, maxMana: 10 }, forged: true }),
+  zenithCrown: item("zenithCrown", "Zenith Crown", "trinket", "ring", 0,
+    "A thin band of morning light. +30 mana, +8 mana a second, +10% spell power.",
+    { slot: "trinket", mods: { maxMana: 30, manaRegen: 8, power: 0.10 }, forged: true }),
+  satchel: item("satchel", "Woven Satchel", "trinket", "ring", 0,
+    "Wider straps, deeper pockets. Your bag holds six more things.",
+    { slot: "trinket", mods: {}, bagSlots: 6, forged: true }),
 };
+
+// ---------------- materials & gathering ----------------
+// Six things the world grows, drops or hides. They take no bag space: the
+// pouch counts them itself, so gathering never costs a slot.
+export const MATERIALS = {
+  moonleaf: { id: "moonleaf", name: "Moonleaf", color: 0x9fe3b0, glyph: "leaf", where: "Whispering Forest and Gloomroot Marsh" },
+  stormiron: { id: "stormiron", name: "Stormiron", color: 0xa9c0ff, glyph: "ore", where: "Emberfall Wastes and Crystal Caverns" },
+  rimecore: { id: "rimecore", name: "Rime Core", color: 0xcfe8ff, glyph: "crystal", where: "Frostveil Pass" },
+  relicshard: { id: "relicshard", name: "Relic Shard", color: 0x8fd8c8, glyph: "relic", where: "The Sunken Court" },
+  ashsteel: { id: "ashsteel", name: "Ashsteel", color: 0xd8a07a, glyph: "ore", where: "Ashen Citadel" },
+  starforged: { id: "starforged", name: "Starforged Sand", color: 0xffe08a, glyph: "crystal", where: "Radiant Zenith" },
+};
+export const MATERIAL_ORDER = ["moonleaf", "stormiron", "rimecore", "relicshard", "ashsteel", "starforged"];
+
+// A node kind is what a mage sees growing out of the ground.
+export const NODE_KINDS = {
+  herb: { name: "Moonleaf", item: "moonleaf", color: 0x9fe3b0, verb: "Gather moonleaf" },
+  ore: { name: "Ore vein", item: "stormiron", color: 0xa9c0ff, verb: "Mine the vein" },
+  crystal: { name: "Crystal", item: "rimecore", color: 0xcfe8ff, verb: "Break off a shard" },
+  relic: { name: "Relic pile", item: "relicshard", color: 0x8fd8c8, verb: "Search the rubble" },
+  ashsteel: { name: "Ashsteel bloom", item: "ashsteel", color: 0xd8a07a, verb: "Chisel the bloom" },
+  starforged: { name: "Starlight crust", item: "starforged", color: 0xffe08a, verb: "Scoop the sand" },
+};
+
+// Nodes grow in a loose ring inside each land. The world places them along a
+// golden spiral, so no two runs look the same but every land is always stocked.
+export const GATHER = {
+  forest: { kind: "herb", count: 8 },
+  marsh: { kind: "herb", count: 9 },
+  ember: { kind: "ore", count: 9 },
+  caverns: { kind: "ore", count: 9 },
+  shore: { kind: "herb", count: 8 },
+  starfall: { kind: "ore", count: 8 },
+  frost: { kind: "crystal", count: 10 },
+  sunken: { kind: "relic", count: 10 },
+  citadel: { kind: "ashsteel", count: 10 },
+  zenith: { kind: "starforged", count: 10 },
+};
+
+// ---------------- crafting ----------------
+// A recipe names what it makes and what it eats. Gear comes out of the pouch,
+// not the crystal purse, so a patient gatherer is never priced out.
+export const RECIPES = [
+  {
+    id: "bandage", name: "Linen Bandage ×2", out: { item: "bandage", n: 2 },
+    need: { moonleaf: 2 },
+    desc: "Clean cloth, green salve, and a little patience.",
+  },
+  {
+    id: "moonTea", name: "Moon Tea", out: { item: "moonTea", n: 1 },
+    need: { moonleaf: 3, relicshard: 1 },
+    desc: "Cold and bright at the edges. It fills the mana you spent.",
+  },
+  {
+    id: "emberTonic", name: "Ember Tonic", out: { item: "emberTonic", n: 1 },
+    need: { stormiron: 2, ashsteel: 1 },
+    desc: "Your spells bite harder for half a minute.",
+  },
+  {
+    id: "rimeStave", name: "Rime Stave", out: { item: "rimeStave", n: 1 },
+    need: { rimecore: 4, stormiron: 2 },
+    desc: "A weapon worth the climb. +30% spell power.",
+  },
+  {
+    id: "courtMail", name: "Court Mail", out: { item: "courtMail", n: 1 },
+    need: { relicshard: 4, stormiron: 3 },
+    desc: "Armour from the drowned hall. +50 health.",
+  },
+  {
+    id: "ashenPlate", name: "Ashen Plate", out: { item: "ashenPlate", n: 1 },
+    need: { ashsteel: 4, relicshard: 3 },
+    desc: "Citadel steel. +70 health and a softer blow.",
+  },
+  {
+    id: "zenithCrown", name: "Zenith Crown", out: { item: "zenithCrown", n: 1 },
+    need: { starforged: 4, rimecore: 3 },
+    desc: "The last trinket. Mana that comes back on its own.",
+  },
+  {
+    id: "satchel", name: "Woven Satchel", out: { item: "satchel", n: 1 },
+    need: { moonleaf: 6, relicshard: 2 },
+    desc: "Six more places to put things.",
+  },
+];
+
+// ---------------- bounties of the deep roads ----------------
+// One named keeper per land. It stays where it is put until someone takes it
+// down, then it returns after a while so the road can be walked again.
+export const SUBBOSSES = [
+  { id: "rimewarden", region: "frost", enemy: "frostling", name: "The Rimewarden", x: 176, z: 140, hp: 2400, drop: "rimeStave" },
+  { id: "drownedking", region: "sunken", enemy: "revenant", name: "The Drowned King", x: -148, z: 112, hp: 3000, drop: "courtMail" },
+  { id: "ashlord", region: "citadel", enemy: "ironwarden", name: "The Ashen Lord", x: 156, z: -186, hp: 3800, drop: "ashenPlate" },
+  { id: "zenith", region: "zenith", enemy: "zenithguard", name: "The Zenith Warden", x: -186, z: 246, hp: 4600, drop: "zenithCrown" },
+];
+
+// ---------------- contracts ----------------
+// Small repeatable jobs, two per deep land. They never end, so a mage who
+// likes a road can keep walking it for crystals and materials.
+export const CONTRACTS = [
+  { id: "cf1", region: "frost", label: "Cull 12 rime stalkers", goal: { type: "kill", enemy: "frostling", count: 12 }, reward: { crystals: 70, xp: 340, mats: { rimecore: 2 } } },
+  { id: "cf2", region: "frost", label: "Gather 8 rime cores", goal: { type: "gather", item: "rimecore", count: 8 }, reward: { crystals: 55, xp: 280, mats: { stormiron: 2 } } },
+  { id: "cs1", region: "sunken", label: "Quiet 12 court revenants", goal: { type: "kill", enemy: "revenant", count: 12 }, reward: { crystals: 90, xp: 420, mats: { relicshard: 2 } } },
+  { id: "cs2", region: "sunken", label: "Search 8 relic piles", goal: { type: "gather", item: "relicshard", count: 8 }, reward: { crystals: 70, xp: 330, mats: { moonleaf: 4 } } },
+  { id: "cc1", region: "citadel", label: "Break 10 iron wardens", goal: { type: "kill", enemy: "ironwarden", count: 10 }, reward: { crystals: 110, xp: 520, mats: { ashsteel: 2 } } },
+  { id: "cc2", region: "citadel", label: "Chisel 8 ashsteel blooms", goal: { type: "gather", item: "ashsteel", count: 8 }, reward: { crystals: 85, xp: 400, mats: { stormiron: 3 } } },
+  { id: "cz1", region: "zenith", label: "Hold against 10 zenith guards", goal: { type: "kill", enemy: "zenithguard", count: 10 }, reward: { crystals: 140, xp: 680, mats: { starforged: 2 } } },
+  { id: "cz2", region: "zenith", label: "Scoop 8 starlight crusts", goal: { type: "gather", item: "starforged", count: 8 }, reward: { crystals: 100, xp: 500, mats: { rimecore: 3 } } },
+];
 
 export function itemSummary(it) {
   if (!it) return "";
@@ -681,6 +939,26 @@ export const SHOPS = [
     blurb: "A circle of stones and a trader who collects things that fell from the sky.",
     stock: ["emberTonic", "moonTea", "crystalStave", "sentinelPlate", "tidePearl"],
   },
+  {
+    id: "rimepost", name: "Rime Post", region: "frost", x: 186, z: 168,
+    blurb: "A hut of packed snow with a stove inside and a very serious cat.",
+    stock: ["bandage", "ration", "emberTonic", "rimeStave", "ashenPlate"],
+  },
+  {
+    id: "drownedstall", name: "The Drowned Stall", region: "sunken", x: -118, z: 96,
+    blurb: "A marble counter, half sunk, still doing business.",
+    stock: ["moonTea", "bandage", "courtMail", "tidePearl", "moonCharm"],
+  },
+  {
+    id: "forgecamp", name: "Forge Camp", region: "citadel", x: 128, z: -152,
+    blurb: "The only warm tent on the wall. The smith sells what the citadel drops.",
+    stock: ["emberTonic", "moonTea", "ashenPlate", "ashenPlate", "crystalStave"],
+  },
+  {
+    id: "skycamp", name: "Sky Camp", region: "zenith", x: -168, z: 260,
+    blurb: "Two climbers, one kettle, and a view that costs nothing.",
+    stock: ["moonTea", "emberTonic", "zenithCrown", "rimeStave", "satchel"],
+  },
 ];
 
 // Treasure, three to a region. Some sit on the road; some need a walk.
@@ -703,12 +981,40 @@ export const CHESTS = [
   { id: "t1", region: "starfall", x: -192, z: -222, tier: 3 },
   { id: "t2", region: "starfall", x: -140, z: -232, tier: 3 },
   { id: "t3", region: "starfall", x: -176, z: -160, tier: 3 },
+  { id: "fr1", region: "frost", x: 196, z: 138, tier: 3 },
+  { id: "fr2", region: "frost", x: 150, z: 182, tier: 3 },
+  { id: "fr3", region: "frost", x: 188, z: 196, tier: 4 },
+  { id: "su1", region: "sunken", x: -168, z: 92, tier: 3 },
+  { id: "su2", region: "sunken", x: -108, z: 132, tier: 4 },
+  { id: "su3", region: "sunken", x: -172, z: 156, tier: 4 },
+  { id: "ci1", region: "citadel", x: 176, z: -196, tier: 4 },
+  { id: "ci2", region: "citadel", x: 124, z: -208, tier: 4 },
+  { id: "ci3", region: "citadel", x: 192, z: -152, tier: 4 },
+  { id: "ze1", region: "zenith", x: -214, z: 214, tier: 4 },
+  { id: "ze2", region: "zenith", x: -164, z: 206, tier: 4 },
+  { id: "ze3", region: "zenith", x: -218, z: 258, tier: 4 },
 ];
 
 export const CHEST_LOOT = {
   1: { crystals: [18, 32], chance: 0.55, items: ["bandage", "ration", "travelCoat"] },
   2: { crystals: [34, 55], chance: 0.62, items: ["moonTea", "emberTonic", "moonCharm", "brambleMail"] },
   3: { crystals: [60, 95], chance: 0.6, items: ["crystalStave", "sentinelPlate", "tidePearl", "starScepter", "tideweave"] },
+  4: { crystals: [95, 150], chance: 0.7, items: ["rimeStave", "courtMail", "ashenPlate", "zenithCrown", "emberTonic"] },
+};
+
+// What a fallen foe leaves behind. Every enemy type names one material, so a
+// grind has a shape: the land you walk tells you what you will carry home.
+export const ENEMY_DROPS = {
+  blightling: ["moonleaf"],
+  hound: ["moonleaf"],
+  wisp: ["moonleaf"],
+  fencrawler: ["moonleaf"],
+  ashwraith: ["stormiron"],
+  shardsentry: ["stormiron"],
+  frostling: ["rimecore"],
+  revenant: ["relicshard"],
+  ironwarden: ["ashsteel"],
+  zenithguard: ["starforged"],
 };
 
 export const INTERACT = {

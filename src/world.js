@@ -3,12 +3,24 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { glowTexture, createBrazier } from "./characters.js";
 import { groundTexture, stoneTexture, waterTexture, waterfallTexture, foamTexture, ashTexture, marshTexture, crystalTexture, tiled } from "./textures.js";
-import { REGIONS, OUTER_REGIONS, SHOPS, CHESTS } from "./data.js";
+import { REGIONS, OUTER_REGIONS, SHOPS, CHESTS, GATHER, NODE_KINDS } from "./data.js";
 
 const TAU = Math.PI * 2;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smoothstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
+
+// Shorthand for the scenery groups below: place a mesh in a parent with a
+// position, a rotation and a scale, the way characters.js does it.
+function put(parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(pos[0], pos[1], pos[2]);
+  m.rotation.set(rot[0], rot[1], rot[2]);
+  m.scale.set(scale[0], scale[1], scale[2]);
+  m.castShadow = true;
+  parent.add(m);
+  return m;
+}
 
 function segmentDistance3(p, a, b) {
   const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
@@ -182,6 +194,52 @@ export function heightAt(x, z) {
     h = mix(h, 1.5 + ridges + rim - bowl * 2.6, wStar);
   }
 
+  // Frostveil Pass: long wind-packed ridges with shallow drifts between them.
+  // Everything is walkable — the cold is the hazard here, not the ground.
+  const wFrost = regionWeight("frost", x, z);
+  if (wFrost > 0.001) {
+    const ridge = Math.abs(Math.sin(x * 0.045 + z * 0.02)) * 2.2;
+    const drift = Math.sin(z * 0.07 - 0.8) * 0.7 + Math.cos(x * 0.06 + 1.4) * 0.55;
+    const cornice = Math.max(0, Math.sin(x * 0.021 + 2.2) * Math.cos(z * 0.019)) * 1.1;
+    h = mix(h, 2.6 + ridge + drift + cornice, wFrost);
+  }
+  // The Sunken Court: three broad terraces stepping down to a flat court. Each
+  // step falls about half a metre over a two-metre ramp, so it reads as stairs
+  // without ever asking for a jump.
+  const wSunken = regionWeight("sunken", x, z);
+  if (wSunken > 0.001) {
+    const cd = Math.hypot(x - REGIONS.sunken.center.x, z - REGIONS.sunken.center.z);
+    const k = cd / 15;
+    const f = smoothstep(0.78, 1, k - Math.floor(k));
+    const tiers = Math.min(6, Math.floor(k) + f);
+    const ripple = Math.sin(x * 0.09 + 1.1) * Math.cos(z * 0.08) * 0.16;
+    h = mix(h, 1.8 + tiers * 0.55 + ripple, wSunken);
+  }
+  // Ashen Citadel: a raised plateau, with one gentle ramp on the side that
+  // faces its ward. The wall is the only other way up, and it is not a way.
+  const wCitadel = regionWeight("citadel", x, z);
+  if (wCitadel > 0.001) {
+    const c = REGIONS.citadel;
+    const cd = Math.hypot(x - c.center.x, z - c.center.z);
+    const wa = Math.atan2((c.ward ? c.ward.x : c.center.x) - c.center.x, (c.ward ? c.ward.z : c.center.z) - c.center.z);
+    const rampX = c.center.x + Math.sin(wa) * 27;
+    const rampZ = c.center.z + Math.cos(wa) * 27;
+    const rampD = Math.hypot(x - rampX, z - rampZ);
+    const plateau = 3.6 * (1 - smoothstep(21, 31, cd));
+    const ramp = 3.6 * (1 - smoothstep(15, 31, rampD));
+    h = mix(h, 2.0 + Math.max(plateau, ramp), wCitadel);
+  }
+  // Radiant Zenith: a wide flight of shallow steps climbing to a flat summit.
+  const wZenith = regionWeight("zenith", x, z);
+  if (wZenith > 0.001) {
+    const cd = Math.hypot(x - REGIONS.zenith.center.x, z - REGIONS.zenith.center.z);
+    const k = cd / 13;
+    const f = smoothstep(0.72, 1, k - Math.floor(k));
+    const climb = Math.min(6.4, (Math.floor(k) + f) * 0.62);
+    const sway = Math.sin(x * 0.05 + z * 0.04) * 0.22;
+    h = mix(h, 2.2 + (6.4 - climb) + sway, wZenith);
+  }
+
   const glade = 1 - smoothstep(7, 24, Math.hypot(x, z + 4));
   h = mix(h, 0.32, glade);
   const arena = 1 - smoothstep(19, 31, Math.hypot(x, z + 124));
@@ -256,6 +314,8 @@ export class World {
     this.crystalClusters = [];
     this.chests = {};
     this.shopPosts = {};
+    this.nodes = [];
+    this.zenithMotes = [];
     this.time = 0;
     this.gateOpen = false;
     this.vaultOpen = false;
@@ -282,6 +342,7 @@ export class World {
     this.buildRegionGates();
     this.buildTradingPosts();
     this.buildChests();
+    this.buildGatherNodes();
   }
 
   /* ---------- sky & ground ---------- */
@@ -361,6 +422,15 @@ export class World {
     const cShoreWet = new THREE.Color(0x8d9a84);
     const cStar = new THREE.Color(0x4a4468);
     const cStarPale = new THREE.Color(0x8c84b8);
+    const cFrost = new THREE.Color(0xa8c4d8);
+    const cFrostPale = new THREE.Color(0xe8f2f8);
+    const cFrostRock = new THREE.Color(0x7a8a96);
+    const cSunken = new THREE.Color(0x6f8f86);
+    const cSunkenStone = new THREE.Color(0xa8bcb0);
+    const cCitadel = new THREE.Color(0x4a3a36);
+    const cCitadelRust = new THREE.Color(0x8a5a48);
+    const cZenith = new THREE.Color(0xd2c49e);
+    const cZenithPale = new THREE.Color(0xf6eed4);
     const tmp = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
@@ -410,6 +480,35 @@ export class World {
       if (wSt > 0.01) {
         tmp.lerp(cStar, wSt * 0.9);
         tmp.lerp(cStarPale, Math.max(0, Math.sin(x * 0.13 + z * 0.11)) * 0.55 * wSt);
+      }
+      // Ice: blue-white with grey stone showing through the drifts.
+      const wFr = regionWeight("frost", x, z);
+      if (wFr > 0.01) {
+        tmp.lerp(cFrost, wFr * 0.9);
+        const rime = Math.max(0, Math.sin(x * 0.09 + 1.3) * Math.cos(z * 0.075)) * 0.9;
+        tmp.lerp(cFrostPale, rime * wFr);
+        const rock = Math.max(0, Math.cos(x * 0.05 + z * 0.045) - 0.6) * 2;
+        tmp.lerp(cFrostRock, Math.min(1, rock) * wFr * 0.8);
+      }
+      // Drowned marble: green water staining pale stone.
+      const wSu = regionWeight("sunken", x, z);
+      if (wSu > 0.01) {
+        tmp.lerp(cSunken, wSu * 0.85);
+        const stone = Math.max(0, Math.sin(x * 0.07 + z * 0.06)) * 0.8;
+        tmp.lerp(cSunkenStone, stone * wSu);
+      }
+      // Soot and rust: black stone with iron-red seams.
+      const wCi = regionWeight("citadel", x, z);
+      if (wCi > 0.01) {
+        tmp.lerp(cCitadel, wCi * 0.9);
+        const rust = Math.max(0, Math.sin(x * 0.11 + z * 0.09 - 1.2)) * 0.8;
+        tmp.lerp(cCitadelRust, rust * wCi);
+      }
+      // Pale gold steps.
+      const wZe = regionWeight("zenith", x, z);
+      if (wZe > 0.01) {
+        tmp.lerp(cZenith, wZe * 0.88);
+        tmp.lerp(cZenithPale, Math.max(0, Math.sin(x * 0.08 + z * 0.07)) * 0.7 * wZe);
       }
       colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
       // skirt color (single color attr does the rest)
@@ -1952,6 +2051,209 @@ export class World {
   // One stall per region: counter, canopy, lantern and a keeper who does not
   // move. Cheap to draw and easy to read from a distance.
   buildTradingPosts() {
+    this.buildDeepRegionProps();
+    this.buildTradingPostsReal();
+  }
+
+  // The four deep lands. Each gets one instanced crowd of scenery plus a few
+  // hand-placed landmarks, so the land reads as a place and still costs little.
+  buildDeepRegionProps() {
+    const rand = this.rand;
+    const dummy = new THREE.Object3D();
+    const spot = (id, rMin, rMax) => {
+      const def = REGIONS[id];
+      const a = rand() * TAU;
+      const r = rMin + Math.sqrt(rand()) * (rMax - rMin);
+      const x = def.center.x + Math.cos(a) * r;
+      const z = def.center.z + Math.sin(a) * r;
+      return { x, z, y: heightAt(x, z) };
+    };
+    const scatter = (geo, mat, count, place, opts = {}) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, count);
+      mesh.castShadow = opts.shadow !== false;
+      mesh.receiveShadow = false;
+      for (let i = 0; i < count; i++) {
+        place(dummy, i);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      this.group.add(mesh);
+      return mesh;
+    };
+
+    /* --- Frostveil Pass: ice spires, drifts, dead trees, wind-cut stones --- */
+    const rimeMat = new THREE.MeshStandardMaterial({ color: 0xd6ecfa, emissive: 0x5c88aa, emissiveIntensity: 0.4, roughness: 0.26, metalness: 0.14, flatShading: true });
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xeaf4fb, roughness: 0.86, flatShading: true });
+    const deadMat = new THREE.MeshStandardMaterial({ color: 0x4a5058, roughness: 1, flatShading: true });
+    const iceRockMat = new THREE.MeshStandardMaterial({ color: 0x8fa2b0, roughness: 1, flatShading: true });
+    const frostR = REGIONS.frost.radius;
+    scatter(new THREE.ConeGeometry(0.44, 3.4, 4), rimeMat, 64, (d) => {
+      const p = spot("frost", 10, frostR * 0.94);
+      const s = 0.5 + rand() * 1.5;
+      d.position.set(p.x, p.y + s * 1.6, p.z);
+      d.rotation.set((rand() - 0.5) * 0.24, rand() * TAU, (rand() - 0.5) * 0.24);
+      d.scale.set(s * (0.6 + rand() * 0.5), s, s * (0.6 + rand() * 0.5));
+    });
+    scatter(new THREE.SphereGeometry(1, 7, 4), snowMat, 120, (d) => {
+      const p = spot("frost", 6, frostR * 0.97);
+      d.position.set(p.x, p.y + 0.06, p.z);
+      d.rotation.set(0, rand() * TAU, 0);
+      d.scale.set(1.6 + rand() * 2.6, 0.26 + rand() * 0.22, 1.4 + rand() * 2.2);
+    }, { shadow: false });
+    scatter(new THREE.DodecahedronGeometry(0.62, 0), iceRockMat, 36, (d) => {
+      const p = spot("frost", 8, frostR * 0.95);
+      d.position.set(p.x, p.y + 0.24, p.z);
+      d.rotation.set(rand() * TAU, rand() * TAU, rand() * TAU);
+      d.scale.set(0.7 + rand() * 0.9, 0.5 + rand() * 0.8, 0.7 + rand() * 0.9);
+    });
+    for (let i = 0; i < 14; i++) {
+      const p = spot("frost", 10, frostR * 0.88);
+      const g = new THREE.Group();
+      g.position.set(p.x, p.y, p.z);
+      g.rotation.y = rand() * TAU;
+      const h = 2.4 + rand() * 2.6;
+      put(g, new THREE.CylinderGeometry(0.13, 0.24, h, 5), deadMat, [0, h / 2, 0]);
+      for (let b = 0; b < 3; b++) {
+        const a = (b / 3) * TAU + rand();
+        put(g, new THREE.ConeGeometry(0.09, 1.1 + rand() * 0.7, 4), deadMat,
+          [Math.cos(a) * 0.32, h * (0.55 + b * 0.12), Math.sin(a) * 0.32],
+          [Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7]);
+      }
+      this.group.add(g);
+      this.addCollider(p.x, p.z, 0.4);
+    }
+
+    /* --- The Sunken Court: broken columns, a throne, still pools, reeds --- */
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xb8c8bc, roughness: 0.7, metalness: 0.06, flatShading: true });
+    const courtR = REGIONS.sunken.radius;
+    const columns = [];
+    scatter(new THREE.CylinderGeometry(0.46, 0.54, 1, 8), marbleMat, 44, (d, i) => {
+      const p = spot("sunken", 12, courtR * 0.92);
+      const h = 0.9 + rand() * 3.6;
+      d.position.set(p.x, p.y + h / 2 - 0.2, p.z);
+      d.rotation.set((rand() - 0.5) * 0.09, rand() * TAU, (rand() - 0.5) * 0.09);
+      d.scale.set(0.8 + rand() * 0.5, h, 0.8 + rand() * 0.5);
+      if (i % 3 === 0) columns.push(p);
+    });
+    for (const p of columns) this.addCollider(p.x, p.z, 0.55);
+    const court = REGIONS.sunken.center;
+    const throne = new THREE.Group();
+    throne.position.set(court.x, heightAt(court.x, court.z), court.z);
+    throne.rotation.y = Math.atan2(REGIONS.sunken.ward.x - court.x, REGIONS.sunken.ward.z - court.z);
+    put(throne, new THREE.BoxGeometry(3.2, 0.5, 2.4), marbleMat, [0, 0.25, 0]);
+    put(throne, new THREE.BoxGeometry(3.2, 3.4, 0.5), marbleMat, [0, 2.2, -1.2]);
+    for (const s of [-1, 1]) put(throne, new THREE.BoxGeometry(0.45, 1.5, 2.2), marbleMat, [s * 1.6, 1.2, 0]);
+    put(throne, new THREE.BoxGeometry(1.5, 0.35, 1.4), marbleMat, [0, 0.6, 0.35], [0, 0, 0.03]);
+    put(throne, new THREE.BoxGeometry(1.3, 1.7, 0.28), marbleMat, [0, 1.5, -0.95]);
+    this.group.add(throne);
+    this.addCollider(court.x, court.z + 0.6, 2.0);
+    const poolMat = new THREE.MeshStandardMaterial({ color: 0x8fc4b4, roughness: 0.1, metalness: 0.35, transparent: true, opacity: 0.58 });
+    for (let i = 0; i < 12; i++) {
+      const p = spot("sunken", 8, courtR * 0.9);
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(2.4 + rand() * 3.4, 16), poolMat);
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.set(p.x, heightAt(p.x, p.z) + 0.08, p.z);
+      this.group.add(disc);
+      this.marshPools.push({ x: p.x, z: p.z, r: 2.4, court: true });
+    }
+    const sunkenReedMat = new THREE.MeshStandardMaterial({ color: 0x5d7a58, roughness: 1, flatShading: true });
+    scatter(new THREE.ConeGeometry(0.06, 1.5, 4), sunkenReedMat, 150, (d) => {
+      const p = spot("sunken", 8, courtR * 0.95);
+      d.position.set(p.x, p.y + 0.7, p.z);
+      d.rotation.set((rand() - 0.5) * 0.2, rand() * TAU, (rand() - 0.5) * 0.26);
+      d.scale.set(0.9, 0.6 + rand() * 1.1, 0.9);
+    }, { shadow: false });
+
+    /* --- Ashen Citadel: curtain wall, crenellations, braziers, siege iron --- */
+    const sootMat = new THREE.MeshStandardMaterial({ color: 0x3b302c, roughness: 1, flatShading: true });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x6a5048, roughness: 0.8, metalness: 0.35, flatShading: true });
+    const citR = REGIONS.citadel.radius;
+    const wallR = citR * 0.78;
+    const wallCount = 26;
+    const cit = REGIONS.citadel.center;
+    scatter(new THREE.BoxGeometry(5.4, 3.4, 1.0), sootMat, wallCount, (d, i) => {
+      const a = (i / wallCount) * TAU;
+      const x = cit.x + Math.cos(a) * wallR;
+      const z = cit.z + Math.sin(a) * wallR;
+      d.position.set(x, heightAt(x, z) + 1.5, z);
+      d.rotation.set(0, -a + Math.PI / 2, (rand() - 0.5) * 0.04);
+      d.scale.set(1, 0.8 + rand() * 0.5, 1);
+    });
+    scatter(new THREE.BoxGeometry(1.15, 1.0, 1.1), sootMat, wallCount * 2, (d, i) => {
+      const seg = Math.floor(i / 2);
+      const a = (seg / wallCount) * TAU;
+      const off = (i % 2 ? 1 : -1) * 1.4;
+      const x = cit.x + Math.cos(a) * wallR + Math.cos(a + Math.PI / 2) * off;
+      const z = cit.z + Math.sin(a) * wallR + Math.sin(a + Math.PI / 2) * off;
+      d.position.set(x, heightAt(x, z) + 3.2, z);
+      d.rotation.set(0, -a + Math.PI / 2, 0);
+      d.scale.set(1, 1, 1);
+    });
+    // A gap in the wall on the ward side, so the ramp is the way in.
+    const wa = Math.atan2(REGIONS.citadel.ward.x - cit.x, REGIONS.citadel.ward.z - cit.z);
+    for (let i = 0; i < 6; i++) {
+      const p = spot("citadel", 6, citR * 0.5);
+      const b = createBrazier(1.1);
+      b.group.position.set(p.x, heightAt(p.x, p.z), p.z);
+      this.group.add(b.group);
+      this.braziers.push(b);
+      this.addCollider(p.x, p.z, 0.5);
+    }
+    for (let i = 0; i < 12; i++) {
+      const p = spot("citadel", 14, citR * 0.9);
+      const g = new THREE.Group();
+      g.position.set(p.x, heightAt(p.x, p.z), p.z);
+      g.rotation.set((rand() - 0.5) * 0.3, rand() * TAU, (rand() - 0.5) * 0.3);
+      put(g, new THREE.TorusGeometry(0.72, 0.12, 5, 12), ironMat, [0, 0.72, 0], [0, 0, 0]);
+      put(g, new THREE.BoxGeometry(2.2, 0.16, 0.16), ironMat, [0.5, 0.2, 0.3], [0, 0.3, 0.1]);
+      this.group.add(g);
+    }
+    // The gate side stays clear of wall, so the ramp reads as the entrance.
+    this.citadelGateAngle = wa;
+
+    /* --- Radiant Zenith: gold stairs, light motes, tall slim statues --- */
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8d9ae, roughness: 0.45, metalness: 0.28, emissive: 0x6a5a2a, emissiveIntensity: 0.2, flatShading: true });
+    const zenR = REGIONS.zenith.radius;
+    const zen = REGIONS.zenith.center;
+    for (let flight = 0; flight < 4; flight++) {
+      const a = (flight / 4) * TAU + 0.4;
+      for (let s = 0; s < 16; s++) {
+        const r = 10 + s * (zenR * 0.62 / 16);
+        const x = zen.x + Math.cos(a) * r;
+        const z = zen.z + Math.sin(a) * r;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.28, 1.05), goldMat);
+        step.position.set(x, heightAt(x, z) + 0.12, z);
+        step.rotation.y = -a;
+        step.receiveShadow = true;
+        this.group.add(step);
+      }
+    }
+    this.zenithMotes = [];
+    const moteMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffe9b0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 });
+    for (let i = 0; i < 34; i++) {
+      const p = spot("zenith", 4, zenR * 0.9);
+      const m = new THREE.Sprite(moteMat.clone());
+      m.position.set(p.x, p.y + 1.2 + rand() * 3.2, p.z);
+      m.scale.setScalar(0.7 + rand() * 0.9);
+      this.group.add(m);
+      this.zenithMotes.push({ sprite: m, base: p.y + 1.2 + rand() * 2.4, phase: rand() * 10 });
+    }
+    for (let i = 0; i < 10; i++) {
+      const p = spot("zenith", 12, zenR * 0.88);
+      const g = new THREE.Group();
+      g.position.set(p.x, heightAt(p.x, p.z), p.z);
+      g.rotation.y = Math.atan2(zen.x - p.x, zen.z - p.z);
+      put(g, new THREE.CylinderGeometry(0.62, 0.8, 0.5, 6), goldMat, [0, 0.25, 0]);
+      put(g, new THREE.CylinderGeometry(0.2, 0.32, 2.6, 7), goldMat, [0, 1.7, 0]);
+      put(g, new THREE.SphereGeometry(0.24, 8, 6), goldMat, [0, 3.15, 0]);
+      put(g, new THREE.TorusGeometry(0.34, 0.035, 4, 16), goldMat, [0, 3.62, 0], [Math.PI / 2, 0, 0]);
+      this.group.add(g);
+      this.addCollider(p.x, p.z, 0.7);
+    }
+  }
+
+  buildTradingPostsReal() {
     const wood = new THREE.MeshStandardMaterial({ color: 0x5a4432, roughness: 0.95, flatShading: true });
     const dark = new THREE.MeshStandardMaterial({ color: 0x3b2d22, roughness: 1, flatShading: true });
     const skin = new THREE.MeshStandardMaterial({ color: 0xb08a68, roughness: 1, flatShading: true });
@@ -2044,6 +2346,120 @@ export class World {
 
       this.group.add(g);
       this.chests[c.id] = { id: c.id, group: g, lid: lidPivot, glow, pos: { x: c.x, z: c.z }, open: false, fade: 0 };
+    }
+  }
+
+  // Gathering nodes. Each land grows one kind of material on a golden-angle
+  // spiral, so every node is reachable on foot and no two sit on top of each
+  // other. Nodes steer clear of gates, traders, chests and the keepers.
+  buildGatherNodes() {
+    this.nodes = [];
+    const rand = this.rand;
+    const KEEPERS = {
+      frost: [176, 140], sunken: [-148, 112], citadel: [156, -186], zenith: [-186, 246],
+    };
+    const busy = [];
+    for (const s of Object.values(this.shopPosts)) busy.push({ x: s.x, z: s.z });
+    for (const c of Object.values(this.chests)) if (c.pos) busy.push(c.pos);
+    for (const id in GATHER) {
+      const def = REGIONS[id];
+      const g = GATHER[id];
+      const kind = NODE_KINDS[g.kind];
+      if (!def || !kind || !def.center) continue;
+      const ward = def.ward || def.center;
+      const maxR = def.radius * 0.72;
+      const keeper = KEEPERS[id];
+      let placed = 0;
+      for (let i = 0; i < g.count * 10 && placed < g.count; i++) {
+        const a = i * 2.399963 + (def.center.x + def.center.z) * 0.01;
+        const r = 11 + Math.sqrt((i + 0.5) / (g.count * 10)) * (maxR - 11);
+        const x = def.center.x + Math.cos(a) * r;
+        const z = def.center.z + Math.sin(a) * r;
+        if (Math.hypot(x - ward.x, z - ward.z) < 9) continue;
+        if (keeper && Math.hypot(x - keeper[0], z - keeper[1]) < 13) continue;
+        if (busy.some((b) => Math.hypot(x - b.x, z - b.z) < 9)) continue;
+        if (waterClearance(x, z) < 1) continue;
+        if (Math.hypot(x, z + 6) < 16) continue;
+
+        const y = heightAt(x, z);
+        const gGroup = new THREE.Group();
+        gGroup.position.set(x, y, z);
+        gGroup.rotation.y = rand() * TAU;
+        const mat = new THREE.MeshStandardMaterial({
+          color: kind.color, emissive: kind.color, emissiveIntensity: 0.42,
+          roughness: 0.65, metalness: 0.08, flatShading: true,
+        });
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x4a4a40, roughness: 1, flatShading: true });
+        if (g.kind === "herb") {
+          for (let s = 0; s < 3; s++) {
+            const aa = (s / 3) * TAU + rand() * 0.6;
+            put(gGroup, new THREE.ConeGeometry(0.09, 0.75 + rand() * 0.4, 4), mat,
+              [Math.cos(aa) * 0.16, 0.35, Math.sin(aa) * 0.16],
+              [Math.sin(aa) * 0.22, rand() * TAU, -Math.cos(aa) * 0.22]);
+          }
+        } else if (g.kind === "ore") {
+          for (let s = 0; s < 3; s++) {
+            const aa = (s / 3) * TAU + rand();
+            put(gGroup, new THREE.DodecahedronGeometry(0.24 + rand() * 0.18, 0), darkMat,
+              [Math.cos(aa) * 0.24, 0.18, Math.sin(aa) * 0.24],
+              [rand() * TAU, rand() * TAU, rand() * TAU]);
+          }
+          put(gGroup, new THREE.OctahedronGeometry(0.16, 0), mat, [0, 0.3, 0], [0.3, rand(), 0.2]);
+        } else if (g.kind === "crystal") {
+          for (let s = 0; s < 3; s++) {
+            const aa = (s / 3) * TAU + rand();
+            put(gGroup, new THREE.OctahedronGeometry(0.18 + rand() * 0.16, 0), mat,
+              [Math.cos(aa) * 0.2, 0.3 + rand() * 0.2, Math.sin(aa) * 0.2],
+              [rand() * 0.4, rand() * TAU, rand() * 0.4], [0.8, 1.5, 0.8]);
+          }
+        } else if (g.kind === "relic") {
+          put(gGroup, new THREE.BoxGeometry(0.7, 0.26, 0.42), darkMat, [0, 0.12, 0], [0.1, 0.4, 0.16]);
+          put(gGroup, new THREE.BoxGeometry(0.5, 0.3, 0.5), mat, [0.22, 0.32, 0.12], [0.3, rand() * TAU, 0.2]);
+          put(gGroup, new THREE.TorusGeometry(0.2, 0.03, 4, 12), mat, [-0.24, 0.3, -0.1], [Math.PI / 2, 0.4, 0]);
+        } else if (g.kind === "ashsteel") {
+          put(gGroup, new THREE.DodecahedronGeometry(0.36, 0), darkMat, [0, 0.22, 0], [0.4, rand() * TAU, 0.2], [1.2, 0.8, 1.2]);
+          put(gGroup, new THREE.IcosahedronGeometry(0.16, 0), mat, [0.1, 0.34, 0.08]);
+          put(gGroup, new THREE.ConeGeometry(0.08, 0.4, 4), mat, [-0.2, 0.34, 0.16], [0.3, 0, -0.4]);
+        } else {
+          put(gGroup, new THREE.ConeGeometry(0.5, 0.3, 7), mat, [0, 0.13, 0], [0, rand() * TAU, 0], [1, 1, 1]);
+          for (let s = 0; s < 3; s++) {
+            const aa = (s / 3) * TAU + rand();
+            put(gGroup, new THREE.TetrahedronGeometry(0.1, 0), mat,
+              [Math.cos(aa) * 0.26, 0.2, Math.sin(aa) * 0.26], [rand(), rand(), rand()]);
+          }
+        }
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: glowTexture(), color: kind.color, transparent: true,
+          blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.3,
+        }));
+        glow.position.y = 0.5;
+        glow.scale.setScalar(1.7);
+        gGroup.add(glow);
+        this.group.add(gGroup);
+        this.nodes.push({
+          id: `${id}-${placed}`, region: id, kind: g.kind, item: kind.item,
+          x, z, mesh: gGroup, glow, alive: true, regrow: 0,
+        });
+        placed++;
+      }
+    }
+  }
+
+  takeNode(node) {
+    if (!node || !node.alive) return false;
+    node.alive = false;
+    node.regrow = 90;
+    node.mesh.visible = false;
+    node.glow.visible = false;
+    return true;
+  }
+
+  resetNodes() {
+    for (const n of this.nodes) {
+      n.alive = true;
+      n.regrow = 0;
+      n.mesh.visible = true;
+      n.glow.visible = true;
     }
   }
 
@@ -2294,6 +2710,26 @@ export class World {
     for (const id in this.shopPosts) {
       const s = this.shopPosts[id];
       if (s.glow) s.glow.material.opacity = 0.3 + Math.sin(time * 2.6 + s.x * 0.3) * 0.07;
+    }
+    // Gathering nodes breathe while they are there, and come back on their own.
+    for (const n of this.nodes) {
+      if (n.alive) {
+        n.glow.material.opacity = 0.24 + Math.sin(time * 1.8 + n.x * 0.4) * 0.08;
+      } else {
+        n.regrow -= dt;
+        if (n.regrow <= 0) {
+          n.alive = true;
+          n.regrow = 0;
+          n.mesh.visible = true;
+          n.glow.visible = true;
+        }
+      }
+    }
+    if (this.zenithMotes) {
+      for (const m of this.zenithMotes) {
+        m.sprite.position.y = m.base + Math.sin(time * 0.5 + m.phase) * 0.45;
+        m.sprite.material.opacity = 0.34 + Math.sin(time * 0.9 + m.phase) * 0.16;
+      }
     }
 
     for (const b of this.braziers) b.update(dt);
