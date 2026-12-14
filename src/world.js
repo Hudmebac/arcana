@@ -1865,19 +1865,33 @@ export class World {
       return { x, z, y: heightAt(x, z) };
     };
 
-    for (const [id, count, size] of [["marsh", 8, 3.0], ["shore", 5, 2.6], ["sunken", 6, 2.8]]) {
+    for (const [id, count, size] of [["marsh", 6, 3.0], ["shore", 4, 2.6], ["sunken", 5, 2.8]]) {
       for (let i = 0; i < count; i++) {
         const p = spot(id, 9, 0.9);
         if (this.nearShop(p.x, p.z, 8)) continue;
         const r = size * (0.8 + rand() * 0.6);
-        const mat = new THREE.MeshBasicMaterial({
-          color: 0xa8e83a, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide,
+        // A bog is dark, still water with a sick film on its edge, not a bright
+        // green disc: it has to sit in the marsh without shouting.
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0x2b4630, roughness: 0.16, metalness: 0.28,
+          transparent: true, opacity: 0.86, side: THREE.DoubleSide,
         });
-        const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 18), mat);
+        const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 20), mat);
         mesh.rotation.x = -Math.PI / 2;
-        mesh.position.set(p.x, p.y + 0.11, p.z);
+        mesh.position.set(p.x, p.y + 0.06, p.z);
         this.group.add(mesh);
-        this.hazards.push({ kind: "bog", region: id, x: p.x, z: p.z, y: p.y, r, mesh, mat, phase: rand() * TAU });
+        const rimMat = new THREE.MeshBasicMaterial({
+          color: 0x86b84a, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending,
+          depthWrite: false, side: THREE.DoubleSide,
+        });
+        const rim = new THREE.Mesh(new THREE.RingGeometry(r * 0.9, r, 20), rimMat);
+        rim.rotation.x = -Math.PI / 2;
+        rim.position.set(p.x, p.y + 0.09, p.z);
+        this.group.add(rim);
+        this.hazards.push({
+          kind: "bog", region: id, x: p.x, z: p.z, y: p.y, r, mesh, mat, rim, rimMat,
+          phase: rand() * TAU,
+        });
       }
     }
 
@@ -2571,8 +2585,8 @@ export class World {
           map: glowTexture(), color: kind.color, transparent: true,
           blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.3,
         }));
-        glow.position.y = 0.5;
-        glow.scale.setScalar(1.7);
+        glow.position.y = 0.55;
+        glow.scale.setScalar(2.2);
         gGroup.add(glow);
         this.group.add(gGroup);
         this.nodes.push({
@@ -2582,6 +2596,21 @@ export class World {
         placed++;
       }
     }
+    this.makeNodeMarker();
+  }
+
+  // One ring marks the nearest gather node, so a patch of moonleaf is easy to
+  // pick out of the undergrowth without a mesh on every node.
+  makeNodeMarker() {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffe6a8, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending,
+      depthWrite: false, side: THREE.DoubleSide,
+    });
+    const marker = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.88, 24), mat);
+    marker.rotation.x = -Math.PI / 2;
+    marker.visible = false;
+    this.group.add(marker);
+    this.nodeMarker = marker;
   }
 
   takeNode(node) {
@@ -2961,7 +2990,10 @@ export class World {
     // Ground hazards: a bog breathes, an ash mark brightens before it falls.
     for (const h of this.hazards) {
       if (h.kind === "bog") {
-        h.mat.opacity = 0.3 + Math.sin(time * 1.4 + h.phase) * 0.08;
+        const k = Math.sin(time * 1.1 + h.phase);
+        h.mat.opacity = 0.82 + k * 0.04;
+        h.rimMat.opacity = 0.1 + k * 0.05;
+        h.rim.scale.setScalar(1 + k * 0.02);
         continue;
       }
       const t = (time + h.phase) % h.period;
@@ -2994,7 +3026,8 @@ export class World {
     // Gathering nodes breathe while they are there, and come back on their own.
     for (const n of this.nodes) {
       if (n.alive) {
-        n.glow.material.opacity = 0.24 + Math.sin(time * 1.8 + n.x * 0.4) * 0.08;
+        n.glow.position.y = 0.55 + Math.sin(time * 1.6 + n.x * 0.3) * 0.07;
+        n.glow.material.opacity = 0.26 + Math.sin(time * 1.8 + n.x * 0.4) * 0.08;
       } else {
         n.regrow -= dt;
         if (n.regrow <= 0) {
@@ -3004,6 +3037,9 @@ export class World {
           n.glow.visible = true;
         }
       }
+    }
+    if (this.nodeMarker && this.nodeMarker.visible) {
+      this.nodeMarker.scale.setScalar(1 + Math.sin(time * 3.2) * 0.08);
     }
     if (this.zenithMotes) {
       for (const m of this.zenithMotes) {

@@ -108,6 +108,10 @@ export class Game {
     this.enemies = [];
     this.keys = new Set();
     this.pointerLocked = false;
+    this.mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    this.hover = null;
+    this.hoverNode = null;
+    this.click = null;
     this.lookHold = 0;
     this.mouseBtn = { left: false, right: false };
     this.drag = { active: false, x: 0, y: 0 };
@@ -722,6 +726,9 @@ export class Game {
     this.player.burn = 0;
     this.player.burnTick = 0;
     this.wadeSeen = false;
+    this.hover = null;
+    this.hoverNode = null;
+    this.click = null;
     this.ventHint = false;
     this.bogHint = false;
     this.ashHint = false;
@@ -865,6 +872,9 @@ export class Game {
     // Mouse: LMB looks with the camera alone, RMB turns the mage with the view,
     // and holding both walks the way the view is pointed. Spells live on 1 / 2.
     document.addEventListener("mousemove", (e) => {
+      this.mouse.x = e.clientX;
+      this.mouse.y = e.clientY;
+      if (this.click) this.click.moved += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0);
       if (this.mode !== "play") return;
       if (this.pointerLocked) {
         this.aimMouse(e.movementX, e.movementY);
@@ -890,6 +900,7 @@ export class Game {
       e.preventDefault();
       if (e.button === 0) this.mouseBtn.left = true;
       else this.mouseBtn.right = true;
+      if (e.button === 0) this.click = { moved: 0, t: performance.now() };
       if (!this.pointerLocked) {
         this.drag = { active: true, x: e.clientX, y: e.clientY };
         this.requestLock();
@@ -899,6 +910,15 @@ export class Game {
       if (e.button === 0) this.mouseBtn.left = false;
       else if (e.button === 2) this.mouseBtn.right = false;
       if (!this.mouseBtn.left && !this.mouseBtn.right) this.drag.active = false;
+      // A click that did not drag is a pick: gather, open, talk or trade with
+      // whatever the cursor is resting on.
+      if (e.button === 0) {
+        const c = this.click;
+        this.click = null;
+        if (c && c.moved < 10 && performance.now() - c.t < 600 && this.mode === "play" && this.hover) {
+          this.interact(this.hover);
+        }
+      }
     });
     this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     this.canvas.addEventListener("wheel", (e) => {
@@ -3433,51 +3453,52 @@ export class Game {
 
   /* ---------------- interactions ---------------- */
   updateInteractions() {
-    if (this.channel) return;
+    if (this.channel) { this.hover = null; return; }
     const p = this.player.pos;
     const options = [];
-    const add = (dist, type, label, data = null, key = "E") => options.push({ dist, type, label, data, key });
+    const add = (dist, type, label, data = null, key = "E", pos = null) => options.push({ dist, type, label, data, key, pos });
+    const at = (x, z, h) => V(x, heightAt(x, z) + h, z);
 
     const dMaren = dist2(p.x, p.z, PLACES.maren.x, PLACES.maren.z);
-    if (dMaren < 4.4) add(dMaren, "maren", this.state.metMaren ? "Speak with Elder Maren" : INTERACT.maren);
+    if (dMaren < 4.4) add(dMaren, "maren", this.state.metMaren ? "Speak with Elder Maren" : INTERACT.maren, null, "E", at(PLACES.maren.x, PLACES.maren.z, 1.4));
 
     this.world.blooms.forEach((b, i) => {
       if (b.cleansed) return;
       const d = dist2(p.x, p.z, b.place.x, b.place.z);
-      if (d < 7) add(d, "bloom", INTERACT.bloom, { bloom: b, index: i });
+      if (d < 7) add(d, "bloom", INTERACT.bloom, { bloom: b, index: i }, "E", at(b.place.x, b.place.z, 1.0));
     });
 
     if (!this.world.bramblesBurned) {
       const d = dist2(p.x, p.z, PLACES.brambles.x, PLACES.brambles.z);
-      if (d < 6.2) add(d, "brambles", INTERACT.brambles);
+      if (d < 6.2) add(d, "brambles", INTERACT.brambles, null, "E", at(PLACES.brambles.x, PLACES.brambles.z, 0.9));
     } else if (!this.state.wolf) {
       const d = dist2(p.x, p.z, PLACES.wolfDen.x, PLACES.wolfDen.z);
-      if (d < 4.5) add(d, "wolf", INTERACT.wolf);
+      if (d < 4.5) add(d, "wolf", INTERACT.wolf, null, "E", at(PLACES.wolfDen.x, PLACES.wolfDen.z, 0.8));
     }
 
     if (!this.state.gateOpen) {
       const d = dist2(p.x, p.z, PLACES.gate.x, PLACES.gate.z);
       if (d < 9) {
         const open = this.state.blooms.every(Boolean);
-        add(d, open ? "gate" : "gateSealed", open ? INTERACT.gate : "The gate is sealed by corruption", null, open ? "E" : "—");
+        add(d, open ? "gate" : "gateSealed", open ? INTERACT.gate : "The gate is sealed by corruption", null, open ? "E" : "—", at(PLACES.gate.x, PLACES.gate.z, 2.4));
       }
     }
 
     if (!this.state.vaultOpen && this.state.elements.includes("earth")) {
       const d = dist2(p.x, p.z, PLACES.vault.x, PLACES.vault.z);
-      if (d < 5.2) add(d, "vault", INTERACT.vault);
+      if (d < 5.2) add(d, "vault", INTERACT.vault, null, "E", at(PLACES.vault.x, PLACES.vault.z, 1.2));
     }
     if (this.state.vaultOpen && !this.state.relic) {
       const d = dist2(p.x, p.z, PLACES.relic.x, PLACES.relic.z);
-      if (d < 4.6) add(d, "relic", INTERACT.relic);
+      if (d < 4.6) add(d, "relic", INTERACT.relic, null, "E", at(PLACES.relic.x, PLACES.relic.z, 1.2));
     }
     if (this.state.bossDefeated && !this.state.restored) {
       const core = this.terragorn.group.position;
       const d = dist2(p.x, p.z, core.x, core.z);
-      if (d < 10) add(d, "core", INTERACT.core);
+      if (d < 10) add(d, "core", INTERACT.core, null, "E", V(core.x, core.y + 1.6, core.z));
     }
     const dShrine = dist2(p.x, p.z, PLACES.shrine.x, PLACES.shrine.z - 6.2);
-    if (dShrine < 4.6) add(dShrine, "shrine", INTERACT.shrine);
+    if (dShrine < 4.6) add(dShrine, "shrine", INTERACT.shrine, null, "E", at(PLACES.shrine.x, PLACES.shrine.z - 6.2, 1.3));
 
     // Region wards: the gates only open for a mage who has done the levels.
     for (const id of OUTER_REGIONS) {
@@ -3487,21 +3508,21 @@ export class Game {
       const d = dist2(p.x, p.z, r.ward.x, r.ward.z);
       if (d < 9) {
         const ok = this.state.level >= r.reqLevel;
-        add(d, `ward:${id}`, ok ? `Unseal the way to ${r.name}` : `${r.name} · needs level ${r.reqLevel}`, { id }, ok ? "E" : "—");
+        add(d, `ward:${id}`, ok ? `Unseal the way to ${r.name}` : `${r.name} · needs level ${r.reqLevel}`, { id }, ok ? "E" : "—", at(r.ward.x, r.ward.z, 2.2));
       }
     }
 
     // Trading posts, one to a region.
     for (const shop of SHOPS) {
       const d = dist2(p.x, p.z, shop.x, shop.z);
-      if (d < 4.8) add(d, `shop:${shop.id}`, `Trade with ${shop.name}`, { id: shop.id });
+      if (d < 4.8) add(d, `shop:${shop.id}`, `Trade with ${shop.name}`, { id: shop.id }, "E", at(shop.x, shop.z, 1.3));
     }
 
     // Treasure chests, until the lid is open.
     for (const chest of CHESTS) {
       if (this.state.chests?.[chest.id]) continue;
       const d = dist2(p.x, p.z, chest.x, chest.z);
-      if (d < 3.6) add(d, `chest:${chest.id}`, "Open the chest", { id: chest.id });
+      if (d < 3.6) add(d, `chest:${chest.id}`, "Open the chest", { id: chest.id }, "E", at(chest.x, chest.z, 0.7));
     }
 
     // Gathering nodes stand last in line: a chest or a trader at your elbow
@@ -3510,27 +3531,84 @@ export class Game {
     if (node) {
       const kind = NODE_KINDS[node.kind];
       const d = dist2(p.x, p.z, node.x, node.z);
-      add(d + 3, "node", kind ? kind.verb : "Gather", { node });
+      add(d + 3, "node", kind ? kind.verb : "Gather", { node }, "E", at(node.x, node.z, 0.6));
     }
 
     options.sort((a, b) => a.dist - b.dist);
     const best = options[0] || null;
     this.near = best;
-    if (!best) {
+    this.hover = this.pickHover(options);
+    this.markNode();
+    const shown = this.hover || best;
+    if (!shown) {
       this.ui.setPrompt(null);
       this.lastPrompt = "";
       return;
     }
-    const key = `${best.type}:${best.label}:${best.key}`;
+    const key = `${shown.type}:${shown.label}:${this.hover ? "click" : shown.key}`;
     if (key !== this.lastPrompt) {
       this.lastPrompt = key;
-      this.ui.setPrompt(best.key, best.label);
+      this.ui.setPrompt(this.hover ? "Click" : shown.key, shown.label);
     }
   }
 
-  interact() {
-    if (this.mode !== "play" || !this.near) return;
-    const n = this.near;
+  // The interaction point under the cursor, or under the crosshair when the
+  // mouse is captured. Only points close enough to use are offered.
+  pickHover(options) {
+    if (!options.length || !this.camera) return null;
+    const mx = this.pointerLocked ? window.innerWidth / 2 : this.mouse.x;
+    const my = this.pointerLocked ? window.innerHeight / 2 : this.mouse.y;
+    const v = V();
+    let best = null;
+    let bestD = 52;
+    for (const o of options) {
+      if (!o.pos) continue;
+      v.copy(o.pos).project(this.camera);
+      if (v.z > 1) continue;
+      const sx = (v.x * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      const d = Math.hypot(sx - mx, sy - my);
+      if (d < bestD) { bestD = d; best = o; }
+    }
+    return best;
+  }
+
+  // A ring on the ground marks the nearest gather node, and the node under the
+  // cursor lifts and brightens so it is clear what a click will pick.
+  markNode() {
+    const p = this.player.pos;
+    let nearest = null;
+    let nd = 14;
+    for (const n of this.world.nodes || []) {
+      if (!n.alive) continue;
+      const d = dist2(p.x, p.z, n.x, n.z);
+      if (d < nd) { nd = d; nearest = n; }
+    }
+    const marker = this.world.nodeMarker;
+    if (marker) {
+      if (nearest) {
+        marker.visible = true;
+        marker.position.set(nearest.x, heightAt(nearest.x, nearest.z) + 0.07, nearest.z);
+        marker.material.opacity = this.hoverNode === nearest ? 0.8 : 0.4;
+      } else {
+        marker.visible = false;
+      }
+    }
+    const node = this.hover && this.hover.type === "node" ? this.hover.data.node : null;
+    if (this.hoverNode && this.hoverNode !== node) {
+      this.hoverNode.mesh.scale.setScalar(1);
+      this.hoverNode.glow.scale.setScalar(2.2);
+    }
+    if (node) {
+      node.mesh.scale.setScalar(1.16);
+      node.glow.scale.setScalar(2.9);
+    }
+    this.hoverNode = node;
+  }
+
+  interact(target = this.hover || this.near) {
+    if (this.mode !== "play" || !target) return;
+    const n = target;
     if (n.type === "gateSealed") { this.ui.toast("The gate is sealed. <b>Cleanse all three blooms.</b>", "warn"); this.audio.deny(); return; }
     switch (n.type) {
       case "maren": this.talkMaren(); break;

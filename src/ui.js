@@ -208,7 +208,7 @@ export class UI {
       <div class="chapter">${stage.chapter}</div>
       <div class="objective">${stage.objective}</div>
       ${progress ? `<div class="progress">${progress}</div>` : ""}
-      <div class="way hidden"><i class="arw"></i><b class="dst">—</b><span class="wht"></span></div>
+      <div class="way hidden"><i class="arw">${svg('<circle cx="12" cy="12" r="10.2" fill="none" stroke="rgba(230,201,143,0.4)" stroke-width="1.1"/><path d="M12 2.8 19.4 11.6h-4.6v9.6H9.2v-9.6H4.6L12 2.8Z" fill="currentColor" stroke="none"/>')}</i><b class="dst">—</b><span class="wht"></span></div>
     `;
   }
 
