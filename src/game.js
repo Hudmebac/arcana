@@ -64,6 +64,8 @@ function freshState(look) {
     journeys: {},
     sigils: [],
     sigilSlots: [null, null],
+    // Keys 3, 4 and 5. Each holds one thing from the bag.
+    quick: ["moonTea", "emberTonic", "bandage"],
     bestiary: ["blightling", "hound", "wisp"],
     lore: ["guardians", "arcana", "whispering", "corruption"],
     muted: false,
@@ -620,6 +622,9 @@ export class Game {
     this.ui.on("trainSpell", ({ element }) => this.trainSpell(element));
     this.ui.on("bag", () => this.openBag());
     this.ui.on("useItem", ({ item }) => this.useItem(item));
+    this.ui.on("quick", ({ slot }) => this.useQuickSlot(Number(slot) - 3));
+    this.ui.on("assignQuick", ({ slot, item }) => this.assignQuick(Number(slot), item || null));
+    this.ui.on("swapQuick", ({ from, to }) => this.swapQuick(Number(from), Number(to)));
     this.ui.on("equipItem", ({ item }) => this.equipItem(item));
     this.ui.on("unequipItem", ({ slot }) => this.unequipItem(slot));
     this.ui.on("dropItem", ({ item }) => this.dropItem(item));
@@ -981,7 +986,7 @@ export class Game {
     // A held key must not fire, dodge or eat a bandage again and again: each
     // shot needs its own press, and the spell cooldown paces the rest.
     if (e.repeat) {
-      if (["KeyE", "Space", "Digit1", "Digit2", "KeyF", "KeyR"].includes(e.code)) return;
+      if (["KeyE", "Space", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "KeyF", "KeyR"].includes(e.code)) return;
     }
     switch (e.code) {
       case "Space":
@@ -993,6 +998,15 @@ export class Game {
         break;
       case "Digit2":
         this.castSlot(1);
+        break;
+      case "Digit3":
+        this.useQuickSlot(0);
+        break;
+      case "Digit4":
+        this.useQuickSlot(1);
+        break;
+      case "Digit5":
+        this.useQuickSlot(2);
         break;
       case "KeyE":
         this.interact();
@@ -1931,6 +1945,7 @@ export class Game {
       crystals: this.state.crystals,
     });
     if (this.ui.setBag) this.ui.setBag(this.bagUsed(), this.bagCapacity());
+    if (this.ui.setQuick) this.ui.setQuick(this.quickHud());
   }
 
   checkBossTrigger() {
@@ -3995,6 +4010,70 @@ export class Game {
     this.ui.toast(`Used <b>${item.name}</b>. ${itemSummary(item, this.healScale())}`);
     this.updateVitals();
     this.save();
+    this.refreshBagScreen();
+  }
+
+  // Where the three quick keys point. A missing or unknown id reads as empty.
+  quickSlots() {
+    const q = Array.isArray(this.state.quick) ? this.state.quick : [];
+    return [0, 1, 2].map((i) => (ITEMS[q[i]] && ITEMS[q[i]].use ? q[i] : null));
+  }
+
+  quickHud() {
+    return this.quickSlots().map((id, i) => {
+      if (!id) return { key: i + 3, id: null, count: 0 };
+      const it = ITEMS[id];
+      return { key: i + 3, id, name: it.name, glyph: it.glyph, count: this.bagCount(id) };
+    });
+  }
+
+  // Keys 3, 4 and 5 use what the player put there. Nothing is used up twice.
+  useQuickSlot(index) {
+    if (this.player.hp <= 0) return;
+    const id = this.quickSlots()[index];
+    if (!id) {
+      this.ui.toast(`Key <b>${index + 3}</b> is empty. Drag a potion onto it in the bag.`, "warn");
+      this.audio.deny();
+      return;
+    }
+    if (!this.bagCount(id)) {
+      this.ui.toast(`No <b>${ITEMS[id].name}</b> left. Shops sell more.`, "warn");
+      this.audio.deny();
+      return;
+    }
+    this.useItem(id);
+  }
+
+  // Drag and drop in the bag sets a quick key. A null item clears it.
+  assignQuick(slot, id) {
+    const i = slot - 3;
+    if (!(i >= 0 && i <= 2)) return;
+    if (id && !(ITEMS[id] && ITEMS[id].use)) {
+      this.ui.toast("Only potions, food and bandages fit on a quick key.", "warn");
+      this.audio.deny();
+      return;
+    }
+    if (!Array.isArray(this.state.quick)) this.state.quick = [null, null, null];
+    if (this.state.quick[i] === (id || null)) { this.refreshBagScreen(); return; }
+    this.state.quick[i] = id || null;
+    this.updateVitals();
+    this.save();
+    this.audio.ui();
+    this.ui.toast(id ? `<b>${ITEMS[id].name}</b> is now on key <b>${i + 3}</b>.` : `Key <b>${i + 3}</b> is empty.`);
+    this.refreshBagScreen();
+  }
+
+  swapQuick(from, to) {
+    const a = from - 3;
+    const b = to - 3;
+    if (a === b || a < 0 || b < 0 || a > 2 || b > 2) return;
+    if (!Array.isArray(this.state.quick)) this.state.quick = [null, null, null];
+    const t = this.state.quick[a];
+    this.state.quick[a] = this.state.quick[b];
+    this.state.quick[b] = t;
+    this.updateVitals();
+    this.save();
+    this.audio.ui();
     this.refreshBagScreen();
   }
 

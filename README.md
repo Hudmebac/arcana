@@ -40,6 +40,7 @@ bun build src/main.js --target browser --outdir dist
 | `M` | Open the map |
 | `J` | Open the journeys log |
 | `B` | Open the bag |
+| `3` `4` `5` | Use the potion, food or bandage on that quick key |
 | `R` | Quick heal with a bandage or food |
 | `P` or `Esc` | Pause |
 

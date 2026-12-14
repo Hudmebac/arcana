@@ -115,6 +115,11 @@ export class UI {
         </div>
         <div class="rune" id="rune-b" data-rune="b" title="Key 2"></div>
       </div>
+      <div class="quickbar" id="hud-quick">
+        <button class="quick empty" id="quick-3" data-act="quick" data-slot="3" title="Key 3"></button>
+        <button class="quick empty" id="quick-4" data-act="quick" data-slot="4" title="Key 4"></button>
+        <button class="quick empty" id="quick-5" data-act="quick" data-slot="5" title="Key 5"></button>
+      </div>
       <div class="stamina"><i id="hud-stamina"></i></div>
       <div class="companion-chip hidden" id="hud-companion"><span class="gem"></span><span id="hud-companion-name">Spirit Wolf</span></div>
       <div class="riposte-pip" id="hud-riposte">Riposte</div>
@@ -136,6 +141,7 @@ export class UI {
       areaSub: this.hudEl.querySelector("#hud-area .asub"),
       runeA: this.hudEl.querySelector("#rune-a"),
       runeB: this.hudEl.querySelector("#rune-b"),
+      quick: [3, 4, 5].map((k) => this.hudEl.querySelector(`#quick-${k}`)),
       fusion: this.hudEl.querySelector("#hud-fusion"),
       fusionName: this.hudEl.querySelector("#hud-fusion-name"),
       fusionKey: this.hudEl.querySelector("#hud-fusion-key"),
@@ -168,6 +174,28 @@ export class UI {
     c.bag.textContent = used;
     c.bag.parentElement.title = `Bag (B) · ${used} / ${capacity} kinds`;
     c.bag.parentElement.classList.toggle("full", used >= capacity);
+  }
+
+  // Keys 3, 4 and 5 sit at the bottom left: what they hold and how many are left.
+  setQuick(list) {
+    const c = this.hudCache;
+    if (!c || !c.quick) return;
+    (list || []).forEach((s, i) => {
+      const el = c.quick[i];
+      if (!el) return;
+      const sig = `${s.id}|${s.count}`;
+      if (el.dataset.sig === sig) return;
+      el.dataset.sig = sig;
+      const bound = s.id && s.count > 0;
+      el.classList.toggle("empty", !s.id);
+      el.classList.toggle("out", !!s.id && s.count <= 0);
+      el.innerHTML = s.id
+        ? `<span class="qk">${s.key}</span><span class="qg">${ICONS[s.glyph] || ICONS.spark}</span><span class="qn">${s.count}</span>`
+        : `<span class="qk">${s.key}</span><span class="qg"></span>`;
+      el.title = s.id ? `Key ${s.key} · ${s.name} × ${s.count}` : `Key ${s.key} · empty. Drag a potion onto it in the bag.`;
+      el.setAttribute("aria-label", el.title);
+      el.setAttribute("aria-disabled", bound ? "false" : "true");
+    });
   }
 
   setQuest(stageIndex, info = {}) {
@@ -834,6 +862,9 @@ export class UI {
           <div class="bag-stat"><span>Spell power</span><b>${total.power ? `+${Math.round(total.power * 100)}%` : "—"}</b></div>
           <div class="bag-stat"><span>Quick heal</span><b>R</b></div>
         </div>
+        <div class="field-label" style="margin-top:26px">Quick keys</div>
+        <div class="quick-edit" id="quick-edit">${[0, 1, 2].map((i) => quickChip(state, i)).join("")}</div>
+        <p class="subtitle quick-hint">Drag a potion, food or bandage from the bag onto <b>3</b>, <b>4</b> or <b>5</b>. Drag one slot onto another to swap them. Click ✕ to clear a slot. In play, press the key to use it.</p>
         <div class="field-label">Worn</div>
         <div class="gear-row">${GEAR_SLOTS.map((s) => gearCard(s, gear[s.id])).join("")}</div>
         <div class="field-label" style="margin-top:26px">Inside the bag</div>
@@ -852,8 +883,54 @@ export class UI {
       </div>
     `;
     this.root.appendChild(el);
+    this.wireQuickDnD(el);
     this.showScreen("bag");
     this.showHUD(true);
+  }
+
+  // Drag a bag item onto quick key 3, 4 or 5. Drag a filled key onto another
+  // key to swap them. Both paths end in game.assignQuick / game.swapQuick.
+  wireQuickDnD(screen) {
+    let held = null;
+    const clearOver = () => screen.querySelectorAll(".quick-drop.over").forEach((n) => n.classList.remove("over"));
+    screen.querySelectorAll("[data-drag]").forEach((row) => {
+      const id = row.dataset.drag;
+      if (!id) return;
+      row.addEventListener("dragstart", (e) => {
+        held = `item:${id}`;
+        try { e.dataTransfer.setData("text/plain", held); } catch {}
+        e.dataTransfer.effectAllowed = "copy";
+        row.classList.add("dragging");
+      });
+      row.addEventListener("dragend", () => { held = null; row.classList.remove("dragging"); clearOver(); });
+    });
+    screen.querySelectorAll(".quick-drop").forEach((chip) => {
+      const slot = chip.dataset.slot;
+      if (chip.draggable) {
+        chip.addEventListener("dragstart", (e) => {
+          held = `slot:${slot}`;
+          try { e.dataTransfer.setData("text/plain", held); } catch {}
+          e.dataTransfer.effectAllowed = "move";
+          chip.classList.add("dragging");
+        });
+        chip.addEventListener("dragend", () => { held = null; chip.classList.remove("dragging"); clearOver(); });
+      }
+      chip.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = chip.draggable ? "move" : "copy";
+        chip.classList.add("over");
+      });
+      chip.addEventListener("dragleave", () => chip.classList.remove("over"));
+      chip.addEventListener("drop", (e) => {
+        e.preventDefault();
+        chip.classList.remove("over");
+        let raw = "";
+        try { raw = (e.dataTransfer.getData("text/plain") || "").trim(); } catch {}
+        if (!raw) raw = held || "";
+        if (raw.startsWith("item:")) this.emit("assignQuick", { slot, item: raw.slice(5) });
+        else if (raw.startsWith("slot:") && raw.slice(5) !== slot) this.emit("swapQuick", { from: raw.slice(5), to: slot });
+      });
+    });
   }
 
   /* ---------------- workbench ---------------- */
@@ -1062,6 +1139,7 @@ export class UI {
           <div class="control"><kbd>LMB</kbd> + <kbd>RMB</kbd> Walk where you look</div>
           <div class="control"><kbd>1</kbd> Cast ${ELEMENTS[loadout[0]].name}</div>
           <div class="control"><kbd>2</kbd> Cast ${ELEMENTS[loadout[1]].name}</div>
+          <div class="control"><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd> Quick potions</div>
           <div class="control"><kbd>F</kbd> Fusion</div>
           <div class="control"><kbd>Tab</kbd> Lock on / next target</div>
           <div class="control"><kbd>MMB</kbd> Lock / release</div>
@@ -1384,6 +1462,19 @@ function gearCard(slot, id) {
   </div>`;
 }
 
+// A quick key in the bag screen. Shows what it holds, and takes drops.
+function quickChip(state, i) {
+  const id = (state.quick || [])[i];
+  const it = ITEMS[id];
+  const used = it && it.use;
+  return `<div class="quick-drop ${used ? "on" : "empty"}" data-slot="${i + 3}"${used ? ` draggable="true"` : ""}>
+    <span class="qk">${i + 3}</span>
+    <span class="qg">${used ? ICONS[it.glyph] || ICONS.spark : ""}</span>
+    <span class="qname">${used ? escapeHtml(it.name) : "Empty"}</span>
+    ${used ? `<button class="qclear" data-act="assignQuick" data-slot="${i + 3}" data-item="" title="Clear key ${i + 3}" aria-label="Clear key ${i + 3}">✕</button>` : ""}
+  </div>`;
+}
+
 function bagRow(row, opts = {}) {
   const it = ITEMS[row.id];
   if (!it) return "";
@@ -1392,8 +1483,9 @@ function bagRow(row, opts = {}) {
   if (it.use) actions.push(`<button class="btn tiny" data-act="useItem" data-item="${it.id}">Use</button>`);
   if (it.slot) actions.push(`<button class="btn tiny" data-act="equipItem" data-item="${it.id}">Equip</button>`);
   if (!opts.sell) actions.push(`<button class="btn tiny ghost" data-act="dropItem" data-item="${it.id}">Drop</button>`);
-  const kind = it.slot ? `${it.slot} · gear` : "food & drink";
-  return `<article class="item-row ${it.slot ? "gear" : ""}">
+  const kind = it.slot ? `${it.slot} · gear` : it.use ? "food & drink · drag to a quick key" : "food & drink";
+  const drag = it.use ? ` draggable="true" data-drag="${it.id}"` : "";
+  return `<article class="item-row ${it.slot ? "gear" : ""}"${drag}>
     <div class="item-glyph">${ICONS[it.glyph] || ICONS.spark}</div>
     <div class="item-body">
       <h4>${escapeHtml(it.name)}${row.n > 1 ? `<span class="item-count">× ${row.n}</span>` : ""}</h4>
