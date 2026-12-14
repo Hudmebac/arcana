@@ -382,6 +382,102 @@ export class Game {
     return { land: "The wide world", text: "Every road is walked. Gather, forge, and set a land to Nightmare for its best drops." };
   }
 
+  // Where the next unfinished thing is: a point, a name and the land it sits
+  // in. The compass in the HUD and the map both read it, so a quest always has
+  // a direction and a place on the paper.
+  questMark() {
+    const s = this.state;
+    if (!s) return null;
+    const forest = "forest";
+    if (!s.metMaren) {
+      return { x: PLACES.maren.x, z: PLACES.maren.z, label: "Elder Maren", where: "Beside the shrine", land: forest };
+    }
+    const left = [];
+    (s.blooms || []).forEach((done, i) => { if (!done && PLACES.blooms[i]) left.push(i); });
+    if (left.length) {
+      let best = left[0], bestD = Infinity;
+      for (const i of left) {
+        const b = PLACES.blooms[i];
+        const d = Math.hypot(b.x - this.player.pos.x, b.z - this.player.pos.z);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      const b = PLACES.blooms[best];
+      return { x: b.x, z: b.z, label: `Corruption bloom ${best + 1}`, where: b.name || "Whispering Forest", land: forest };
+    }
+    if (!s.gateOpen) return { x: PLACES.gate.x, z: PLACES.gate.z, label: "The sanctum gate", where: "North of the glade", land: forest };
+    if (!s.bossDefeated) return { x: PLACES.arena.x, z: PLACES.arena.z, label: "The Guardian's arena", where: "Inside the sanctum", land: forest };
+    if (!s.restored) return { x: PLACES.terragorn.x, z: PLACES.terragorn.z, label: "Terragorn's heart", where: "Inside the sanctum", land: forest };
+
+    const px = this.player.pos.x, pz = this.player.pos.z;
+    const nearest = (list) => list.reduce((best, p) => {
+      const d = Math.hypot(p.x - px, p.z - pz);
+      return !best || d < best.d ? { p, d } : best;
+    }, null);
+    const wardMark = (id, label) => {
+      const def = REGIONS[id];
+      const w = def.ward || def.center;
+      return { x: w.x, z: w.z, label, where: `${def.name} · level ${def.reqLevel}`, land: id };
+    };
+
+    const nodes = this.world && this.world.nodes ? this.world.nodes : [];
+    const foes = this.enemies || [];
+    // One open journey's next step, wherever it is.
+    const stepMark = (j) => {
+      if (s.journeys && s.journeys[j.id] && s.journeys[j.id].done) return null;
+      const step = this.journeyStep(j.id);
+      if (!step) return null;
+      const def = REGIONS[j.region];
+      const where = `${def.name} · ${j.name}`;
+      if (step.goal.type === "bounty" && step.bounty) {
+        return { x: step.bounty.x, z: step.bounty.z, label: step.bounty.name, where, land: j.region };
+      }
+      if (step.goal.type === "gather") {
+        const hits = nodes.filter((n) => n.alive && NODE_KINDS[n.kind] && NODE_KINDS[n.kind].item === step.goal.item && n.region === j.region);
+        const near = nearest(hits);
+        if (near) return { x: near.p.x, z: near.p.z, label: step.label, where, land: j.region };
+      }
+      if (step.goal.type === "kill") {
+        const hits = foes.filter((e) => !e.dead && !e.dying && e.type === step.goal.enemy && e.region === j.region)
+          .map((e) => ({ x: e.char.group.position.x, z: e.char.group.position.z }));
+        const near = nearest(hits);
+        if (near) return { x: near.p.x, z: near.p.z, label: step.label, where, land: j.region };
+      }
+      return { x: def.center.x, z: def.center.z, label: step.label, where, land: j.region };
+    };
+    // The journey of the land under your feet first, then the nearest open one
+    // on the road, and only then the next land still sealed.
+    const here = JOURNEYS.find((j) => j.id === this.region);
+    if (here && s.regions && s.regions[here.id]) {
+      const m = stepMark(here);
+      if (m) return m;
+    }
+    for (const j of JOURNEYS) {
+      if (!s.regions || !s.regions[j.id]) continue;
+      const m = stepMark(j);
+      if (m) return m;
+    }
+    const sealed = JOURNEYS.find((j) => !s.regions || !s.regions[j.id]);
+    if (sealed) return wardMark(sealed.region, `Unseal ${REGIONS[sealed.region].name}`);
+    return null;
+  }
+
+  // The compass arrow turns with the view, and the words give the true bearing.
+  updateWaypoint() {
+    const mark = this.questMark();
+    if (!mark) { this.ui.setWaypoint(null); return; }
+    const p = this.player.pos;
+    const dx = mark.x - p.x, dz = mark.z - p.z;
+    const dist = Math.hypot(dx, dz);
+    const tx = dist > 0.001 ? dx / dist : 0, tz = dist > 0.001 ? dz / dist : -1;
+    const fwdX = -Math.sin(this.cam.yaw), fwdZ = -Math.cos(this.cam.yaw);
+    const dot = fwdX * tx + fwdZ * tz;
+    const cross = fwdZ * tx - fwdX * tz;
+    const rot = -Math.atan2(cross, dot) * (180 / Math.PI);
+    const bearing = (Math.atan2(dx, -dz) * (180 / Math.PI) + 360) % 360;
+    const words = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+    this.ui.setWaypoint({ rot, dist, word: words[Math.round(bearing / 45) % 8], label: mark.label });
+  }
+
   setupRenderer() {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.85));
@@ -1086,6 +1182,7 @@ export class Game {
       comfort: this.comfort(),
       blessings: { hp: 0, mana: 0, ...(this.state.blessings || {}) },
       lead: this.nextLead(),
+      quest: this.questMark(),
       atShrine: this.nearShrine(),
       name: this.look.name,
       origin: origin.name,
@@ -1789,6 +1886,7 @@ export class Game {
     const spellA = ELEMENTS[this.state.loadout[0]], spellB = ELEMENTS[this.state.loadout[1]];
     this.ui.setRuneCooldown(0, this.player.slotCd[0], spellA ? spellA.spell.cd : 0.34);
     this.ui.setRuneCooldown(1, this.player.slotCd[1], spellB ? spellB.spell.cd : 0.34);
+    this.updateWaypoint();
     const hpFrac = this.player.hp / Math.max(1, this.player.maxHp);
     if (hpFrac < 0.32 && hpFrac > 0) {
       this.heartT -= dt;

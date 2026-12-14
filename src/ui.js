@@ -180,7 +180,22 @@ export class UI {
       <div class="chapter">${stage.chapter}</div>
       <div class="objective">${stage.objective}</div>
       ${progress ? `<div class="progress">${progress}</div>` : ""}
+      <div class="way hidden"><i class="arw"></i><b class="dst">—</b><span class="wht"></span></div>
     `;
+  }
+
+  // The compass line under the quest: an arrow that turns with the view, the
+  // true compass word and the distance to the mark.
+  setWaypoint(info) {
+    const q = this.hudCache && this.hudCache.quest;
+    if (!q) return;
+    const way = q.querySelector(".way");
+    if (!way) return;
+    if (!info) { way.classList.add("hidden"); return; }
+    way.classList.remove("hidden");
+    way.querySelector(".arw").style.transform = `rotate(${Math.round(info.rot)}deg)`;
+    way.querySelector(".dst").textContent = info.dist < 4 ? "here" : `${Math.round(info.dist)} m`;
+    way.querySelector(".wht").textContent = `${info.word} · ${info.label}`;
   }
 
   setJourney(text) {
@@ -594,16 +609,26 @@ export class UI {
     el.dataset.screen = "map";
     const st = state || this.savedState || {};
     const blooms = st.blooms || [false, false, false];
-    const pct = (v) => `${Math.max(4, Math.min(96, v)).toFixed(1)}%`;
-    const pos = (x, z) => ({ left: pct(50 + x * 0.84), top: pct(10 + ((20 - z) / 172) * 86) });
+    const raw = (x, z) => ({
+      x: Math.max(4, Math.min(96, 50 + x * 0.84)),
+      y: Math.max(4, Math.min(96, 10 + ((20 - z) / 172) * 86)),
+    });
+    const pct = (v) => `${v.toFixed(1)}%`;
+    const pos = (x, z) => { const p = raw(x, z); return { left: pct(p.x), top: pct(p.y) }; };
     // Where the mage stands. The map is the forest, so a mark in another land
     // would sit off the paper: the side panel says where you are instead.
     const me = st.player || null;
     const inForest = (st.areaId || "forest") === "forest";
     const here = !!(me && inForest);
+    // The quest mark, drawn with a dashed line from where you stand.
+    const q = st.quest || null;
+    const qHere = !!(q && (q.land || "forest") === "forest");
+    const qLine = here && qHere ? { a: raw(me.x, me.z), b: raw(q.x, q.z) } : null;
+    const qDist = q && me ? Math.round(Math.hypot(q.x - me.x, q.z - me.z)) : 0;
 
     const markers = [];
     if (here) markers.push(marker("You", pos(me.x, me.z), "you"));
+    if (qHere) markers.push(marker("Quest", pos(q.x, q.z), "goal"));
     markers.push(marker("The Shrine Glade", pos(0, -6), "gold"));
     blooms.forEach((done, i) => markers.push(marker(`Bloom ${["I", "II", "III"][i]}`, pos([-26, 28, -4][i], [-34, -46, -64][i]), done ? "done" : "violet")));
     markers.push(marker(st.brambles ? "Burned Thicket" : "Burned Thicket", pos(38, -14), st.brambles ? "done" : ""));
@@ -619,7 +644,7 @@ export class UI {
     };
     const travelRows = [REGIONS.forest]
       .concat(OUTER_REGIONS.map((id) => REGIONS[id]))
-      .map((r) => travelRow(r, r.id === "forest" || !!(st.regions && st.regions[r.id]), `Level ${r.reqLevel} · ${r.id === "forest" ? "The old wood" : landMeta(r.id)}`))
+      .map((r) => travelRow(r, r.id === "forest" || !!(st.regions && st.regions[r.id]), `Level ${r.reqLevel} · ${r.id === "forest" ? "The old wood" : landMeta(r.id)}`, !!q && q.land === r.id))
       .join("");
 
     el.innerHTML = `
@@ -654,6 +679,7 @@ export class UI {
                 <text x="50" y="9.5" text-anchor="middle" fill="rgba(244,236,216,0.4)" font-size="2.6" letter-spacing="0.8">WHISPERING FOREST</text>
                 <text x="50" y="97" text-anchor="middle" fill="rgba(195,166,255,0.5)" font-size="2.4" letter-spacing="0.8">TO THE CRYSTAL CAVERNS</text>
               </svg>
+              ${qLine ? `<svg class="map-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="${qLine.a.x.toFixed(1)}" y1="${qLine.a.y.toFixed(1)}" x2="${qLine.b.x.toFixed(1)}" y2="${qLine.b.y.toFixed(1)}"/></svg>` : ""}
               ${markers.join("")}
             </div>
             <div class="map-legend">
@@ -661,11 +687,13 @@ export class UI {
               <span class="legend-item"><span class="dotmark" style="background:#c3a6ff;box-shadow:0 0 10px #c3a6ff"></span>Corruption</span>
               <span class="legend-item"><span class="dotmark" style="background:#b2e39a;box-shadow:0 0 10px #b2e39a"></span>Healed / complete</span>
               <span class="legend-item"><span class="dotmark" style="background:#9fe8ff;box-shadow:0 0 10px #9fe8ff"></span>You are here</span>
+              <span class="legend-item"><span class="dotmark" style="background:#ffd88a;box-shadow:0 0 10px #ffd88a"></span>Quest</span>
             </div>
           </div>
           <div class="map-side">
             <h3>${REGION.name}</h3>
             <p>${REGION.blurb}</p>
+            ${q ? `<p class="map-quest"><b>${escapeHtml(q.label)}</b> · ${escapeHtml(q.where)}${qHere && here ? ` · ${qDist} m away` : qHere ? " · in the forest" : ` · travel to ${escapeHtml((REGIONS[q.land] || REGIONS.forest).name)}`}</p>` : ""}
             ${me ? `<p class="map-you">${here
               ? `<b>You are here.</b> Your mark stands where you do, so the map can point the way.`
               : `<b>This map shows the forest.</b> You stand in ${escapeHtml(st.area || "another land")}.`}</p>` : ""}
@@ -1319,14 +1347,14 @@ function marker(label, pos, kind) {
   </div>`;
 }
 
-function travelRow(reg, open, meta) {
+function travelRow(reg, open, meta, target = false) {
   const ward = reg.id === "forest" ? "Shrine" : "Ward";
   const shop = SHOPS.find((s) => s.region === reg.id);
   if (!open) {
     return `<div class="map-item map-travel"><span class="dotmark"></span><span class="mitem">${escapeHtml(reg.name)}</span><span class="mstate">Locked · Level ${reg.reqLevel}</span></div>`;
   }
   const jump = (spot, label) => `<button class="mjump-btn" data-act="travel" data-region="${reg.id}" data-spot="${spot}" aria-label="Travel to ${escapeHtml(reg.name)} ${label.toLowerCase()}">${label}</button>`;
-  return `<div class="map-item map-travel"><span class="dotmark on"></span><span class="mitem">${escapeHtml(reg.name)}${meta ? `<em class="map-trial">${escapeHtml(meta)}</em>` : ""}</span><span class="mjump">${jump("ward", ward)}${shop ? jump("trader", "Trader") : ""}</span></div>`;
+  return `<div class="map-item map-travel${target ? " target" : ""}"><span class="dotmark on"></span><span class="mitem">${escapeHtml(reg.name)}${meta ? `<em class="map-trial">${escapeHtml(meta)}</em>` : ""}${target ? `<em class="map-quest-tag">Quest</em>` : ""}</span><span class="mjump">${jump("ward", ward)}${shop ? jump("trader", "Trader") : ""}</span></div>`;
 }
 
 function mapRow(label, done, state) {
