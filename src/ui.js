@@ -1122,7 +1122,7 @@ export class UI {
     this.showScreen("dialogue");
     this.showHUD(false);
     this.letterbox(true);
-    this.dialogue = { el, lines, index: 0, id, typing: false, timer: null, full: "" };
+    this.dialogue = { el, lines, index: 0, id, typing: false, timer: null, full: "", lastAdvance: 0 };
     el.addEventListener("click", () => this.advanceDialogue());
     this.renderDialogueLine();
   }
@@ -1165,6 +1165,11 @@ export class UI {
   advanceDialogue() {
     const d = this.dialogue;
     if (!d) return;
+    // One press, one sentence. A held key or a double event must not skip a
+    // line, so a second press inside a fifth of a second is ignored.
+    const now = performance.now();
+    if (now - d.lastAdvance < 220) return;
+    d.lastAdvance = now;
     if (d.typing) {
       clearInterval(d.timer);
       d.typing = false;

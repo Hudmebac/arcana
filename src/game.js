@@ -860,6 +860,12 @@ export class Game {
   onKeyDown(e) {
     if (e.code === "Tab") e.preventDefault();
     if (this.ui.dialogueOpen) {
+      // One press, one sentence. A held key repeats many times a second and
+      // would otherwise race through the whole conversation.
+      if (e.repeat) {
+        e.preventDefault();
+        return;
+      }
       if (["Space", "Enter", "KeyE", "Escape"].includes(e.code)) {
         e.preventDefault();
         this.ui.advanceDialogue();
