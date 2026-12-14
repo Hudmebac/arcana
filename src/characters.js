@@ -23,7 +23,10 @@ export function glowTexture() {
 
 function M(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
-    color, roughness: 0.82, metalness: 0.02, flatShading: true, ...opts,
+    // Smooth by default, with a softer sheen than raw facets gave. Stone,
+    // crystal and thorns keep their edges, and low-poly round forms (an
+    // icosahedron, a dodecahedron) are smoothed in roundGeo below.
+    color, roughness: 0.48, metalness: 0.02, flatShading: false, ...opts,
   });
 }
 function basic(color, opts = {}) {
@@ -31,13 +34,69 @@ function basic(color, opts = {}) {
 }
 function put(parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) {
   const m = new THREE.Mesh(geo, mat);
-  m.position.set(pos[0], pos[1], pos[2]);
+      m.position.set(pos[0], pos[1], pos[2]);
   m.rotation.set(rot[0], rot[1], rot[2]);
   m.scale.set(scale[0], scale[1], scale[2]);
+  m.geometry = roundGeo(geo);
+  m.material = facetMat(mat, geo);
   m.castShadow = true;
   m.receiveShadow = false;
   parent.add(m);
   return m;
+}
+
+// One place to control how faceted the cast looks. A rock, crystal or thorn
+// keeps its edges; cloth, skin, fur and bone lose them.
+const HARD = new Set(["BoxGeometry", "TetrahedronGeometry", "OctahedronGeometry"]);
+const facetedCache = new WeakMap();
+const roundCache = new WeakMap();
+// A dodecahedron or icosahedron drawn as a smooth ball: same outline, no
+// visible triangles across it. Detail 2 gives the spheres enough rings to
+// read round up close. Anything with a real shape (a cone, a box, a torus)
+// is left exactly as built.
+function roundGeo(geo) {
+  if (!geo) return geo;
+  const t = geo.type;
+  const p = geo.parameters || {};
+  let g = roundCache.get(geo);
+  if (g) return g;
+  if (t === "DodecahedronGeometry" || t === "IcosahedronGeometry") {
+    g = new THREE.IcosahedronGeometry(p.radius || 1, 2);
+  } else if (t === "SphereGeometry") {
+    const w = p.widthSegments || 12, h = p.heightSegments || 8;
+    if (w >= 20 && h >= 14) return geo;
+    g = new THREE.SphereGeometry(p.radius || 1, Math.max(20, w), Math.max(14, h), p.phiStart || 0, p.phiLength ?? Math.PI * 2, p.thetaStart || 0, p.thetaLength ?? Math.PI);
+  } else if (t === "ConeGeometry" || t === "CylinderGeometry") {
+    const rs = p.radialSegments || 8;
+    if (rs >= 16) return geo;
+    const n = 18, open = !!p.openEnded;
+    g = t === "ConeGeometry"
+      ? new THREE.ConeGeometry(p.radius || 1, p.height || 1, n, p.heightSegments || 1, open, p.thetaStart || 0, p.thetaLength ?? Math.PI * 2)
+      : new THREE.CylinderGeometry(p.radiusTop ?? 1, p.radiusBottom ?? 1, p.height || 1, n, p.heightSegments || 1, open, p.thetaStart || 0, p.thetaLength ?? Math.PI * 2);
+  } else if (t === "CapsuleGeometry") {
+    const rs = p.radialSegments || 8;
+    if (rs >= 16) return geo;
+    g = new THREE.CapsuleGeometry(p.radius || 0.5, p.length || 1, Math.max(8, p.capSegments || 4), 18);
+  } else {
+    return geo;
+  }
+  roundCache.set(geo, g);
+  return g;
+}
+function facetMat(mat, geo) {
+  if (!mat || !geo) return mat;
+  const hard = HARD.has(geo.type);
+  if (mat.userData && mat.userData.facet) return mat;
+  let key = facetedCache.get(mat);
+  if (!key) { key = {}; facetedCache.set(mat, key); }
+  const want = hard;
+  if (key[want ? "hard" : "soft"] === undefined) {
+    key[want ? "hard" : "soft"] = mat.clone();
+    key[want ? "hard" : "soft"].userData = { ...(mat.userData || {}), facet: true };
+    key[want ? "hard" : "soft"].flatShading = want;
+    key[want ? "hard" : "soft"].needsUpdate = true;
+  }
+  return key[want ? "hard" : "soft"];
 }
 // Bounty elites wear a gold crown, a pulsing halo and a ring on the ground so
 // a named foe reads as a named foe from across the region, not as a bigger bug.
@@ -155,14 +214,14 @@ export function createMage(look) {
 
   // Sheen gives the cloth a soft rim under the sun instead of a flat matte cone.
   const robeMat = new THREE.MeshPhysicalMaterial({
-    color: colors.robe.color, roughness: 0.93, metalness: 0.02, flatShading: true,
+    color: colors.robe.color, roughness: 0.84, metalness: 0.02, flatShading: false,
     sheen: 0.6, sheenRoughness: 0.72,
     sheenColor: new THREE.Color(colors.trim.color).lerp(new THREE.Color(0xffffff), 0.4),
   });
   const robeDark = M(new THREE.Color(colors.robe.color).multiplyScalar(0.62).getHex(), { roughness: 1 });
   const trimMat = M(colors.trim.color, { roughness: 0.6, metalness: 0.35 });
   const skinMat = M(colors.skin.color, { roughness: 0.95 });
-  const hairMat = M(colors.hair.color, { roughness: 0.98 });
+  const hairMat = M(colors.hair.color, { roughness: 0.98, flatShading: true });
   const leather = M(0x3a2b1e, { roughness: 1 });
   const dark = M(0x1b1712, { roughness: 1 });
 
@@ -173,7 +232,7 @@ export function createMage(look) {
   group.add(blob);
 
   // robe
-  put(body, new THREE.CylinderGeometry(0.28, 0.54, 0.98, 10, 1), robeMat, [0, 0.62, 0]);
+  put(body, new THREE.CylinderGeometry(0.28, 0.54, 0.98, 24, 1), robeMat, [0, 0.62, 0]);
   put(body, new THREE.CylinderGeometry(0.5, 0.56, 0.13, 10, 1), robeDark, [0, 0.15, 0]);
   put(body, new THREE.CylinderGeometry(0.502, 0.505, 0.026, 16, 1, true), trimMat, [0, 0.215, 0]);
   put(body, new THREE.CylinderGeometry(0.29, 0.34, 0.13, 10), trimMat, [0, 0.79, 0]);
@@ -206,7 +265,7 @@ export function createMage(look) {
   }
   capeGeo.computeVertexNormals();
   const cape = put(body, capeGeo, new THREE.MeshPhysicalMaterial({
-    color: colors.robe.color, roughness: 0.94, side: THREE.DoubleSide, flatShading: true,
+    color: colors.robe.color, roughness: 0.86, side: THREE.DoubleSide, flatShading: false,
     sheen: 0.5, sheenRoughness: 0.75,
     sheenColor: new THREE.Color(colors.trim.color).lerp(new THREE.Color(0xffffff), 0.35),
   }), [0, 0.72, -0.44], [0.08, 0, 0]);
@@ -214,7 +273,7 @@ export function createMage(look) {
   cape.castShadow = true;
   put(body, new THREE.BoxGeometry(0.75, 0.03, 0.015), trimMat, [0, 0.17, -0.47], [0.08, 0, 0]);
   // darker lining inside the cloak, so the back reads as layered cloth
-  const capeLining = new THREE.Mesh(capeGeo, new THREE.MeshStandardMaterial({ color: 0x1b1712, roughness: 1, side: THREE.DoubleSide, flatShading: true }));
+  const capeLining = new THREE.Mesh(capeGeo, new THREE.MeshStandardMaterial({ color: 0x1b1712, roughness: 1, side: THREE.DoubleSide, flatShading: false }));
   // Sits just inside the cloak (towards the body), so it reads as lining
   // through the shoulder gap instead of z-fighting across the back.
   capeLining.position.set(0, 0.012, 0.035);
