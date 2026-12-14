@@ -2966,11 +2966,12 @@ export class Game {
     return dmg;
   }
 
-  // Water on fire makes steam, fire on water quenches, storm on water shocks
-  // the pack, and earth on a slowed foe shatters it. Each spends the first
-  // mark, so the reward is for switching elements, not for one spell. The
-  // bonus damage is small on purpose: the stun, slow and root are the pay, so
-  // a reaction loadout does not cut a keeper fight short.
+  // Water on fire makes steam, fire on water quenches, storm on fire flares,
+  // storm on water shocks the pack, and earth on a slowed foe shatters it.
+  // Most spend the first mark, so the reward is for switching elements, not
+  // for one spell. The bonus damage is small on purpose: the stun, slow, root
+  // and the spread of fire are the pay, so a reaction loadout does not cut a
+  // keeper fight short.
   elementReaction(enemy, element, dmg) {
     const at = enemy.char.group.position.clone().add(V(0, enemy.char.height * 0.6, 0));
     const react = (label, color, mult, extra) => {
@@ -2984,7 +2985,7 @@ export class Game {
       if (extra) extra();
       if (!this.reactHint) {
         this.reactHint = true;
-        this.ui.toast("Two elements in a row <b>react</b>. Water on a burning foe makes steam.", "arcane");
+        this.ui.toast("Two elements in a row <b>react</b>. Storm on a burning foe flares.", "arcane");
       }
     };
     if (element === "water" && enemy.burn > 0) {
@@ -2995,6 +2996,20 @@ export class Game {
     if (element === "fire" && enemy.wet > 0) {
       enemy.wet = 0;
       react("QUENCH", 0xffb27a, 0.1, () => { enemy.slow = Math.max(enemy.slow, 2.5); });
+      return true;
+    }
+    // The default pair: fire marks, storm flares. The burn is kept, not spent,
+    // so the flare adds to the fire instead of eating its ticks, and the fire
+    // jumps to the pack around the foe.
+    if (element === "storm" && enemy.burn > 0) {
+      react("FLARE", 0xffc46a, 0.09, () => {
+        enemy.burn = Math.max(enemy.burn, 3);
+        const p = enemy.char.group.position;
+        for (const o of this.enemies) {
+          if (!o || o === enemy || o.dead || o.dying) continue;
+          if (o.char.group.position.distanceTo(p) < 6) o.burn = Math.max(o.burn, 3);
+        }
+      });
       return true;
     }
     if (element === "storm" && enemy.wet > 0) {
