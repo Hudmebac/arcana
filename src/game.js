@@ -27,6 +27,9 @@ const ease = (k) => k * k * (3 - 2 * k);
 const angleLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * clamp(t, 0, 1);
 const dist2 = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
 const blessingCost = (n) => 60 + n * 40;
+// The global cast gate: the primary Attunement is quicker than the secondary,
+// so a mage cannot fire both at the same rate. 0.34 s is the base gate.
+const CAST_GATE = [0.34 * 1.25, 0.34 * 1.5];
 
 function segmentDistance(p, a, b) {
   const ab = b.clone().sub(a);
@@ -2243,7 +2246,7 @@ export class Game {
     const p = this.player;
     if (p.castCd > 0 || (p.slotCd[slot] || 0) > 0) {
       // Buffer the press so a cast on the tail of the cooldown still fires.
-      this.bufferedCast = { slot, ttl: 0.34 };
+      this.bufferedCast = { slot, ttl: (CAST_GATE[slot] ?? 0.34) + 0.06 };
       return;
     }
     const id = this.state.loadout[slot];
@@ -2259,7 +2262,7 @@ export class Game {
     const a = this.aim();
     const origin = a.origin.clone().addScaledVector(a.dir, 0.5);
     this.player.mana -= e.spell.cost;
-    this.player.castCd = 0.34;
+    this.player.castCd = CAST_GATE[slot] ?? 0.34;
     this.player.slotCd[slot] = e.spell.cd || 0.34;
     this.bufferedCast = null;
     const feel = e.spell;
