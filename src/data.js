@@ -522,8 +522,11 @@ export const ENEMIES = {
   // a different answer: speed, range, armour, or nerve.
   frostling: { name: "Rime Stalker", hp: 120, speed: 3.4, damage: 18, radius: 0.55, xp: 44, starlight: 5, reach: 1.5, attackCd: 2.0, color: 0xcfe8ff },
   revenant: { name: "Court Revenant", hp: 165, speed: 2.1, damage: 22, radius: 0.65, xp: 56, starlight: 6, reach: 15, attackCd: 2.6, color: 0x8fb8c8 },
-  ironwarden: { name: "Iron Warden", hp: 230, speed: 1.9, damage: 28, radius: 0.85, xp: 70, starlight: 8, reach: 2.2, attackCd: 2.4, color: 0x9a8f7a },
-  zenithguard: { name: "Zenith Guard", hp: 200, speed: 2.5, damage: 32, radius: 0.7, xp: 88, starlight: 10, reach: 17, attackCd: 2.5, color: 0xffe3a0 },
+  // Damage here is measured against the health a mage carries at the level the
+  // land opens: a hit takes a sixth of it, so four foes in a ring are a real
+  // threat without one foe ending the fight in four blows.
+  ironwarden: { name: "Iron Warden", hp: 230, speed: 1.9, damage: 21, radius: 0.85, xp: 70, starlight: 8, reach: 2.2, attackCd: 2.4, color: 0x9a8f7a },
+  zenithguard: { name: "Zenith Guard", hp: 200, speed: 2.5, damage: 22, radius: 0.7, xp: 88, starlight: 10, reach: 17, attackCd: 2.5, color: 0xffe3a0 },
 };
 
 // ---------------- trials ----------------
@@ -532,8 +535,8 @@ export const ENEMIES = {
 // crystals and materials. Nothing else about the land changes.
 export const TRIALS = [
   { id: 1, name: "Walk", note: "The land as it is written.", hp: 1, dmg: 1, loot: 1, xp: 1 },
-  { id: 2, name: "Trial", note: "Foes carry 45% more health and hit 25% harder. Crystals and materials rise.", hp: 1.45, dmg: 1.25, loot: 1.7, xp: 1.3 },
-  { id: 3, name: "Nightmare", note: "Foes carry twice the health and hit half again as hard. The best drops live here.", hp: 2.0, dmg: 1.5, loot: 2.4, xp: 1.7 },
+  { id: 2, name: "Trial", note: "Foes carry 40% more health and hit 15% harder. Crystals and materials rise.", hp: 1.4, dmg: 1.15, loot: 1.8, xp: 1.3 },
+  { id: 3, name: "Nightmare", note: "Foes carry 80% more health and hit 30% harder. The best drops live here.", hp: 1.8, dmg: 1.3, loot: 2.6, xp: 1.7 },
 ];
 
 // The forest holds ~717 XP end to end (enemies 84, cleanses 135, brambles 28,
@@ -649,7 +652,7 @@ export const JOURNEYS = [
       { label: "Break rime cores from the glacier", goal: { type: "gather", item: "rimecore", count: 8 } },
       {
         label: "Face the Rimewarden", goal: { type: "bounty", enemy: "frostling", count: 1 },
-        bounty: { name: "The Rimewarden", x: 176, z: 140, hp: 1800 },
+        bounty: { name: "The Rimewarden", x: 176, z: 140, hp: 3800 },
       },
     ],
   },
@@ -662,7 +665,7 @@ export const JOURNEYS = [
       { label: "Search the relic piles", goal: { type: "gather", item: "relicshard", count: 8 } },
       {
         label: "Put down the Drowned King", goal: { type: "bounty", enemy: "revenant", count: 1 },
-        bounty: { name: "The Drowned King", x: -148, z: 112, hp: 2400 },
+        bounty: { name: "The Drowned King", x: -148, z: 112, hp: 4600 },
       },
     ],
   },
@@ -675,7 +678,7 @@ export const JOURNEYS = [
       { label: "Chisel ashsteel from the bloom", goal: { type: "gather", item: "ashsteel", count: 8 } },
       {
         label: "Topple the Ashen Lord", goal: { type: "bounty", enemy: "ironwarden", count: 1 },
-        bounty: { name: "The Ashen Lord", x: 156, z: -186, hp: 3000 },
+        bounty: { name: "The Ashen Lord", x: 156, z: -186, hp: 4600 },
       },
     ],
   },
@@ -688,7 +691,7 @@ export const JOURNEYS = [
       { label: "Scoop starlight crust from the steps", goal: { type: "gather", item: "starforged", count: 8 } },
       {
         label: "Meet the Zenith Warden", goal: { type: "bounty", enemy: "zenithguard", count: 1 },
-        bounty: { name: "The Zenith Warden", x: -186, z: 246, hp: 3600 },
+        bounty: { name: "The Zenith Warden", x: -186, z: 246, hp: 4400 },
       },
     ],
   },
@@ -862,11 +865,14 @@ export const RECIPES = [
 // ---------------- bounties of the deep roads ----------------
 // One named keeper per land. It stays where it is put until someone takes it
 // down, then it returns after a while so the road can be walked again.
+// Health here is measured, not guessed: about twenty seconds of steady casting
+// at the level the land opens, on the middle trial. They replace the journey
+// bounty, so there is one keeper and not two.
 export const SUBBOSSES = [
-  { id: "rimewarden", region: "frost", enemy: "frostling", name: "The Rimewarden", x: 176, z: 140, hp: 2400, drop: "rimeStave" },
-  { id: "drownedking", region: "sunken", enemy: "revenant", name: "The Drowned King", x: -148, z: 112, hp: 3000, drop: "courtMail" },
-  { id: "ashlord", region: "citadel", enemy: "ironwarden", name: "The Ashen Lord", x: 156, z: -186, hp: 3800, drop: "ashenPlate" },
-  { id: "zenith", region: "zenith", enemy: "zenithguard", name: "The Zenith Warden", x: -186, z: 246, hp: 4600, drop: "zenithCrown" },
+  { id: "rimewarden", region: "frost", enemy: "frostling", name: "The Rimewarden", x: 176, z: 140, hp: 3800, drop: "rimeStave" },
+  { id: "drownedking", region: "sunken", enemy: "revenant", name: "The Drowned King", x: -148, z: 112, hp: 4600, drop: "courtMail" },
+  { id: "ashlord", region: "citadel", enemy: "ironwarden", name: "The Ashen Lord", x: 156, z: -186, hp: 4600, drop: "ashenPlate" },
+  { id: "zenith", region: "zenith", enemy: "zenithguard", name: "The Zenith Warden", x: -186, z: 246, hp: 4400, drop: "zenithCrown" },
 ];
 
 // ---------------- contracts ----------------

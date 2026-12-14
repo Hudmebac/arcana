@@ -64,7 +64,7 @@ Every land has fixed difficulty. Enemies do not scale with your level, so ranks 
 
 ### Trials: make a land harder on purpose
 
-Once a land is unsealed, the pause menu can set its **trial**: Walk, Trial or Nightmare. A trial raises enemy health and damage, and pays back in experience, crystals and materials. A Nightmare frost stalker carries twice the health and drops the best things in the game. The story never changes.
+Once a land is unsealed, the pause menu can set its **trial**: Walk, Trial or Nightmare. Trial adds 40% health and 15% damage; Nightmare adds 80% health and 30% damage. Both pay back in experience, crystals and materials, and Nightmare drops the best things in the game. The story never changes.
 
 ### Six attunements and fifteen fusions
 

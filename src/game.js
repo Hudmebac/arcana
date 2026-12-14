@@ -1270,6 +1270,17 @@ export class Game {
     if (!j || js.done) return;
     const step = j.steps[js.step];
     if (!step || step.goal.type !== "bounty") return;
+    // The deep roads end on their keeper, so no second crown is spawned beside
+    // it. If the keeper is resting, wake it, because the road waits on it.
+    const keeper = SUBBOSSES.find((b) => b.region === id);
+    if (keeper) {
+      if (this.state.keeperDown?.[keeper.id]) {
+        this.state.keeperDown[keeper.id] = false;
+        this.state.keeperTime = { ...(this.state.keeperTime || {}), [keeper.id]: 0 };
+      }
+      this.spawnKeepers();
+      return;
+    }
     const alive = this.bounties[id];
     if (alive && !alive.dead) return;
     const b = step.bounty;
@@ -2632,7 +2643,7 @@ export class Game {
       const alive = this.keepers[b.id];
       if (alive && !alive.dead && !alive.dying) continue;
       const e = this.spawnEnemy(b.enemy, b.x, b.z, b.region, {
-        elite: true, name: b.name, hp: b.hp, keeper: b.id,
+        elite: true, name: b.name, hp: b.hp, keeper: b.id, journey: b.region,
       });
       this.keepers[b.id] = e;
       const p = V(b.x, heightAt(b.x, b.z) + 0.2, b.z);
@@ -2740,7 +2751,9 @@ export class Game {
       enemy.hp = enemy.maxHp = opts.hp
         ? Math.round(opts.hp * difficulty.hp * trial.hp)
         : Math.round(enemy.maxHp * 1.65);
-      enemy.damage = Math.round(enemy.damage * 1.5);
+      // A keeper hits hard enough to matter and soft enough to survive a long
+      // fight. A journey bounty in the old lands keeps its sharper blow.
+      enemy.damage = Math.round(enemy.damage * (opts.keeper ? 1.2 : 1.5));
       enemy.xp = Math.round(enemy.xp * 3);
       enemy.starlight += 8;
       enemy.keeper = opts.keeper || null;
@@ -2937,25 +2950,32 @@ export class Game {
     }
     const slowFactor = e.slow > 0 ? 0.5 : 1;
     let moving = false;
-    if (e.type === "wisp" || e.type === "ashwraith") {
-      // Both are casters: they hold a ring of distance and throw something.
-      const wraith = e.type === "ashwraith";
-      const targetDist = wraith ? 11 : 9;
+    const casters = {
+      wisp: { keep: 9, colour: 0xc07cd8, cd: 2.8, at: 1.1, spell: "shadow" },
+      ashwraith: { keep: 11, colour: 0xff8a4c, cd: 3.1, at: 1.45, spell: "fire" },
+      revenant: { keep: 10, colour: 0x8fd8c8, cd: 3.0, at: 1.4, spell: "water" },
+      zenithguard: { keep: 11, colour: 0xffe3a0, cd: 3.2, at: 1.7, spell: "light" },
+    }[e.type];
+    if (casters) {
+      // Casters hold a ring of distance and throw something. The court archers
+      // and the zenith guard belong here too, so they shoot instead of reaching
+      // across ten paces with a melee blow.
+      const targetDist = casters.keep;
       const dir = dist > 0.01 ? V(dx / dist, 0, dz / dist) : V();
       if (dist < targetDist - 1.5) pos.addScaledVector(dir, -e.speed * slowFactor * dt);
       else if (dist > targetDist + 2) pos.addScaledVector(dir, e.speed * slowFactor * dt);
       // drift sideways so they are not a straight line to walk at
-      pos.x += (-dz / (dist || 1)) * Math.sin((e.wobble || 0) * 1.3) * (wraith ? 0.7 : 0.4) * dt;
-      pos.z += (dx / (dist || 1)) * Math.sin((e.wobble || 0) * 1.3) * (wraith ? 0.7 : 0.4) * dt;
+      pos.x += (-dz / (dist || 1)) * Math.sin((e.wobble || 0) * 1.3) * 0.55 * dt;
+      pos.z += (dx / (dist || 1)) * Math.sin((e.wobble || 0) * 1.3) * 0.55 * dt;
       pos.y = heightAt(pos.x, pos.z);
-      if (dist < (wraith ? 17 : 18) && e.attackCd <= 0) {
+      if (dist < 18 && e.attackCd <= 0) {
         this.spawnEnemyProjectile(
-          pos.clone().add(V(0, wraith ? 1.45 : 1.1, 0)),
+          pos.clone().add(V(0, casters.at, 0)),
           this.player.pos.clone().add(V(0, 1.0, 0)),
-          wraith ? 0xff8a4c : 0xc07cd8, e.damage,
+          casters.colour, e.damage,
         );
-        e.attackCd = wraith ? 3.1 : 2.8;
-        this.audio.cast(wraith ? "fire" : "shadow");
+        e.attackCd = e.elite ? casters.cd + 0.6 : casters.cd;
+        this.audio.cast(casters.spell);
       }
       moving = dist > 2;
     } else {
@@ -2968,7 +2988,7 @@ export class Game {
         // longer and glows wider, so its hit is readable from the gold mark.
         const wind = e.elite ? 640 : 460;
         const ringR = (e.elite ? 1.8 : e.type === "hound" ? 1.3 : 1.1);
-        e.attackCd = e.type === "hound" ? 2.7 : 2.2;
+        e.attackCd = e.elite ? 2.9 : e.type === "hound" ? 2.7 : 2.2;
         this.fx.ring(pos.clone().setY(pos.y + 0.08), e.elite ? 0xffd27a : 0xffc07a, ringR, wind / 1000 + 0.05);
         this.audio.tell(e.type);
         this.later(() => {
