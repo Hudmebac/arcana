@@ -881,19 +881,21 @@ export const RECIPES = [
 // level: the Drowned King ran eight seconds long and came down again, and the
 // Ashen Lord lost a little of its own so it lands on the same mark. The four
 // lesser keepers used to fall in thirteen to seventeen seconds, so they were
-// lifted to about twenty-five, level with the named keeper of each land.
+// lifted to about twenty-five, level with the named keeper of each land. The
+// combo run and the elemental reactions then cut every fight short, so the
+// whole list was raised again to hold the twenty-five second mark.
 // They replace the journey bounty, so there is one keeper and not two.
 // Two keepers to a deep land: the named one that leaves a relic, and a lesser
 // one that only pays crystals. Both return quickly, so a road is never quiet.
 export const SUBBOSSES = [
-  { id: "rimewarden", region: "frost", enemy: "frostling", name: "The Rimewarden", x: 176, z: 140, hp: 2850, drop: "rimeStave" },
-  { id: "hoarfrost", region: "frost", enemy: "frostling", name: "The Hoarfrost Sentinel", x: 146, z: 186, hp: 2700, drop: null },
-  { id: "drownedking", region: "sunken", enemy: "revenant", name: "The Drowned King", x: -148, z: 112, hp: 3050, drop: "courtMail" },
-  { id: "mourningknight", region: "sunken", enemy: "revenant", name: "The Mourning Knight", x: -168, z: 152, hp: 2900, drop: null },
-  { id: "ashlord", region: "citadel", enemy: "ironwarden", name: "The Ashen Lord", x: 156, z: -186, hp: 3200, drop: "ashenPlate" },
-  { id: "forgewarden", region: "citadel", enemy: "ironwarden", name: "The Forge Warden", x: 120, z: -212, hp: 3250, drop: null },
-  { id: "zenith", region: "zenith", enemy: "zenithguard", name: "The Zenith Warden", x: -186, z: 246, hp: 3300, drop: "zenithCrown" },
-  { id: "paleherald", region: "zenith", enemy: "zenithguard", name: "The Pale Herald", x: -214, z: 208, hp: 3380, drop: null },
+  { id: "rimewarden", region: "frost", enemy: "frostling", name: "The Rimewarden", x: 176, z: 140, hp: 3380, drop: "rimeStave" },
+  { id: "hoarfrost", region: "frost", enemy: "frostling", name: "The Hoarfrost Sentinel", x: 146, z: 186, hp: 3390, drop: null },
+  { id: "drownedking", region: "sunken", enemy: "revenant", name: "The Drowned King", x: -148, z: 112, hp: 3620, drop: "courtMail" },
+  { id: "mourningknight", region: "sunken", enemy: "revenant", name: "The Mourning Knight", x: -168, z: 152, hp: 3650, drop: null },
+  { id: "ashlord", region: "citadel", enemy: "ironwarden", name: "The Ashen Lord", x: 156, z: -186, hp: 3870, drop: "ashenPlate" },
+  { id: "forgewarden", region: "citadel", enemy: "ironwarden", name: "The Forge Warden", x: 120, z: -212, hp: 3880, drop: null },
+  { id: "zenith", region: "zenith", enemy: "zenithguard", name: "The Zenith Warden", x: -186, z: 246, hp: 4020, drop: "zenithCrown" },
+  { id: "paleherald", region: "zenith", enemy: "zenithguard", name: "The Pale Herald", x: -214, z: 208, hp: 4020, drop: null },
 ];
 
 // ---------------- contracts ----------------
