@@ -346,6 +346,7 @@ export class World {
     this.buildTradingPosts();
     this.buildChests();
     this.buildGatherNodes();
+    this.finishScenery();
   }
 
   /* ---------- sky & ground ---------- */
@@ -1412,6 +1413,7 @@ export class World {
     bg.position.set(0, 5, 0); bg.scale.set(30, 11, 1); barrierGroup.add(bg);
     this.gateGroup = g;
     this.gateBarrier = barrierGroup;
+    this.gateBarrierPanel = barrier;
     this.gateBlock = { x, z, r: 4.2, active: () => !this.gateOpen };
     this.blockers.push(this.gateBlock);
     // The seal is a ring of corruption around the sanctum, not a fence just
@@ -2659,6 +2661,126 @@ export class World {
     this.colliders.push({ x, z, r });
   }
 
+  /* The handles the World keeps for itself: a glow that pulses, a group that
+     lifts or fades. A handled mesh must never be merged, and a handled group
+     keeps its own moving parts. */
+  hardRefs() {
+    const set = new Set();
+    const gather = (value, depth = 0) => {
+      if (!value || depth > 3) return;
+      if (value.isObject3D) { set.add(value); return; }
+      if (Array.isArray(value)) { for (const item of value) gather(item, depth + 1); return; }
+      if (typeof value !== "object") return;
+      for (const key in value) gather(value[key], depth + 1);
+    };
+    for (const key in this) {
+      if (key === "group" || key === "scene") continue;
+      gather(this[key], 1);
+    }
+    return set;
+  }
+
+  /* Props that used to be pure decoration became real obstacles: if a solid
+     thing stands on the ground and is wide enough to see, it now stops a walk.
+     Flat decals, hanging tops and glowing effects are skipped. */
+  addDecorColliders(keep) {
+    const box = new THREE.Box3();
+    const centre = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    const additions = [];
+    this.group.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.visible) return;
+      if (keep.has(o)) return;
+      const mat = o.material;
+      if (!mat || mat.transparent || mat.blending === THREE.AdditiveBlending) return;
+      if (o.userData.noCollide) return;
+      box.setFromObject(o);
+      if (box.isEmpty()) return;
+      box.getSize(size);
+      box.getCenter(centre);
+      if (size.y < 0.7 || size.y > 6) return;
+      const radius = Math.max(size.x, size.z) * 0.42;
+      if (radius < 0.42 || radius > 3.2) return;
+      const ground = heightAt(centre.x, centre.z);
+      if (box.min.y > ground + 1.1) return;
+      if (this.hasColliderNear(centre.x, centre.z, radius * 0.7)) return;
+      additions.push({ x: centre.x, z: centre.z, r: radius });
+    });
+    for (const c of additions) this.addCollider(c.x, c.z, c.r);
+  }
+
+  hasColliderNear(x, z, maxGap) {
+    for (const c of this.colliders) {
+      if (Math.hypot(c.x - x, c.z - z) < c.r + maxGap) return true;
+    }
+    return false;
+  }
+
+  /* Thousands of small meshes meant thousands of draw calls. The ones that
+     never move are baked into one mesh per material inside their own group,
+     so the view still culls a whole clearing at a time. */
+  mergeStatic(hard) {
+    // Every still piece that shares a material becomes one mesh. Draw calls are
+    // the cost that hurts weak laptops, and a few big meshes beat a thousand
+    // small ones. Pieces that belong to a moving group are baked into that
+    // group, so its motion still carries them.
+    const buckets = new Map();
+    this.group.traverse((child) => {
+      if (!child.isMesh) return;
+      if (child.isInstancedMesh || child.isSkinnedMesh || child.children.length) return;
+      if (child.userData.keep || hard.has(child)) return;
+      let anchor = this.group;
+      let node = child.parent;
+      while (node && node !== this.group) {
+        if (hard.has(node)) {
+          if (node.isMesh) return;
+          anchor = node;
+          break;
+        }
+        node = node.parent;
+      }
+      const geo = child.geometry;
+      const key = `${anchor.uuid}|${child.material.uuid}|${geo.index ? "i" : "n"}|${Object.keys(geo.attributes).sort().join(",")}|${child.castShadow ? 1 : 0}|${child.receiveShadow ? 1 : 0}`;
+      if (!buckets.has(key)) buckets.set(key, { anchor, list: [] });
+      buckets.get(key).list.push(child);
+    });
+
+    const anchorSpace = new THREE.Matrix4();
+    const local = new THREE.Matrix4();
+    let merged = 0;
+    for (const { anchor, list } of buckets.values()) {
+      if (list.length < 2) continue;
+      anchorSpace.copy(anchor.matrixWorld).invert();
+      const pieces = [];
+      for (const mesh of list) {
+        const piece = mesh.geometry.clone();
+        mesh.updateWorldMatrix(true, false);
+        local.copy(anchorSpace).multiply(mesh.matrixWorld);
+        piece.applyMatrix4(local);
+        pieces.push(piece);
+      }
+      const geometry = mergeGeometries(pieces, false);
+      for (const piece of pieces) piece.dispose();
+      if (!geometry) continue;
+      const mesh = new THREE.Mesh(geometry, list[0].material);
+      mesh.castShadow = list[0].castShadow;
+      mesh.receiveShadow = list[0].receiveShadow;
+      mesh.matrixAutoUpdate = false;
+      anchor.add(mesh);
+      for (const old of list) old.removeFromParent();
+      merged++;
+    }
+    this.mergedMeshes = merged;
+  }
+
+  finishScenery() {
+    this.group.updateMatrixWorld(true);
+    const hard = this.hardRefs();
+    this.addDecorColliders(hard);
+    this.mergeStatic(hard);
+    this.group.updateMatrixWorld(true);
+  }
+
   resolveCollisions(pos, radius) {
     const all = this.colliders.concat(this.blockers);
     for (const c of all) {
@@ -2922,7 +3044,7 @@ export class World {
       this.gateBarrier.position.y = k * 4;
       if (k >= 1) this.gateBarrier.visible = false;
     } else if (this.gateBarrier) {
-      this.gateBarrier.children[0].material.opacity = 0.18 + Math.sin(time * 1.2) * 0.05;
+      this.gateBarrierPanel.material.opacity = 0.18 + Math.sin(time * 1.2) * 0.05;
     }
 
     // vault

@@ -305,7 +305,7 @@ export class Game {
     const c = this.comfort();
     if (this.bloom) this.bloom.enabled = !c.soft;
     if (this.renderer) {
-      this.renderer.setPixelRatio(c.soft ? 1 : Math.min(window.devicePixelRatio || 1, 1.85));
+      this.renderer.setPixelRatio(c.soft || this.autoQuality ? 1 : Math.min(window.devicePixelRatio || 1, this.pixelCap || 1.35));
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     }
     if (this.composer) this.composer.setSize(window.innerWidth, window.innerHeight);
@@ -482,7 +482,10 @@ export class Game {
 
   setupRenderer() {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.85));
+    // 1.35 is the cap, not 1.85: the forest, the bloom and the shadows are
+    // fill-rate heavy, and the smaller buffer is the cheapest big saving.
+    this.pixelCap = 1.35;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelCap));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -495,8 +498,8 @@ export class Game {
     this.camera.lookAt(0, 1.2, 0);
     this.composer = new EffectComposer(this.renderer);
     if ("samples" in this.composer.renderTarget1) {
-      this.composer.renderTarget1.samples = 4;
-      this.composer.renderTarget2.samples = 4;
+      this.composer.renderTarget1.samples = 2;
+      this.composer.renderTarget2.samples = 2;
     }
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.6, 0.95);
@@ -513,11 +516,11 @@ export class Game {
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff0d2, 2.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.camera.left = -34;
-    this.sun.shadow.camera.right = 34;
-    this.sun.shadow.camera.top = 34;
-    this.sun.shadow.camera.bottom = -34;
+    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.camera.left = -26;
+    this.sun.shadow.camera.right = 26;
+    this.sun.shadow.camera.top = 26;
+    this.sun.shadow.camera.bottom = -26;
     this.sun.shadow.camera.near = 1;
     this.sun.shadow.camera.far = 160;
     this.sun.shadow.bias = -0.0006;
@@ -549,7 +552,7 @@ export class Game {
     const w = window.innerWidth, h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(this.comfort().soft ? 1 : Math.min(window.devicePixelRatio || 1, 1.85));
+    this.renderer.setPixelRatio(this.comfort().soft || this.autoQuality ? 1 : Math.min(window.devicePixelRatio || 1, this.pixelCap || 1.35));
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
   }
@@ -1507,6 +1510,28 @@ export class Game {
     this.updateSun();
     this.updateHUD(dt);
     this.composer.render();
+    this.watchFrameRate(dt);
+  }
+
+  /* If the frames stay slow for three seconds, ease the settings once. Slow
+     laptops get a smooth game instead of a slideshow, and fast ones keep the
+     full look. */
+  watchFrameRate(dt) {
+    if (this.mode !== "play" || this.autoQuality || !this.renderer) return;
+    this.frameAcc = (this.frameAcc || 0) + dt;
+    this.frameCount = (this.frameCount || 0) + 1;
+    if (this.frameAcc < 3) return;
+    const avg = this.frameAcc / this.frameCount;
+    this.frameAcc = 0;
+    this.frameCount = 0;
+    if (avg <= 0.028) return;
+    this.autoQuality = true;
+    this.pixelCap = 1;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.composer.setSize(window.innerWidth, window.innerHeight);
+    if (this.bloom) this.bloom.enabled = false;
+    this.ui.toast("The frame rate dipped. <b>Graphics eased a little</b> so the game stays smooth.", "arcane");
   }
 
   updateSun() {
@@ -1671,15 +1696,16 @@ export class Game {
       this.wadeSeen = true;
       this.ui.toast("Black water <b>drags at your stride</b>.", "warn");
     }
-    const base = (4.5 + 4.1 * p.sprintRamp) * p.speedMult * (wading ? 0.62 : 1);
+    const base = (4.9 + 4.4 * p.sprintRamp) * p.speedMult * (wading ? 0.62 : 1);
     if (p.sprinting) p.stamina = Math.max(0, p.stamina - dt * (12 + 8 * p.sprintRamp));
     else p.stamina = Math.min(100, p.stamina + dt * (moving ? 12 : 22));
 
     let target = wish.multiplyScalar(base);
     if (p.dodgeT > 0) target = p.dodgeDir.clone().multiplyScalar(14);
-    const accel = p.dodgeT > 0 ? 6 : wantSprint ? 10 : 14;
+    // A quick start and a quick stop: the mage answers the keys at once.
+    const accel = p.dodgeT > 0 ? 9 : wantSprint ? 12 : 18;
     p.vel.lerp(target, Math.min(1, dt * accel));
-    if (!moving && p.dodgeT <= 0) p.vel.multiplyScalar(Math.max(0, 1 - dt * (10 + 2 * p.sprintRamp)));
+    if (!moving && p.dodgeT <= 0) p.vel.multiplyScalar(Math.max(0, 1 - dt * (16 + 3 * p.sprintRamp)));
 
     p.pos.addScaledVector(p.vel, dt);
     p.pos.y = heightAt(p.pos.x, p.pos.z);
@@ -1732,7 +1758,7 @@ export class Game {
     }
     if (speed > 0.4) {
       const targetRot = Math.atan2(p.vel.x, p.vel.z);
-      p.rot = angleLerp(p.rot, targetRot, 1 - Math.exp(-dt * 10));
+      p.rot = angleLerp(p.rot, targetRot, 1 - Math.exp(-dt * 14));
     } else if (!this.channel && !this.mouseBtn.left) {
       // Standing still, the mage turns with the view (unless LMB is just looking).
       const aimRot = Math.atan2(-Math.sin(this.cam.yaw), -Math.cos(this.cam.yaw));
@@ -2268,8 +2294,24 @@ export class Game {
         }
         const end = start.clone().addScaledVector(gdir, 8.6);
         end.y = heightAt(end.x, end.z);
-        this.player.pos.copy(end);
+        // Walk the dash in short steps and stop at the first solid thing, so
+        // the mage no longer slides through a tree or a standing stone.
+        const from = this.player.pos.clone();
+        const steps = 18;
+        let last = from.clone();
+        for (let i = 1; i <= steps; i++) {
+          const next = from.clone().addScaledVector(gdir, (8.6 * i) / steps);
+          this.player.pos.copy(next);
+          this.world.resolveCollisions(this.player.pos, 0.45);
+          // A sideways push means a wall: slide along it. Losing forward
+          // distance means a real stop, so keep the last good step.
+          const wanted = next.clone().sub(from).dot(gdir);
+          const got = this.player.pos.clone().sub(from).dot(gdir);
+          if (got < wanted - 0.12) { this.player.pos.copy(last); break; }
+          last.copy(this.player.pos);
+        }
         this.world.resolveCollisions(this.player.pos, 0.45);
+        this.player.pos.y = heightAt(this.player.pos.x, this.player.pos.z);
         this.fx.streak(start.clone().add(V(0, 1, 0)), end.clone().add(V(0, 1, 0)), color, 0.4, 0.5);
         this.audio.ward();
         break;
