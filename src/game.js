@@ -27,9 +27,11 @@ const ease = (k) => k * k * (3 - 2 * k);
 const angleLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * clamp(t, 0, 1);
 const dist2 = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
 const blessingCost = (n) => 60 + n * 40;
-// The global cast gate: the primary Attunement is quicker than the secondary,
-// so a mage cannot fire both at the same rate. 0.34 s is the base gate.
-const CAST_GATE = [0.34 * 1.25, 0.34 * 1.5];
+// Cast time by slot: the primary Attunement is 25% slower than it was written
+// and the secondary 50% slower. The global gate and the spell's own cooldown
+// both take the same factor, so the wait between casts is what grows.
+const CAST_TIME = [1.25, 1.5];
+const CAST_GATE = [0.34 * CAST_TIME[0], 0.34 * CAST_TIME[1]];
 
 function segmentDistance(p, a, b) {
   const ab = b.clone().sub(a);
@@ -2016,9 +2018,10 @@ export class Game {
     this.updateVitals();
     const fusion = fusionFor(this.state.loadout[0], this.state.loadout[1]);
     if (fusion) this.ui.setFusionCooldown(this.player.fusionCd);
-    const spellA = ELEMENTS[this.state.loadout[0]], spellB = ELEMENTS[this.state.loadout[1]];
-    this.ui.setRuneCooldown(0, this.player.slotCd[0], spellA ? spellA.spell.cd : 0.34);
-    this.ui.setRuneCooldown(1, this.player.slotCd[1], spellB ? spellB.spell.cd : 0.34);
+    // The rune waits for both its own cooldown and the global cast gate, so the
+    // sweep never finishes while a cast is still refused.
+    this.ui.setRuneCooldown(0, Math.max(this.player.slotCd[0], this.player.castCd), this.slotCastTime(0));
+    this.ui.setRuneCooldown(1, Math.max(this.player.slotCd[1], this.player.castCd), this.slotCastTime(1));
     this.updateWaypoint();
     const hpFrac = this.player.hp / Math.max(1, this.player.maxHp);
     if (hpFrac < 0.32 && hpFrac > 0) {
@@ -2241,12 +2244,19 @@ export class Game {
   }
 
   /* ---------------- casting ---------------- */
+  // The full wait for a slot: its spell cooldown and the global gate, both
+  // stretched by the slot's cast-time factor.
+  slotCastTime(slot) {
+    const e = ELEMENTS[this.state.loadout[slot]];
+    return Math.max(0.34, (e && e.spell.cd) || 0.34) * CAST_TIME[slot];
+  }
+
   castSlot(slot) {
     if (this.mode !== "play" || this.channel) return;
     const p = this.player;
     if (p.castCd > 0 || (p.slotCd[slot] || 0) > 0) {
       // Buffer the press so a cast on the tail of the cooldown still fires.
-      this.bufferedCast = { slot, ttl: (CAST_GATE[slot] ?? 0.34) + 0.06 };
+      this.bufferedCast = { slot, ttl: this.slotCastTime(slot) + 0.06 };
       return;
     }
     const id = this.state.loadout[slot];
@@ -2263,7 +2273,7 @@ export class Game {
     const origin = a.origin.clone().addScaledVector(a.dir, 0.5);
     this.player.mana -= e.spell.cost;
     this.player.castCd = CAST_GATE[slot] ?? 0.34;
-    this.player.slotCd[slot] = e.spell.cd || 0.34;
+    this.player.slotCd[slot] = (e.spell.cd || 0.34) * CAST_TIME[slot];
     this.bufferedCast = null;
     const feel = e.spell;
     const power = Math.round(feel.power * this.damageScale() * this.rankPower(id));
@@ -3191,7 +3201,7 @@ export class Game {
   // the stall, so a bag can be sorted without a wisp at your ear.
   nearStall(pad = 6.5) {
     for (const s of SHOPS) {
-      if (dist2(this.player.pos.x, this.player.pos.z, s.x, s.z) < pad * pad) return true;
+      if (dist2(this.player.pos.x, this.player.pos.z, s.x, s.z) < pad) return true;
     }
     return false;
   }
