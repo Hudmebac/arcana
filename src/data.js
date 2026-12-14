@@ -164,6 +164,15 @@ export const REGIONS = {
 // The regions beyond the forest, in the order the story points to them.
 export const OUTER_REGIONS = ["marsh", "ember", "caverns", "shore", "starfall", "frost", "sunken", "citadel", "zenith"];
 
+// Food and bandages rise with the land they are used in. A cloth that saves
+// you in the forest is a scratch in the Zenith, so the same bandage mends
+// more the deeper the road goes. The scale follows the level a land asks for:
+// ×1 in the forest, about ×2.2 in Frostveil, ×2.9 in the Zenith.
+export function healScale(regionId) {
+  const r = REGIONS[regionId] || REGIONS.forest;
+  return 1 + Math.max(0, (r.reqLevel || 1) - 1) * 0.06;
+}
+
 // Spell training: crystals buy ranks, ranks cut through armour.
 export const SPELL_RANKS = {
   max: 3,
@@ -889,12 +898,12 @@ export const CONTRACTS = [
   { id: "cz2", region: "zenith", label: "Scoop 8 starlight crusts", goal: { type: "gather", item: "starforged", count: 8 }, reward: { crystals: 100, xp: 500, mats: { rimecore: 3 } } },
 ];
 
-export function itemSummary(it) {
+export function itemSummary(it, heal = 1) {
   if (!it) return "";
   const u = it.use, m = it.mods;
   if (u) {
     const bits = [];
-    if (u.heal) bits.push(`Heals ${u.heal} health`);
+    if (u.heal) bits.push(`Heals ${Math.round(u.heal * heal)} health`);
     if (u.mana) bits.push(`Restores ${u.mana} mana`);
     if (u.stamina) bits.push("Fills stamina");
     if (u.buff) bits.push(`+${Math.round(u.buff.power * 100)}% spell power for ${u.buff.time} s`);

@@ -767,6 +767,7 @@ export class UI {
     const bag = state.bag || [];
     const cap = state.bagSlots || BAG.base;
     const gear = state.gear || {};
+    const heal = state.healScale || 1;
     const total = gearTotals(gear);
     const mats = state.materials || {};
     const pouchItems = MATERIAL_ORDER.map((id) => {
@@ -780,7 +781,7 @@ export class UI {
           <div>
             <div class="kicker">What you carry</div>
             <h2 class="screen-title">Bag</h2>
-            <p class="subtitle" style="margin-top:10px">Room for <b>${cap} kinds</b> of thing. Each kind stacks up to ${BAG.stack}. Shops buy back what you no longer need.</p>
+            <p class="subtitle" style="margin-top:10px">Room for <b>${cap} kinds</b> of thing. Each kind stacks up to ${BAG.stack}. Shops buy back what you no longer need. Food and bandages mend <b>×${heal.toFixed(1)}</b> here, since this land hits hard.</p>
           </div>
           <button class="close-x" data-act="close" aria-label="Close bag">✕</button>
         </div>
@@ -794,7 +795,7 @@ export class UI {
         <div class="gear-row">${GEAR_SLOTS.map((s) => gearCard(s, gear[s.id])).join("")}</div>
         <div class="field-label" style="margin-top:26px">Inside the bag</div>
         <div class="item-list">
-          ${bag.length ? bag.map((row) => bagRow(row)).join("") : `<div class="cust-note">The bag is empty. Bandages and food keep a mage standing; treasure chests and shops fill it quickly.</div>`}
+          ${bag.length ? bag.map((row) => bagRow(row, { heal })).join("") : `<div class="cust-note">The bag is empty. Bandages and food keep a mage standing; treasure chests and shops fill it quickly.</div>`}
         </div>
         <div class="field-label" style="margin-top:26px">Pouch</div>
         <div class="craft-pouch">${pouchItems}</div>
@@ -873,6 +874,7 @@ export class UI {
     const cap = state.bagSlots || BAG.base;
     const gold = state.crystals ?? 0;
     const region = REGIONS[shop.region] || REGIONS.forest;
+    const heal = state.healScale || 1;
     const full = bag.length >= cap;
     el.innerHTML = `
       <div class="shop-wrap">
@@ -893,13 +895,13 @@ export class UI {
           <div>
             <div class="field-label">For sale</div>
             <div class="item-list">
-              ${shop.stock.map((id) => stockRow(ITEMS[id], gold, full)).join("")}
+              ${shop.stock.map((id) => stockRow(ITEMS[id], gold, full, heal)).join("")}
             </div>
           </div>
           <div>
             <div class="field-label">Your bag</div>
             <div class="item-list">
-              ${bag.length ? bag.map((row) => bagRow(row, { sell: true })).join("") : `<div class="cust-note">Nothing to sell. Treasure and spare gear all find a price here.</div>`}
+              ${bag.length ? bag.map((row) => bagRow(row, { sell: true, heal })).join("") : `<div class="cust-note">Nothing to sell. Treasure and spare gear all find a price here.</div>`}
             </div>
           </div>
         </div>
@@ -1348,13 +1350,13 @@ function bagRow(row, opts = {}) {
     <div class="item-body">
       <h4>${escapeHtml(it.name)}${row.n > 1 ? `<span class="item-count">× ${row.n}</span>` : ""}</h4>
       <div class="item-meta">${kind}</div>
-      <p>${escapeHtml(itemSummary(it))}. ${escapeHtml(it.desc)}</p>
+      <p>${escapeHtml(itemSummary(it, opts.heal || 1))}. ${escapeHtml(it.desc)}</p>
     </div>
     <div class="item-actions">${actions.join("")}</div>
   </article>`;
 }
 
-function stockRow(it, gold, bagFull) {
+function stockRow(it, gold, bagFull, heal = 1) {
   if (!it) return "";
   const poor = gold < it.price;
   return `<article class="item-row shop-row">
@@ -1362,7 +1364,7 @@ function stockRow(it, gold, bagFull) {
     <div class="item-body">
       <h4>${escapeHtml(it.name)}</h4>
       <div class="item-meta">${it.slot === it.kind ? it.kind : it.slot ? `${it.kind} · ${it.slot}` : it.kind} · ${it.price} crystals</div>
-      <p>${escapeHtml(itemSummary(it))}. ${escapeHtml(it.desc)}</p>
+      <p>${escapeHtml(itemSummary(it, heal))}. ${escapeHtml(it.desc)}</p>
     </div>
     <div class="item-actions">
       <button class="btn tiny ${poor || bagFull ? "ghost" : ""}" data-act="buyItem" data-item="${it.id}" title="${poor ? "Not enough crystals" : bagFull ? "Your bag is full" : "Buy"}">Buy</button>

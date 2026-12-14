@@ -7,7 +7,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import {
   SAVE_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
   ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
-  OUTER_REGIONS, JOURNEYS, SIGILS, ITEMS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary,
+  OUTER_REGIONS, JOURNEYS, SIGILS, ITEMS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary, healScale,
   DIFFICULTY, TRIALS, MATERIALS, NODE_KINDS, RECIPES, CONTRACTS, SUBBOSSES, ENEMY_DROPS,
 } from "./data.js";
 import {
@@ -3789,6 +3789,7 @@ export class Game {
   bagState() {
     return {
       ...this.uiState(),
+      healScale: this.healScale(),
       bag: (this.state.bag || []).map((r) => ({ ...r })),
       bagSlots: this.bagCapacity(),
       gear: { ...this.state.gear },
@@ -3840,7 +3841,8 @@ export class Game {
     if (!item || !item.use || this.player.hp <= 0) return;
     if (!this.bagCount(id)) return;
     this.bagRemove(id, 1);
-    if (item.use.heal) this.healPlayer(item.use.heal);
+    // Food and bandages mend more in the deep lands, where foes hit harder.
+    if (item.use.heal) this.healPlayer(Math.round(item.use.heal * this.healScale()));
     if (item.use.mana) {
       this.player.mana = Math.min(this.player.maxMana, this.player.mana + item.use.mana);
       this.fx.heal(this.player.pos.clone().add(V(0, 0.6, 0)), 0x9fe8ff, 1.8);
@@ -3851,7 +3853,7 @@ export class Game {
       this.player.emberBuffPower = item.use.buff.power;
     }
     this.audio.ui();
-    this.ui.toast(`Used <b>${item.name}</b>. ${itemSummary(item)}`);
+    this.ui.toast(`Used <b>${item.name}</b>. ${itemSummary(item, this.healScale())}`);
     this.updateVitals();
     this.save();
     this.refreshBagScreen();
@@ -4067,6 +4069,9 @@ export class Game {
     if (this.player.hp <= 0) this.die();
     else this.save();
   }
+
+  // How much more food and bandages mend in the land the mage stands in.
+  healScale() { return healScale(this.region); }
 
   healPlayer(amount, showText = true) {
     if (amount <= 0) return;

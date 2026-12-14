@@ -116,8 +116,8 @@ Press `B` for the bag. It holds 12 kinds of thing at the start, and each kind st
 
 | Kind | What it does |
 | --- | --- |
-| Bandage | Heals 30 health. `R` uses one in a hurry |
-| Trail Ration | Heals 12 health and fills stamina |
+| Bandage | Heals 30 health in the forest, more in deeper lands. `R` uses one in a hurry |
+| Trail Ration | Heals 12 health in the forest, more in deeper lands, and fills stamina |
 | Moon Tea | Restores 40 mana |
 | Ember Tonic | Heals 15 and raises spell power by 25% for 30 s |
 | Weapon | Staff or rod: +8%, +16%, +26% or +34% spell power |
@@ -125,6 +125,8 @@ Press `B` for the bag. It holds 12 kinds of thing at the start, and each kind st
 | Jewellery | Charm or ring: mana, mana a second, or a small spell bonus |
 
 Three slots are worn at once: weapon, armour and jewellery. Every item in the bag can be used, equipped or dropped, and every shop buys it back at 40% of its price.
+
+**Food and bandages rise with the land.** A bandage mends 30 in the forest, about 66 in Frostveil Pass, 73 in the Sunken Court, 80 in the Ashen Citadel and 88 in Radiant Zenith. The bag shows the number for the land you stand in, so healing keeps up with the blows of the road.
 
 ### Trading posts and treasure
 
