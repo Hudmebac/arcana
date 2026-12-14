@@ -874,16 +874,18 @@ export const RECIPES = [
 // ---------------- bounties of the deep roads ----------------
 // One named keeper per land. It stays where it is put until someone takes it
 // down, then it returns after a while so the road can be walked again.
-// Health here is measured, not guessed: about twenty-four seconds of steady
+// Health here is measured, not guessed: about twenty-five seconds of steady
 // casting at the level the land opens with trained spells. The longer cast
 // times took the old numbers to thirty-two seconds, so they came down by a
-// quarter. They replace the journey bounty, so there is one keeper and not two.
+// quarter. Each keeper is timed in its own land, because damage grows with
+// level: the Drowned King ran eight seconds long and came down again.
+// They replace the journey bounty, so there is one keeper and not two.
 // Two keepers to a deep land: the named one that leaves a relic, and a lesser
 // one that only pays crystals. Both return quickly, so a road is never quiet.
 export const SUBBOSSES = [
   { id: "rimewarden", region: "frost", enemy: "frostling", name: "The Rimewarden", x: 176, z: 140, hp: 2850, drop: "rimeStave" },
   { id: "hoarfrost", region: "frost", enemy: "frostling", name: "The Hoarfrost Sentinel", x: 146, z: 186, hp: 1575, drop: null },
-  { id: "drownedking", region: "sunken", enemy: "revenant", name: "The Drowned King", x: -148, z: 112, hp: 3450, drop: "courtMail" },
+  { id: "drownedking", region: "sunken", enemy: "revenant", name: "The Drowned King", x: -148, z: 112, hp: 3050, drop: "courtMail" },
   { id: "mourningknight", region: "sunken", enemy: "revenant", name: "The Mourning Knight", x: -168, z: 152, hp: 1800, drop: null },
   { id: "ashlord", region: "citadel", enemy: "ironwarden", name: "The Ashen Lord", x: 156, z: -186, hp: 3450, drop: "ashenPlate" },
   { id: "forgewarden", region: "citadel", enemy: "ironwarden", name: "The Forge Warden", x: 120, z: -212, hp: 1875, drop: null },
