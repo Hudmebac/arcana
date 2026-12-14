@@ -41,10 +41,20 @@ export class FX {
   constructor(scene) {
     this.scene = scene;
     this.items = [];
-    this.lights = [];
     this.group = new THREE.Group();
     this.group.frustumCulled = false;
     scene.add(this.group);
+    /* Three fixed lights, reused by every flash. Adding and removing lights
+       changes the light count, which makes Three.js rebuild every scene
+       shader mid-fight. That caused a long first-frame hitch on a nova. */
+    this.pool = [];
+    for (let i = 0; i < 3; i++) {
+      const light = new THREE.PointLight(0xffffff, 0, 1, 2);
+      light.position.set(0, -999, 0);
+      this.group.add(light);
+      this.pool.push({ light, t: 0, ttl: 0, peak: 0 });
+    }
+    this.poolNext = 0;
   }
 
   add(item) { this.items.push(item); return item; }
@@ -58,16 +68,19 @@ export class FX {
   }
 
   flash(pos, color, size = 3, duration = 0.28, intensity = 6) {
-    const light = new THREE.PointLight(color, intensity, size * 7, 2);
-    light.position.copy(pos);
-    this.group.add(light);
-    this.lights.push({ light, t: 0, ttl: duration, intensity });
+    const slot = this.pool[this.poolNext];
+    this.poolNext = (this.poolNext + 1) % this.pool.length;
+    slot.light.color.set(color);
+    slot.light.position.copy(pos);
+    slot.light.distance = size * 7;
+    slot.light.intensity = intensity;
+    slot.t = 0; slot.ttl = duration; slot.peak = intensity;
   }
 
   /** Expanding ground ring: a soft glow inside a bright leading edge. */
-  ring(pos, color, radius = 4, duration = 0.55, tilt = false) {
+  ring(pos, color, radius = 4, duration = 0.55, tilt = false, opacity = 0.8) {
     const mat = new THREE.MeshBasicMaterial({
-      map: ringTexture(), color, transparent: true, opacity: 0.9,
+      map: ringTexture(), color, transparent: true, opacity,
       blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
     });
     const mesh = new THREE.Mesh(UNIT_PLANE, mat);
@@ -86,7 +99,7 @@ export class FX {
         const e = 1 - Math.pow(1 - k, 2.1);
         mesh.scale.setScalar(full * (0.3 + e * 0.7));
         mesh.rotation.z += spin * dt;
-        mat.opacity = 0.9 * (1 - k * k) * (0.7 + 0.3 * (1 - e));
+        mat.opacity = opacity * (1 - k * k) * (0.7 + 0.3 * (1 - e));
       },
       dispose() { mat.dispose(); mesh.removeFromParent(); },
     };
@@ -182,7 +195,7 @@ export class FX {
     this.ring(pos, color, 2.2 * scale, 0.5);
     this.burst(pos, color, crit ? 30 : 16, 5 * scale, 0.2 * scale);
     // Soft core flash.
-    const sprite = softSprite(color, 2.4 * scale, 1);
+    const sprite = softSprite(color, 2.4 * scale, 0.8);
     sprite.position.copy(pos);
     this.group.add(sprite);
     // Two crossed sparks, so the hit reads from any angle.
@@ -204,7 +217,7 @@ export class FX {
         this.t += dt;
         const k = this.t / this.ttl;
         sprite.scale.setScalar(2.4 * scale * (1 + k * 2.4));
-        sprite.material.opacity = 1 - k;
+        sprite.material.opacity = 0.8 * (1 - k);
         spark.scale.y = 3.2 * scale * (1 + k * 0.8);
         sparkMat.opacity = 0.8 * (1 - k);
         spark2.scale.y = 2.4 * scale * (1 + k * 1.1);
@@ -215,16 +228,18 @@ export class FX {
         sprite.removeFromParent(); spark.removeFromParent(); spark2.removeFromParent();
       },
     });
-    this.flash(pos, color, 3.4 * scale, 0.24, 5 * scale);
+    this.flash(pos, color, 3.4 * scale, 0.22, 3.4 * scale);
   }
 
   nova(pos, color, radius = 6, secondary = null) {
     this.ring(pos, color, radius, 0.7);
     if (secondary) this.ring(pos, secondary, radius * 0.72, 0.55);
-    // A second, vertical ring lifts off the ground and reads as a wall of light.
-    this.ring(pos.clone().setY(pos.y + 1.4), color, radius * 0.8, 0.8, true);
+    // A second ring sits just above the ground and widens with the wave. A
+    // vertical ring faced the camera from behind the mage and washed the
+    // screen with a pale disc, so this one stays flat.
+    this.ring(pos.clone().setY(pos.y + 1.25), color, radius * 0.85, 0.8, false, 0.42);
     this.burst(pos.clone().setY(pos.y + 1), color, 46, radius * 1.6, 0.28);
-    const core = softSprite(color, radius * 0.7, 0.85);
+    const core = softSprite(color, radius * 0.7, 0.45);
     core.position.copy(pos).add(V(0, 1, 0));
     this.group.add(core);
     this.add({
@@ -233,11 +248,11 @@ export class FX {
         this.t += dt;
         const k = this.t / this.ttl;
         core.scale.setScalar(radius * 0.7 * (1 + k * 1.5));
-        core.material.opacity = 0.85 * (1 - k);
+        core.material.opacity = 0.45 * (1 - k);
       },
       dispose() { core.material.dispose(); core.removeFromParent(); },
     });
-    this.flash(pos.clone().setY(pos.y + 1), color, radius, 0.5, 16);
+    this.flash(pos.clone().setY(pos.y + 1), color, radius, 0.4, 8);
   }
 
   shield(target, color, radius = 1.5, duration = 8) {
@@ -546,17 +561,13 @@ export class FX {
         this.items.splice(i, 1);
       }
     }
-    for (let i = this.lights.length - 1; i >= 0; i--) {
-      const l = this.lights[i];
+    for (const l of this.pool) {
+      if (l.ttl <= 0) continue;
       l.t += dt;
       const k = l.t / l.ttl;
+      if (k >= 1) { l.ttl = 0; l.light.intensity = 0; continue; }
       // Fall off fast at first, then linger a moment: a softer, warmer pop.
-      l.light.intensity = l.intensity * Math.pow(Math.max(0, 1 - k), 1.7);
-      if (l.t >= l.ttl) {
-        this.group.remove(l.light);
-        l.light.dispose();
-        this.lights.splice(i, 1);
-      }
+      l.light.intensity = l.peak * Math.pow(1 - k, 1.7);
     }
   }
 }
