@@ -158,6 +158,7 @@ export class Game {
     this.setupScene();
     this.bindUI();
     this.bindInput();
+    this.bindLeaveSave();
     this.resize();
     window.addEventListener("resize", () => this.resize());
     this.showTitleScene();
@@ -198,6 +199,27 @@ export class Game {
       localStorage.setItem(SAVE_KEY, JSON.stringify({ ...this.state, savedAt: Date.now() }));
       this.saved = { ...this.state };
     } catch { /* storage full or blocked */ }
+  }
+
+  // A quiet autosave while you walk. No toast, no sound. It only writes when
+  // you have moved a step, so standing still does not touch the disk.
+  autosaveTick(dt) {
+    this.autosaveT = (this.autosaveT || 0) + dt;
+    if (this.autosaveT < 15) return;
+    this.autosaveT = 0;
+    if (!this.state || this.player.hp <= 0) return;
+    const last = this.saved?.pos;
+    if (last && dist2(last.x, last.z, this.player.pos.x, this.player.pos.z) < 1) return;
+    this.save();
+  }
+
+  // Closing the tab or hiding the page is the moment the spot can be lost.
+  bindLeaveSave() {
+    const keep = () => {
+      if (this.mode === "play" || this.mode === "paused" || this.mode === "cinematic") this.save();
+    };
+    window.addEventListener("pagehide", keep);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) keep(); });
   }
 
   setupRenderer() {
@@ -1133,6 +1155,7 @@ export class Game {
       dt *= 0.2;
     }
     this.time += dt;
+    if (this.mode === "play") this.autosaveTick(dt);
     if (this.mode === "play") this.updatePlay(dt);
     else if (this.mode === "cinematic") this.updateCinematic(dt);
     else if (this.mode === "title") this.updateTitle(dt);

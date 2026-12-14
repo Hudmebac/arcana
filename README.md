@@ -116,7 +116,7 @@ Terragorn, Guardian of Earth, fights you from inside a bad dream. You break the 
 - A spirit wolf companion that fights beside you and cannot fall.
 - A codex and a map that fill in as you explore.
 - Fast travel: open the map, then jump to the ward or the trader of any region you have opened.
-- The save keeps your last spot, so **Continue** puts you back there, not at the shrine.
+- The save keeps your last spot, so **Continue** puts you back there, not at the shrine. It saves quietly while you walk, so closing the tab keeps your place.
 - Shrines that heal you and clear burns.
 - Six regions, six trading posts and eighteen treasure chests.
 - Three regional quest lines with nine steps and three bounty elites.
