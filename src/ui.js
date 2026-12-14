@@ -3,6 +3,7 @@ import {
   ELEMENTS, FUSIONS, fusionFor, QUEST_STAGES, BESTIARY, LORE, STORY,
   HAIR_COLORS, HAIR_STYLES, ROBES, TRIMS, SKIN_TONES, ORIGINS, lookColors, REGION,
   SPELL_RANKS, REGIONS, OUTER_REGIONS, JOURNEYS, SIGILS, SIGIL_ORDER,
+  ITEMS, GEAR_SLOTS, BAG, itemSummary,
 } from "./data.js";
 
 const svg = (inner, w = 24) => `<svg viewBox="0 0 ${w} ${w}" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
@@ -32,6 +33,14 @@ const ICONS = {
   lock: svg('<rect x="5" y="10.4" width="14" height="10" rx="1.6"/><path d="M8.4 10.4V7.8a3.6 3.6 0 0 1 7.2 0v2.6"/>'),
   arrow: svg('<path d="M4 12h15M13.6 5.8 20 12l-6.4 6.2"/>'),
   heart: svg('<path d="M12 20.4S3.6 15 3.6 9.2a4.6 4.6 0 0 1 8.4-2.6 4.6 4.6 0 0 1 8.4 2.6c0 5.8-8.4 11.2-8.4 11.2Z"/>'),
+  bag: svg('<path d="M5.4 8.6h13.2l-1 11H6.4l-1-11Z"/><path d="M8.6 8.6V7a3.4 3.4 0 0 1 6.8 0v1.6"/><path d="M9.4 12.2h5.2"/>'),
+  shop: svg('<path d="M3 9.4 5.2 4h13.6L21 9.4"/><path d="M3 9.4c0 1.5 1.2 2.6 2.7 2.6S8.4 10.9 8.4 9.4c0 1.5 1.2 2.6 2.7 2.6s2.7-1.1 2.7-2.6c0 1.5 1.2 2.6 2.7 2.6s2.7-1.1 2.7-2.6"/><path d="M5 12v8h14v-8M10 20v-4.4h4V20"/>'),
+  chest: svg('<rect x="3.4" y="9.6" width="17.2" height="9.8" rx="1.2"/><path d="M3.4 13.4h17.2M9.4 9.6V7.2a2.6 2.6 0 0 1 5.2 0v2.4"/><circle cx="12" cy="15.6" r="1.1"/>'),
+  bandage: svg('<rect x="3.2" y="8.6" width="17.6" height="6.8" rx="3.4" transform="rotate(-18 12 12)"/><path d="M8.4 9.6 15.6 14.4M11 8.2l2.4 7.6"/>'),
+  food: svg('<path d="M4.4 15.4c0-4 3.4-6.8 7.6-6.8s7.6 2.8 7.6 6.8c0 1.6-1.2 2.6-2.8 2.6H7.2c-1.6 0-2.8-1-2.8-2.6Z"/><path d="M7.4 8.6c1-2 2.6-3 4.6-3s3.6 1 4.6 3M6 11.4l11 3.2"/>'),
+  flask: svg('<path d="M9.4 3.4h5.2M10.4 3.4v4.4L6 16a3 3 0 0 0 2.7 4.4h6.6A3 3 0 0 0 18 16l-4.4-8.2V3.4"/><path d="M7.6 14.4h8.8"/>'),
+  armour: svg('<path d="M12 2.8 19.6 6v6.2c0 4.2-3.2 7-7.6 9-4.4-2-7.6-4.8-7.6-9V6L12 2.8Z"/><path d="M12 8.2v7.6M8.8 12h6.4"/>'),
+  ring: svg('<circle cx="12" cy="14.4" r="5.4"/><path d="m9.4 8.4 2.6-4.4 2.6 4.4"/><circle cx="12" cy="14.4" r="1.4"/>'),
 };
 
 export class UI {
@@ -89,6 +98,7 @@ export class UI {
       <div class="area" id="hud-area"><span class="aname"></span><span class="asub"></span></div>
       <div class="hud-tools">
         <div class="crystals">${ICONS.crystal}<span id="hud-crystals">0</span></div>
+        <button class="orb-btn bag-btn" data-act="bag" title="Bag (B)" aria-label="Open bag">${ICONS.bag}<span class="bag-count" id="hud-bag">0</span></button>
         <button class="orb-btn" data-act="codex" title="Codex (C)" aria-label="Open codex">${ICONS.book}</button>
         <button class="orb-btn" data-act="map" title="Map (M)" aria-label="Open map">${ICONS.map}</button>
         <button class="orb-btn" data-act="journeys" title="Journeys (J)" aria-label="Open journeys">${ICONS.scroll}</button>
@@ -115,6 +125,7 @@ export class UI {
       hpText: this.hudEl.querySelector("#hud-hp-text"),
       mana: this.hudEl.querySelector("#hud-mana"),
       crystals: this.hudEl.querySelector("#hud-crystals"),
+      bag: this.hudEl.querySelector("#hud-bag"),
       quest: this.hudEl.querySelector("#hud-quest"),
       journey: this.hudEl.querySelector("#hud-journey"),
       riposte: this.hudEl.querySelector("#hud-riposte"),
@@ -147,6 +158,14 @@ export class UI {
     c.stamina.style.width = `${Math.max(0, Math.min(100, s.stamina))}%`;
     c.crystals.textContent = s.crystals;
     this.vignetteEl.classList.toggle("low", s.hp / s.maxHp < 0.3 && s.hp > 0);
+  }
+
+  setBag(used, capacity) {
+    const c = this.hudCache;
+    if (!c || !c.bag) return;
+    c.bag.textContent = used;
+    c.bag.parentElement.title = `Bag (B) · ${used} / ${capacity} kinds`;
+    c.bag.parentElement.classList.toggle("full", used >= capacity);
   }
 
   setQuest(stageIndex, info = {}) {
@@ -680,6 +699,110 @@ export class UI {
     this.showScreen("journal");
   }
 
+  /* ---------------- bag ---------------- */
+  openBag(state) {
+    this.savedState = state;
+    this.root.querySelectorAll('.screen[data-screen="bag"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen dim";
+    el.dataset.screen = "bag";
+    const bag = state.bag || [];
+    const cap = state.bagSlots || BAG.base;
+    const gear = state.gear || {};
+    const total = gearTotals(gear);
+    el.innerHTML = `
+      <div class="bag-wrap">
+        <div class="screen-head">
+          <div>
+            <div class="kicker">What you carry</div>
+            <h2 class="screen-title">Bag</h2>
+            <p class="subtitle" style="margin-top:10px">Room for <b>${cap} kinds</b> of thing. Each kind stacks up to ${BAG.stack}. Shops buy back what you no longer need.</p>
+          </div>
+          <button class="close-x" data-act="close" aria-label="Close bag">✕</button>
+        </div>
+        <div class="bag-top">
+          <div class="bag-stat"><span>Crystals</span><b>${state.crystals ?? 0}</b></div>
+          <div class="bag-stat"><span>Space</span><b>${bag.length} / ${cap}</b></div>
+          <div class="bag-stat"><span>Spell power</span><b>${total.power ? `+${Math.round(total.power * 100)}%` : "—"}</b></div>
+          <div class="bag-stat"><span>Quick heal</span><b>R</b></div>
+        </div>
+        <div class="field-label">Worn</div>
+        <div class="gear-row">${GEAR_SLOTS.map((s) => gearCard(s, gear[s.id])).join("")}</div>
+        <div class="field-label" style="margin-top:26px">Inside the bag</div>
+        <div class="item-list">
+          ${bag.length ? bag.map((row) => bagRow(row)).join("") : `<div class="cust-note">The bag is empty. Bandages and food keep a mage standing; treasure chests and shops fill it quickly.</div>`}
+        </div>
+        <div class="bag-foot">
+          <div class="cust-note">Chests hide in every region. A gold shine on the ground means someone left something behind.</div>
+          ${state.bagCost !== null && state.bagCost !== undefined
+            ? `<button class="btn small ${(state.crystals ?? 0) < state.bagCost ? "ghost" : ""}" data-act="buyBagSlots">More space · ${state.bagCost} crystals</button>`
+            : `<span class="cust-note">The bag cannot grow further.</span>`}
+        </div>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("bag");
+    this.showHUD(true);
+  }
+
+  /* ---------------- shops ---------------- */
+  openShop(state) {
+    this.savedState = state;
+    this.root.querySelectorAll('.screen[data-screen="shop"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen dim";
+    el.dataset.screen = "shop";
+    const shop = state.shop || { name: "Trader", blurb: "", stock: [], region: "forest" };
+    const bag = state.bag || [];
+    const cap = state.bagSlots || BAG.base;
+    const gold = state.crystals ?? 0;
+    const region = REGIONS[shop.region] || REGIONS.forest;
+    const full = bag.length >= cap;
+    el.innerHTML = `
+      <div class="shop-wrap">
+        <div class="screen-head">
+          <div>
+            <div class="kicker">${escapeHtml(region.name)} · Trading post</div>
+            <h2 class="screen-title">${escapeHtml(shop.name)}</h2>
+            <p class="subtitle" style="margin-top:10px">${escapeHtml(shop.blurb)}</p>
+          </div>
+          <button class="close-x" data-act="close" aria-label="Close shop">✕</button>
+        </div>
+        <div class="bag-top">
+          <div class="bag-stat"><span>Crystals</span><b>${gold}</b></div>
+          <div class="bag-stat"><span>Bag space</span><b>${bag.length} / ${cap}</b></div>
+          <div class="bag-stat"><span>Sells for</span><b>40%</b></div>
+        </div>
+        <div class="shop-cols">
+          <div>
+            <div class="field-label">For sale</div>
+            <div class="item-list">
+              ${shop.stock.map((id) => stockRow(ITEMS[id], gold, full)).join("")}
+            </div>
+          </div>
+          <div>
+            <div class="field-label">Your bag</div>
+            <div class="item-list">
+              ${bag.length ? bag.map((row) => bagRow(row, { sell: true })).join("") : `<div class="cust-note">Nothing to sell. Treasure and spare gear all find a price here.</div>`}
+            </div>
+          </div>
+        </div>
+        <div class="shop-upgrade">
+          <div>
+            <div class="field-label">Bigger bag</div>
+            <div class="cust-note" style="margin-top:6px">Each purchase adds ${BAG.step} more kinds of thing, up to ${BAG.max}.</div>
+          </div>
+          ${state.bagCost !== null && state.bagCost !== undefined
+            ? `<button class="btn small ${gold < state.bagCost ? "ghost" : ""}" data-act="buyBagSlots">Add ${BAG.step} slots · ${state.bagCost} crystals</button>`
+            : `<span class="cust-note">The bag is as big as it goes.</span>`}
+        </div>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("shop");
+    this.showHUD(true);
+  }
+
   /* ---------------- pause ---------------- */
   openPause(state) {
     this.root.querySelectorAll('.screen[data-screen="pause"]').forEach((n) => n.remove());
@@ -754,6 +877,7 @@ export class UI {
           <div class="control"><kbd>Tab</kbd> Lock on / next target</div>
           <div class="control"><kbd>MMB</kbd> Lock / release</div>
           <div class="control"><kbd>E</kbd> Interact / cleanse</div>
+          <div class="control"><kbd>B</kbd> Bag &nbsp; <kbd>R</kbd> Quick heal</div>
           <div class="control"><kbd>C</kbd> Codex &nbsp; <kbd>M</kbd> Map &nbsp; <kbd>J</kbd> Journeys</div>
         </div>
 
@@ -1006,6 +1130,65 @@ function marker(label, pos, kind) {
 
 function mapRow(label, done, state) {
   return `<div class="map-item"><span class="dotmark ${done ? "on" : ""}"></span><span class="mitem">${label}</span><span class="mstate">${state}</span></div>`;
+}
+
+function gearTotals(gear) {
+  const t = { power: 0, maxHp: 0, maxMana: 0, resist: 0 };
+  for (const s of GEAR_SLOTS) {
+    const it = ITEMS[gear && gear[s.id]];
+    if (!it || !it.mods) continue;
+    for (const k in t) if (it.mods[k]) t[k] += it.mods[k];
+  }
+  return t;
+}
+
+function gearCard(slot, id) {
+  const it = ITEMS[id];
+  return `<div class="gear-card ${it ? "on" : ""}">
+    <div class="item-glyph">${ICONS[it ? it.glyph : slot.id] || ICONS.spark}</div>
+    <div class="gear-body">
+      <div class="item-meta">${slot.name}</div>
+      <h4>${it ? escapeHtml(it.name) : "Empty"}</h4>
+      <p>${it ? escapeHtml(itemSummary(it)) : escapeHtml(slot.note)}</p>
+      ${it ? `<button class="btn tiny ghost" data-act="unequipItem" data-slot="${slot.id}">Remove</button>` : ""}
+    </div>
+  </div>`;
+}
+
+function bagRow(row, opts = {}) {
+  const it = ITEMS[row.id];
+  if (!it) return "";
+  const actions = [];
+  if (opts.sell) actions.push(`<button class="btn tiny" data-act="sellItem" data-item="${it.id}">Sell · ${it.sale}</button>`);
+  if (it.use) actions.push(`<button class="btn tiny" data-act="useItem" data-item="${it.id}">Use</button>`);
+  if (it.slot) actions.push(`<button class="btn tiny" data-act="equipItem" data-item="${it.id}">Equip</button>`);
+  if (!opts.sell) actions.push(`<button class="btn tiny ghost" data-act="dropItem" data-item="${it.id}">Drop</button>`);
+  const kind = it.slot ? `${it.slot} · gear` : "food & drink";
+  return `<article class="item-row ${it.slot ? "gear" : ""}">
+    <div class="item-glyph">${ICONS[it.glyph] || ICONS.spark}</div>
+    <div class="item-body">
+      <h4>${escapeHtml(it.name)}${row.n > 1 ? `<span class="item-count">× ${row.n}</span>` : ""}</h4>
+      <div class="item-meta">${kind}</div>
+      <p>${escapeHtml(itemSummary(it))}. ${escapeHtml(it.desc)}</p>
+    </div>
+    <div class="item-actions">${actions.join("")}</div>
+  </article>`;
+}
+
+function stockRow(it, gold, bagFull) {
+  if (!it) return "";
+  const poor = gold < it.price;
+  return `<article class="item-row shop-row">
+    <div class="item-glyph">${ICONS[it.glyph] || ICONS.spark}</div>
+    <div class="item-body">
+      <h4>${escapeHtml(it.name)}</h4>
+      <div class="item-meta">${it.slot === it.kind ? it.kind : it.slot ? `${it.kind} · ${it.slot}` : it.kind} · ${it.price} crystals</div>
+      <p>${escapeHtml(itemSummary(it))}. ${escapeHtml(it.desc)}</p>
+    </div>
+    <div class="item-actions">
+      <button class="btn tiny ${poor || bagFull ? "ghost" : ""}" data-act="buyItem" data-item="${it.id}" title="${poor ? "Not enough crystals" : bagFull ? "Your bag is full" : "Buy"}">Buy</button>
+    </div>
+  </article>`;
 }
 
 function hex(n) { return `#${n.toString(16).padStart(6, "0")}`; }

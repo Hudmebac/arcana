@@ -64,7 +64,7 @@ export const REGIONS = {
     id: "marsh", name: "Gloomroot Marsh", subtitle: "Where the river forgets",
     center: { x: -126, z: 14 }, radius: 74, reqLevel: 4,
     ward: { x: -64, z: 10 },
-    hp: 1.8, dmg: 1.25, xp: 1.6, armor: 0,
+    hp: 1.8, dmg: 1.45, xp: 1.6, armor: 0,
     fog: 0x93a894, fogDensity: 0.0086, sky: 0xa2b7a0,
     skyTop: 0x7a9388, skyMid: 0xa8bda8, skyBottom: 0xd2d8bd, sunOpacity: 0.38,
     hemiSky: 0xc2d8c4, hemiGround: 0x44543e, sun: 0xd9e6c0, sunI: 1.9,
@@ -75,7 +75,7 @@ export const REGIONS = {
     id: "ember", name: "Emberfall Wastes", subtitle: "The sky remembers fire",
     center: { x: 132, z: -28 }, radius: 76, reqLevel: 7,
     ward: { x: 68, z: -10 },
-    hp: 2.6, dmg: 1.5, xp: 2.1, armor: 6,
+    hp: 2.6, dmg: 1.8, xp: 2.1, armor: 6,
     fog: 0xd6b49c, fogDensity: 0.0064, sky: 0xd8bda8,
     skyTop: 0x8a5946, skyMid: 0xd0b1a0, skyBottom: 0xf3cfa2, sunOpacity: 0.72,
     hemiSky: 0xffd8b8, hemiGround: 0x60443a, sun: 0xffc890, sunI: 2.1,
@@ -86,17 +86,39 @@ export const REGIONS = {
     id: "caverns", name: "Crystal Caverns", subtitle: "The deep answering light",
     center: { x: 0, z: -226 }, radius: 72, reqLevel: 11,
     ward: { x: 0, z: -162 },
-    hp: 3.6, dmg: 1.7, xp: 2.8, armor: 14,
+    hp: 3.6, dmg: 2.05, xp: 2.8, armor: 14,
     fog: 0x8fb2c4, fogDensity: 0.0092, sky: 0x5f7d98,
     skyTop: 0x1b2b3d, skyMid: 0x44657c, skyBottom: 0x93b7c4, sunOpacity: 0.28,
     hemiSky: 0xbde9ff, hemiGround: 0x34464e, sun: 0xcae8ff, sunI: 1.62,
     enemies: ["shardsentry", "wisp", "shardsentry"], pack: 6,
     blurb: "A cathedral of blue stone, where the light arrives a hundred years late.",
   },
+  shore: {
+    id: "shore", name: "Tidefall Shore", subtitle: "Where the river meets the sea",
+    center: { x: 6, z: 152 }, radius: 68, reqLevel: 14,
+    ward: { x: 0, z: 82 },
+    hp: 3.0, dmg: 1.85, xp: 3.4, armor: 14,
+    fog: 0xd8e2d4, fogDensity: 0.0055, sky: 0xcfe0dc,
+    skyTop: 0x5b8fa8, skyMid: 0xbcd8d4, skyBottom: 0xf6eccf, sunOpacity: 0.68,
+    hemiSky: 0xdff4ff, hemiGround: 0x6a6a58, sun: 0xffeccc, sunI: 2.2,
+    enemies: ["wisp", "fencrawler", "wisp"], pack: 6,
+    blurb: "Pale sand, wreck ribs, and shallow pools that keep the sky for a while.",
+  },
+  starfall: {
+    id: "starfall", name: "Starfall Hollow", subtitle: "Where the sky came down",
+    center: { x: -168, z: -196 }, radius: 64, reqLevel: 17,
+    ward: { x: -96, z: -128 },
+    hp: 3.2, dmg: 2.05, xp: 4.2, armor: 18,
+    fog: 0x9a96c4, fogDensity: 0.0072, sky: 0x6a6c9c,
+    skyTop: 0x1d2140, skyMid: 0x4a4f80, skyBottom: 0xa8b0d0, sunOpacity: 0.3,
+    hemiSky: 0xcfd4ff, hemiGround: 0x3b3a4a, sun: 0xd8dcff, sunI: 1.5,
+    enemies: ["shardsentry", "ashwraith", "shardsentry"], pack: 6,
+    blurb: "A bowl of night-blue stone, full of fallen stars that still remember burning.",
+  },
 };
 
 // The regions beyond the forest, in the order the story points to them.
-export const OUTER_REGIONS = ["marsh", "ember", "caverns"];
+export const OUTER_REGIONS = ["marsh", "ember", "caverns", "shore", "starfall"];
 
 // Spell training: crystals buy ranks, ranks cut through armour.
 export const SPELL_RANKS = {
@@ -104,7 +126,7 @@ export const SPELL_RANKS = {
   cost: [0, 10, 24],           // crystal cost to reach rank 2 / 3
   power: [1, 1.3, 1.65],       // damage multiplier by rank (index 0 = rank 1)
   label: ["I", "II", "III"],
-  armourPierce: 8,             // rank * this is the armour it offsets
+  armourPierce: 11,            // rank * this is the armour it offsets
 };
 
 const F = (a, b) => [a, b].sort((x, y) => ELEMENT_ORDER.indexOf(x) - ELEMENT_ORDER.indexOf(y));
@@ -413,16 +435,16 @@ export const LORE = [
 ];
 
 export const ENEMIES = {
-  blightling: { name: "Blightling", hp: 51, speed: 2.7, damage: 5, radius: 0.55, xp: 6, starlight: 1, reach: 1.2, attackCd: 2.2, color: 0x8a5cff },
-  hound: { name: "Gloom Hound", hp: 88, speed: 4.0, damage: 8, radius: 0.8, xp: 12, starlight: 2, reach: 1.7, attackCd: 2.7, color: 0x9a7cff },
-  wisp: { name: "Thorn Wisp", hp: 44, speed: 2.3, damage: 6, radius: 0.5, xp: 8, starlight: 2, reach: 14, attackCd: 2.8, color: 0xc07cd8 },
+  blightling: { name: "Blightling", hp: 51, speed: 2.7, damage: 6, radius: 0.55, xp: 6, starlight: 1, reach: 1.2, attackCd: 2.2, color: 0x8a5cff },
+  hound: { name: "Gloom Hound", hp: 88, speed: 4.0, damage: 10, radius: 0.8, xp: 12, starlight: 2, reach: 1.7, attackCd: 2.7, color: 0x9a7cff },
+  wisp: { name: "Thorn Wisp", hp: 44, speed: 2.3, damage: 8, radius: 0.5, xp: 8, starlight: 2, reach: 14, attackCd: 2.8, color: 0xc07cd8 },
   // Region enemies. Their region multiplies these further (see REGIONS).
-  fencrawler: { name: "Fen Crawler", hp: 96, speed: 3.3, damage: 9, radius: 0.55, xp: 17, starlight: 2, reach: 1.3, attackCd: 2.0, color: 0x8fd06a },
-  ashwraith: { name: "Ash Wraith", hp: 118, speed: 2.4, damage: 11, radius: 0.6, xp: 24, starlight: 3, reach: 16, attackCd: 2.9, color: 0xff8a4c },
-  shardsentry: { name: "Shard Sentry", hp: 240, speed: 2.1, damage: 15, radius: 0.8, xp: 38, starlight: 4, reach: 2.0, attackCd: 2.5, color: 0x8fd8e8 },
+  fencrawler: { name: "Fen Crawler", hp: 96, speed: 3.3, damage: 12, radius: 0.55, xp: 17, starlight: 2, reach: 1.3, attackCd: 2.0, color: 0x8fd06a },
+  ashwraith: { name: "Ash Wraith", hp: 118, speed: 2.4, damage: 14, radius: 0.6, xp: 24, starlight: 3, reach: 16, attackCd: 2.9, color: 0xff8a4c },
+  shardsentry: { name: "Shard Sentry", hp: 240, speed: 2.1, damage: 19, radius: 0.8, xp: 38, starlight: 4, reach: 2.0, attackCd: 2.5, color: 0x8fd8e8 },
   // Boss health is set against the +50% spell power a level-6 mage carries:
   // a plain 1 / 2 rotation burns it down in about 26 seconds.
-  terragorn: { name: "Terragorn", hp: 1140, speed: 2.0, damage: 22, radius: 3.2, xp: 220, starlight: 30, color: 0x9fd08a },
+  terragorn: { name: "Terragorn", hp: 1140, speed: 2.0, damage: 26, radius: 3.2, xp: 220, starlight: 30, color: 0x9fd08a },
 };
 
 // The forest holds ~717 XP end to end (enemies 84, cleanses 135, brambles 28,
@@ -431,7 +453,8 @@ export const ENEMIES = {
 // content plus a single kill covers 7, and the story plus one marsh pack
 // (155 XP) covers 11. Packs respawn, so a player who skips a fight is never
 // walled in short of the next level.
-export const XP_LEVELS = [0, 30, 80, 145, 210, 270, 350, 450, 570, 700, 850, 1020, 1220];
+export const XP_LEVELS = [0, 30, 80, 145, 210, 270, 350, 450, 570, 700, 850, 1020, 1220,
+  1450, 1700, 1980, 2280, 2600, 2950, 3320];
 
 export const REGION = {
   name: "The Whispering Forest",
@@ -465,7 +488,9 @@ export const JOURNEYS = [
       { label: "Scatter the blightlings in the reeds", goal: { type: "kill", enemy: "blightling", count: 10 } },
       {
         label: "Put down the Bogmaw", goal: { type: "bounty", enemy: "fencrawler", count: 1 },
-        bounty: { name: "The Bogmaw", x: -108, z: 4 },
+        // Bounty health is set by hand: about nine good casts at the level this
+        // road opens, whatever the region's enemy health multiplier is.
+        bounty: { name: "The Bogmaw", x: -108, z: 4, hp: 285 },
       },
     ],
   },
@@ -478,7 +503,7 @@ export const JOURNEYS = [
       { label: "Drive off the gloom hounds", goal: { type: "kill", enemy: "hound", count: 8 } },
       {
         label: "Silence the Cinder Herald", goal: { type: "bounty", enemy: "ashwraith", count: 1 },
-        bounty: { name: "Cinder Herald", x: 112, z: -34 },
+        bounty: { name: "Cinder Herald", x: 112, z: -34, hp: 290 },
       },
     ],
   },
@@ -491,11 +516,161 @@ export const JOURNEYS = [
       { label: "Clear the thorn wisps", goal: { type: "kill", enemy: "wisp", count: 10 } },
       {
         label: "Break the Hollow Sentinel", goal: { type: "bounty", enemy: "shardsentry", count: 1 },
-        bounty: { name: "Hollow Sentinel", x: 0, z: -208 },
+        bounty: { name: "Hollow Sentinel", x: 0, z: -208, hp: 400 },
       },
     ],
   },
 ];
+
+// ---------------- goods, gear & shops ----------------
+// One bag, three worn slots, and one currency: crystals. A shop buys back at
+// 40% of the shelf price, so selling is useful but not a way to get rich.
+export const GEAR_SLOTS = [
+  { id: "weapon", name: "Weapon", note: "A staff or rod. Raises spell power." },
+  { id: "armour", name: "Armour", note: "Robes and mail. Raises health and softens blows." },
+  { id: "trinket", name: "Jewellery", note: "Charms and rings. Raises mana and other gifts." },
+];
+
+export const BAG = { base: 12, step: 6, max: 30, prices: [60, 110, 180], stack: 9 };
+
+function item(id, name, kind, glyph, price, desc, extra = {}) {
+  return { id, name, kind, glyph, price, sale: Math.max(1, Math.round(price * 0.4)), desc, ...extra };
+}
+
+export const ITEMS = {
+  // --- things you use ---
+  bandage: item("bandage", "Linen Bandage", "consumable", "bandage", 8,
+    "Clean cloth and a little green salve. The forest taught Maren this trick.", { use: { heal: 30 } }),
+  ration: item("ration", "Trail Ration", "consumable", "food", 4,
+    "Honey bread and dried berries. Good for the legs as much as the ribs.", { use: { heal: 12, stamina: 100 } }),
+  moonTea: item("moonTea", "Moon Tea", "consumable", "flask", 10,
+    "Cold, sweet, and bright at the edges. It fills the mana you spent.", { use: { mana: 40 } }),
+  emberTonic: item("emberTonic", "Ember Tonic", "consumable", "flask", 16,
+    "Ash-capped and fiery. Your spells bite harder for half a minute.",
+    { use: { heal: 15, buff: { power: 0.25, time: 30 } } }),
+
+  // --- weapons: spell power ---
+  oakStave: item("oakStave", "Oaken Stave", "weapon", "staff", 40,
+    "A young branch that agreed to help. +8% spell power.", { slot: "weapon", mods: { power: 0.08 } }),
+  emberRod: item("emberRod", "Ember Rod", "weapon", "staff", 95,
+    "Blackened ashwood with a coal still warm inside. +16% spell power.", { slot: "weapon", mods: { power: 0.16 } }),
+  crystalStave: item("crystalStave", "Crystal Stave", "weapon", "staff", 170,
+    "A single blue shard, humming on key. +26% spell power.", { slot: "weapon", mods: { power: 0.26 } }),
+  starScepter: item("starScepter", "Starfall Scepter", "weapon", "staff", 0,
+    "A fallen star, still polite enough to be held. +34% spell power.", { slot: "weapon", mods: { power: 0.34 }, treasure: true }),
+
+  // --- armour: health and grit ---
+  travelCoat: item("travelCoat", "Traveller's Coat", "armour", "armour", 45,
+    "Waxed cloth with too many pockets. +15 health, −6% damage taken.",
+    { slot: "armour", mods: { maxHp: 15, resist: 0.06 } }),
+  brambleMail: item("brambleMail", "Bramble Mail", "armour", "armour", 105,
+    "Woven thorn that grew the right way. +30 health, −10% damage taken.",
+    { slot: "armour", mods: { maxHp: 30, resist: 0.10 } }),
+  sentinelPlate: item("sentinelPlate", "Sentinel Plate", "armour", "armour", 180,
+    "Cavern stone, cut thin and kind. +45 health, −15% damage taken.",
+    { slot: "armour", mods: { maxHp: 45, resist: 0.15 } }),
+  tideweave: item("tideweave", "Tideweave Robe", "armour", "armour", 0,
+    "Salt-white cloth that never quite dries. +35 health, −12% damage taken, +15 mana.",
+    { slot: "armour", mods: { maxHp: 35, resist: 0.12, maxMana: 15 }, treasure: true }),
+
+  // --- jewellery: mana and small gifts ---
+  moonCharm: item("moonCharm", "Moon Charm", "trinket", "ring", 50,
+    "A pale pebble on a cord. +20 maximum mana.", { slot: "trinket", mods: { maxMana: 20 } }),
+  emberLocket: item("emberLocket", "Ember Locket", "trinket", "ring", 80,
+    "Warm even when the wind is not. +6 mana every second.", { slot: "trinket", mods: { manaRegen: 6 } }),
+  tidePearl: item("tidePearl", "Tide Pearl", "trinket", "ring", 125,
+    "The sea's slow patience in a shell. +15 maximum mana and +4 mana every second.",
+    { slot: "trinket", mods: { maxMana: 15, manaRegen: 4 } }),
+  wolfFang: item("wolfFang", "Wolf-Fang Charm", "trinket", "ring", 0,
+    "A gift the spirit wolf insists you keep. +6% spell power, +10 health.",
+    { slot: "trinket", mods: { power: 0.06, maxHp: 10 }, treasure: true }),
+};
+
+export function itemSummary(it) {
+  if (!it) return "";
+  const u = it.use, m = it.mods;
+  if (u) {
+    const bits = [];
+    if (u.heal) bits.push(`Heals ${u.heal} health`);
+    if (u.mana) bits.push(`Restores ${u.mana} mana`);
+    if (u.stamina) bits.push("Fills stamina");
+    if (u.buff) bits.push(`+${Math.round(u.buff.power * 100)}% spell power for ${u.buff.time} s`);
+    return bits.join(" · ");
+  }
+  if (m) {
+    const bits = [];
+    if (m.power) bits.push(`+${Math.round(m.power * 100)}% spell power`);
+    if (m.maxHp) bits.push(`+${m.maxHp} health`);
+    if (m.maxMana) bits.push(`+${m.maxMana} mana`);
+    if (m.resist) bits.push(`−${Math.round(m.resist * 100)}% damage taken`);
+    if (m.manaRegen) bits.push(`+${m.manaRegen} mana a second`);
+    return bits.join(" · ");
+  }
+  return "";
+}
+
+// A stall in every region, so a bag can always be emptied and refilled.
+// The two deep roads sell the best gear; everything is also found in chests.
+export const SHOPS = [
+  {
+    id: "pedlar", name: "Pell the Pedlar", region: "forest", x: 7.5, z: -0.5,
+    blurb: "A cart that has been everywhere and complained about all of it.",
+    stock: ["bandage", "ration", "moonTea", "oakStave", "travelCoat", "moonCharm"],
+  },
+  {
+    id: "reedmarket", name: "The Reed Market", region: "marsh", x: -138, z: 36,
+    blurb: "Three planks over the water, and a woman who knows what a wet mage needs.",
+    stock: ["bandage", "ration", "moonTea", "brambleMail", "oakStave"],
+  },
+  {
+    id: "ashcamp", name: "Ash Camp", region: "ember", x: 142, z: -6,
+    blurb: "A tent of stitched hide under the red sun. Everything here is warm.",
+    stock: ["bandage", "emberTonic", "emberRod", "emberLocket", "brambleMail"],
+  },
+  {
+    id: "factor", name: "The Crystal Factor", region: "caverns", x: 16, z: -252,
+    blurb: "She weighs crystals by eye and never once looks at your face.",
+    stock: ["moonTea", "emberTonic", "crystalStave", "sentinelPlate", "moonCharm"],
+  },
+  {
+    id: "tidepost", name: "Tidefall Post", region: "shore", x: 8, z: 128,
+    blurb: "Half a boat, turned upside down and called a shop. It works.",
+    stock: ["ration", "bandage", "moonTea", "tidePearl", "brambleMail"],
+  },
+  {
+    id: "starfallcamp", name: "Starfall Camp", region: "starfall", x: -150, z: -206,
+    blurb: "A circle of stones and a trader who collects things that fell from the sky.",
+    stock: ["emberTonic", "moonTea", "crystalStave", "sentinelPlate", "tidePearl"],
+  },
+];
+
+// Treasure, three to a region. Some sit on the road; some need a walk.
+export const CHESTS = [
+  { id: "f1", region: "forest", x: 20, z: 2, tier: 1 },
+  { id: "f2", region: "forest", x: -22, z: -80, tier: 1 },
+  { id: "f3", region: "forest", x: 46, z: -36, tier: 1 },
+  { id: "m1", region: "marsh", x: -152, z: -22, tier: 2 },
+  { id: "m2", region: "marsh", x: -104, z: 46, tier: 1 },
+  { id: "m3", region: "marsh", x: -142, z: 62, tier: 2 },
+  { id: "e1", region: "ember", x: 152, z: 20, tier: 2 },
+  { id: "e2", region: "ember", x: 108, z: -72, tier: 2 },
+  { id: "e3", region: "ember", x: 160, z: -54, tier: 2 },
+  { id: "c1", region: "caverns", x: 36, z: -238, tier: 3 },
+  { id: "c2", region: "caverns", x: -30, z: -262, tier: 3 },
+  { id: "c3", region: "caverns", x: 10, z: -178, tier: 2 },
+  { id: "s1", region: "shore", x: 30, z: 172, tier: 3 },
+  { id: "s2", region: "shore", x: -22, z: 142, tier: 2 },
+  { id: "s3", region: "shore", x: 46, z: 128, tier: 3 },
+  { id: "t1", region: "starfall", x: -192, z: -222, tier: 3 },
+  { id: "t2", region: "starfall", x: -140, z: -232, tier: 3 },
+  { id: "t3", region: "starfall", x: -176, z: -160, tier: 3 },
+];
+
+export const CHEST_LOOT = {
+  1: { crystals: [18, 32], chance: 0.55, items: ["bandage", "ration", "travelCoat"] },
+  2: { crystals: [34, 55], chance: 0.62, items: ["moonTea", "emberTonic", "moonCharm", "brambleMail"] },
+  3: { crystals: [60, 95], chance: 0.6, items: ["crystalStave", "sentinelPlate", "tidePearl", "starScepter", "tideweave"] },
+};
 
 export const INTERACT = {
   maren: "Speak with Elder Maren",

@@ -39,6 +39,50 @@ function put(parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 
   parent.add(m);
   return m;
 }
+// Bounty elites wear a gold crown, a pulsing halo and a ring on the ground so
+// a named foe reads as a named foe from across the region, not as a bigger bug.
+export function createEliteMark(height = 1.2) {
+  const group = new THREE.Group();
+  const gold = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95, depthWrite: false });
+
+  const crownBase = height * 1.15 + 0.5;
+  const crown = new THREE.Group();
+  crown.position.y = crownBase;
+  group.add(crown);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 2;
+    const shard = put(crown, new THREE.ConeGeometry(0.11, 0.4, 4), gold,
+      [Math.cos(a) * 0.28, 0.17, Math.sin(a) * 0.28]);
+    shard.castShadow = false;
+  }
+  const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.028, 5, 20), gold);
+  hoop.rotation.x = Math.PI / 2;
+  crown.add(hoop);
+
+  const halo = glowSprite(0xffd27a, 1.7, group);
+  halo.position.y = height + 0.3;
+
+  const ground = new THREE.Mesh(
+    new THREE.RingGeometry(0.72, 0.88, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = 0.06;
+  group.add(ground);
+
+  return {
+    group,
+    tick(dt, t = 0) {
+      crown.rotation.y += dt * 1.1;
+      crown.position.y = crownBase + Math.sin(t * 1.8) * 0.07;
+      hoop.rotation.z += dt * 1.6;
+      halo.material.opacity = 0.42 + Math.sin(t * 2.4) * 0.12;
+      ground.scale.setScalar(1 + Math.sin(t * 1.6) * 0.06);
+      ground.material.opacity = 0.4 + Math.sin(t * 1.6) * 0.12;
+    },
+  };
+}
+
 function glowSprite(color, scale = 1, parent) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTexture(), color, transparent: true, blending: THREE.AdditiveBlending,

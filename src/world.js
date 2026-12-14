@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { glowTexture, createBrazier } from "./characters.js";
 import { groundTexture, stoneTexture, waterTexture, waterfallTexture, foamTexture, ashTexture, marshTexture, crystalTexture, tiled } from "./textures.js";
-import { REGIONS, OUTER_REGIONS } from "./data.js";
+import { REGIONS, OUTER_REGIONS, SHOPS, CHESTS } from "./data.js";
 
 const TAU = Math.PI * 2;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -165,6 +165,22 @@ export function heightAt(x, z) {
     const spire = Math.pow(Math.max(0, Math.sin(x * 0.09 + 1.2) * Math.cos(z * 0.08)), 2) * 6;
     h = mix(h, 3.6 + spire + Math.sin(z * 0.03) * 2, wCav);
   }
+  // Tidefall Shore: soft dunes, low enough that the sea is only a rumour.
+  const wShore = regionWeight("shore", x, z);
+  if (wShore > 0.001) {
+    const dunes = Math.sin(x * 0.045 + 1.7) * 0.55 + Math.cos(z * 0.038) * 0.42 + Math.sin((x - z) * 0.021) * 0.33;
+    const pools = Math.max(0, Math.sin(x * 0.06 + 0.4) * Math.cos(z * 0.055 - 1.2) - 0.56) * 2.2;
+    h = mix(h, 1.7 + dunes - pools, wShore);
+  }
+  // Starfall Hollow: a shallow bowl, ringed by a raised lip of night stone.
+  const wStar = regionWeight("starfall", x, z);
+  if (wStar > 0.001) {
+    const cd = Math.hypot(x - REGIONS.starfall.center.x, z - REGIONS.starfall.center.z);
+    const bowl = 1 - smoothstep(6, 46, cd);
+    const rim = smoothstep(36, 64, cd) * 3.4;
+    const ridges = Math.abs(Math.sin(x * 0.07 + z * 0.05)) * 1.2;
+    h = mix(h, 1.5 + ridges + rim - bowl * 2.6, wStar);
+  }
 
   const glade = 1 - smoothstep(7, 24, Math.hypot(x, z + 4));
   h = mix(h, 0.32, glade);
@@ -238,6 +254,8 @@ export class World {
     this.marshPools = [];
     this.emberVents = [];
     this.crystalClusters = [];
+    this.chests = {};
+    this.shopPosts = {};
     this.time = 0;
     this.gateOpen = false;
     this.vaultOpen = false;
@@ -262,6 +280,8 @@ export class World {
     this.buildRuins();
     this.buildRegionProps();
     this.buildRegionGates();
+    this.buildTradingPosts();
+    this.buildChests();
   }
 
   /* ---------- sky & ground ---------- */
@@ -337,6 +357,10 @@ export class World {
     const cAshPale = new THREE.Color(0xa1948a);
     const cCrystal = new THREE.Color(0x536a74);
     const cCrystalPale = new THREE.Color(0x8aa4ae);
+    const cShore = new THREE.Color(0xd9c8a4);
+    const cShoreWet = new THREE.Color(0x8d9a84);
+    const cStar = new THREE.Color(0x4a4468);
+    const cStarPale = new THREE.Color(0x8c84b8);
     const tmp = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
@@ -375,6 +399,17 @@ export class World {
       if (wC > 0.01) {
         tmp.lerp(cCrystal, wC * 0.85);
         tmp.lerp(cCrystalPale, Math.max(0, Math.sin(x * 0.17) * Math.cos(z * 0.15)) * 0.6 * wC);
+      }
+      const wS = regionWeight("shore", x, z);
+      if (wS > 0.01) {
+        tmp.lerp(cShore, wS * 0.88);
+        const wet = Math.max(0, Math.sin(x * 0.06 + 0.4) * Math.cos(z * 0.055 - 1.2) - 0.56) * 2.2;
+        tmp.lerp(cShoreWet, Math.min(1, wet) * wS);
+      }
+      const wSt = regionWeight("starfall", x, z);
+      if (wSt > 0.01) {
+        tmp.lerp(cStar, wSt * 0.9);
+        tmp.lerp(cStarPale, Math.max(0, Math.sin(x * 0.13 + z * 0.11)) * 0.55 * wSt);
       }
       colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
       // skirt color (single color attr does the rest)
@@ -1826,6 +1861,201 @@ export class World {
       ring.position.set(p.x, p.y + 0.06, p.z);
       this.group.add(ring);
     }
+
+    // --- Tidefall Shore: pale stones, wreck ribs, shallow tide pools ---
+    const sandMat = new THREE.MeshStandardMaterial({ map: tiled(ashTexture(), 3, 3), color: 0xd0c1a2, roughness: 1, flatShading: true });
+    const sandRocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), sandMat, 46);
+    for (let i = 0; i < 46; i++) {
+      const p = spot("shore", 6, REGIONS.shore.radius * 0.94);
+      const s = 0.5 + rand() * 1.4;
+      dummy.position.set(p.x, p.y + s * 0.34, p.z);
+      dummy.rotation.set(rand() * TAU, rand() * TAU, rand() * TAU);
+      dummy.scale.set(s, s * (0.4 + rand() * 0.4), s);
+      dummy.updateMatrix();
+      sandRocks.setMatrixAt(i, dummy.matrix);
+    }
+    sandRocks.instanceMatrix.needsUpdate = true;
+    this.group.add(sandRocks);
+
+    // Ribs of an old wreck, half swallowed by the sand.
+    const ribMat = new THREE.MeshStandardMaterial({ color: 0xd2c7ae, roughness: 0.9, flatShading: true });
+    for (let i = 0; i < 6; i++) {
+      const p = spot("shore", 12, REGIONS.shore.radius * 0.82);
+      const yaw = rand() * TAU;
+      for (let k = 0; k < 3; k++) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(1.4 + k * 0.5, 0.13, 4, 7, Math.PI), ribMat);
+        rib.position.set(p.x, p.y - 0.3 + k * 0.1, p.z + (k - 1) * 0.7);
+        rib.rotation.set(0, yaw + (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.35);
+        this.group.add(rib);
+      }
+      this.addCollider(p.x, p.z, 1.2);
+    }
+
+    // Tide pools: wet sand, then a thin film that still holds the sky.
+    const tideRipples = tiled(waterTexture(), 2, 2);
+    const tideMat = new THREE.MeshStandardMaterial({ map: tideRipples, color: 0x9ad2c8, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.7 });
+    this.flows.push({ map: tideRipples, speed: 0.04 });
+    const wetMat = new THREE.MeshStandardMaterial({ map: tiled(marshTexture(), 2, 2), color: 0x8f8a74, roughness: 0.88 });
+    for (let i = 0; i < 8; i++) {
+      const p = spot("shore", 8, REGIONS.shore.radius * 0.86);
+      const rad = 2.6 + rand() * 4;
+      const wet = new THREE.Mesh(new THREE.CircleGeometry(rad, 18), wetMat);
+      wet.rotation.x = -Math.PI / 2;
+      wet.position.set(p.x, p.y + 0.02, p.z);
+      this.group.add(wet);
+      const film = new THREE.Mesh(new THREE.CircleGeometry(rad * 0.9, 18), tideMat);
+      film.rotation.x = -Math.PI / 2;
+      film.position.set(p.x, p.y + 0.06, p.z);
+      this.group.add(film);
+    }
+
+    // --- Starfall Hollow: violet stone, craters, fallen stars ---
+    const starRockMat = new THREE.MeshStandardMaterial({ color: 0x4c476a, roughness: 1, flatShading: true });
+    const starRocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), starRockMat, 40);
+    for (let i = 0; i < 40; i++) {
+      const p = spot("starfall", 8, REGIONS.starfall.radius * 0.95);
+      const s = 0.6 + rand() * 1.6;
+      dummy.position.set(p.x, p.y + s * 0.36, p.z);
+      dummy.rotation.set(rand() * TAU, rand() * TAU, rand() * TAU);
+      dummy.scale.set(s, s * (0.45 + rand() * 0.45), s);
+      dummy.updateMatrix();
+      starRocks.setMatrixAt(i, dummy.matrix);
+    }
+    starRocks.instanceMatrix.needsUpdate = true;
+    this.group.add(starRocks);
+
+    const craterMat = new THREE.MeshStandardMaterial({ color: 0x302c48, roughness: 1, flatShading: true });
+    for (let i = 0; i < 8; i++) {
+      const p = spot("starfall", 10, REGIONS.starfall.radius * 0.88);
+      const rad = 2.4 + rand() * 3.6;
+      const lip = new THREE.Mesh(new THREE.RingGeometry(rad * 0.8, rad, 16), craterMat);
+      lip.rotation.x = -Math.PI / 2;
+      lip.position.set(p.x, p.y + 0.06, p.z);
+      this.group.add(lip);
+    }
+
+    const starMat = new THREE.MeshStandardMaterial({ color: 0xe4dcff, emissive: 0x7a6ad0, emissiveIntensity: 1.3, roughness: 0.3, flatShading: true });
+    for (let i = 0; i < 14; i++) {
+      const p = spot("starfall", 6, REGIONS.starfall.radius * 0.9);
+      const s = 0.4 + rand() * 0.7;
+      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(s, 0), starMat);
+      shard.position.set(p.x, p.y + s * 0.7, p.z);
+      shard.rotation.set(rand() * TAU, rand() * TAU, rand() * TAU);
+      this.group.add(shard);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xc8baff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.3 }));
+      glow.position.set(p.x, p.y + s + 0.5, p.z);
+      glow.scale.setScalar(2.4 + s * 2);
+      this.group.add(glow);
+    }
+  }
+
+  // One stall per region: counter, canopy, lantern and a keeper who does not
+  // move. Cheap to draw and easy to read from a distance.
+  buildTradingPosts() {
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5a4432, roughness: 0.95, flatShading: true });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x3b2d22, roughness: 1, flatShading: true });
+    const skin = new THREE.MeshStandardMaterial({ color: 0xb08a68, roughness: 1, flatShading: true });
+    for (const shop of SHOPS) {
+      const { x, z } = shop;
+      const y = heightAt(x, z);
+      const region = REGIONS[shop.region] || REGIONS.forest;
+      const cloth = new THREE.MeshStandardMaterial({ color: new THREE.Color(region.sun).lerp(new THREE.Color(region.fog), 0.45), roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      g.rotation.y = Math.atan2(region.center.x - x, region.center.z - z);
+
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.9, 0.9), wood);
+      counter.position.set(0, 0.45, 0);
+      counter.castShadow = true;
+      g.add(counter);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 1.05), dark);
+      top.position.set(0, 0.94, 0);
+      g.add(top);
+
+      for (const sx of [-1.5, 1.5]) {
+        for (const sz of [-0.42, 0.42]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12), dark);
+          post.position.set(sx, 1.2, sz);
+          g.add(post);
+        }
+      }
+      for (const s of [-1, 1]) {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 2.1), cloth);
+        panel.position.set(s * 0.82, 2.36, 0);
+        panel.rotation.z = -s * 0.26;
+        g.add(panel);
+      }
+
+      const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.24), new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb14a, emissiveIntensity: 1.4, roughness: 0.4 }));
+      lantern.position.set(1.5, 1.95, 0.5);
+      g.add(lantern);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffc27a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.34 }));
+      glow.position.set(1.5, 1.95, 0.5);
+      glow.scale.set(2.6, 2.6, 1);
+      g.add(glow);
+
+      const body = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 7), new THREE.MeshStandardMaterial({ color: region.fog, roughness: 0.95, flatShading: true }));
+      body.position.set(0, 0.75, -1.05);
+      g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), skin);
+      head.position.set(0, 1.62, -1.05);
+      g.add(head);
+
+      this.group.add(g);
+      this.addCollider(x, z, 1.4);
+      this.shopPosts[shop.id] = { group: g, x, z, glow };
+    }
+  }
+
+  // Treasure chests from the same list the game reads, so the mesh and the
+  // save always describe the same box.
+  buildChests() {
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5a3f2a, roughness: 0.9, flatShading: true });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xe6c98f, metalness: 0.5, roughness: 0.35 });
+    for (const c of CHESTS) {
+      const y = heightAt(c.x, c.z);
+      const g = new THREE.Group();
+      g.position.set(c.x, y, c.z);
+      g.rotation.y = this.rand() * TAU;
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.52, 0.62), wood);
+      body.position.y = 0.26;
+      body.castShadow = true;
+      g.add(body);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.56, 0.66), gold);
+      band.position.y = 0.28;
+      g.add(band);
+
+      const lidPivot = new THREE.Group();
+      lidPivot.position.set(0, 0.52, -0.31);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.99, 0.16, 0.66), wood);
+      lid.position.set(0, 0.08, 0.31);
+      lid.castShadow = true;
+      lidPivot.add(lid);
+      const lidBand = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.7), gold);
+      lidBand.position.set(0, 0.08, 0.31);
+      lidPivot.add(lidBand);
+      g.add(lidPivot);
+
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd27a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.34 }));
+      glow.position.set(0, 0.9, 0);
+      glow.scale.set(1.7, 1.7, 1);
+      g.add(glow);
+
+      this.group.add(g);
+      this.chests[c.id] = { id: c.id, group: g, lid: lidPivot, glow, pos: { x: c.x, z: c.z }, open: false, fade: 0 };
+    }
+  }
+
+  openChestMesh(id) {
+    const c = this.chests && this.chests[id];
+    if (!c || c.open) return false;
+    c.open = true;
+    c.lid.rotation.x = -1.15;
+    c.glow.material.color.setHex(0xd8d2c0);
+    c.glow.material.opacity = 0.2;
+    c.fade = 0.7;
+    return true;
   }
 
   buildRegionGates() {
@@ -1953,7 +2183,7 @@ export class World {
   clampToRegion(pos) {
     // The playable world is one continuous map now, so only the outer edge is
     // clamped — each region is walled off by its own ward gate instead.
-    const cx = 0, cz = -80, rx = 282, rz = 238;
+    const cx = 0, cz = -80, rx = 296, rz = 298;
     const dx = (pos.x - cx) / rx, dz = (pos.z - cz) / rz;
     const d = Math.hypot(dx, dz);
     if (d > 1) {
@@ -2049,6 +2279,21 @@ export class World {
       if (!c.alive) continue;
       c.glow.material.opacity = 0.26 + Math.sin(time * 1.8 + c.x * 0.3) * 0.08;
       c.mesh.rotation.y += dt * 0.12;
+    }
+
+    for (const id in this.chests) {
+      const c = this.chests[id];
+      if (!c.open) {
+        c.glow.material.opacity = 0.28 + Math.sin(time * 2.2 + c.pos.x * 0.4) * 0.09;
+      } else if (c.fade > 0) {
+        c.fade = Math.max(0, c.fade - dt);
+        c.glow.material.opacity = c.fade * 0.28;
+        if (c.fade === 0) c.glow.visible = false;
+      }
+    }
+    for (const id in this.shopPosts) {
+      const s = this.shopPosts[id];
+      if (s.glow) s.glow.material.opacity = 0.3 + Math.sin(time * 2.6 + s.x * 0.3) * 0.07;
     }
 
     for (const b of this.braziers) b.update(dt);

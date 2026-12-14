@@ -39,11 +39,13 @@ bun build src/main.js --target browser --outdir dist
 | `C` | Open the codex |
 | `M` | Open the map |
 | `J` | Open the journeys log |
+| `B` | Open the bag |
+| `R` | Quick heal with a bandage or food |
 | `P` or `Esc` | Pause |
 
 ## What is in the game
 
-### Four regions, one continuous world
+### Six regions, one continuous world
 
 | Region | Level | What happens there |
 | --- | --- | --- |
@@ -51,8 +53,10 @@ bun build src/main.js --target browser --outdir dist
 | Gloomroot Marsh | 4 | Shallow pools that slow your steps, fen crawlers in packs |
 | Emberfall Wastes | 7 | Ash flats, ember vents that warn, then erupt, and leave you burning |
 | Crystal Caverns | 11 | Blue crystal clusters you can shatter for area damage, armoured shard sentries |
+| Tidefall Shore | 14 | Pale dunes, tide pools, wreck ribs, and wisps over open sand |
+| Starfall Hollow | 17 | A night-blue bowl of fallen stars, sentries and ash wraiths |
 
-The outer regions have fixed difficulty. Enemies do not scale with your level, so ranks and levels are what carry you deeper.
+The outer regions have fixed difficulty. Enemies do not scale with your level, so ranks and gear are what carry you deeper. Enemies hit harder than they did in earlier builds, and the last two roads hit hardest of all.
 
 ### Six attunements and fifteen fusions
 
@@ -62,7 +66,7 @@ Every spell has three ranks. Ranks add power and cut through armour. Two attuned
 
 ### Journeys, bounties and sigils
 
-Each outer region holds a three-step journey: kill a quarry, then another, then face a named elite. The Bogmaw waits in the marsh, the Cinder Herald in the wastes and the Hollow Sentinel in the caverns. Every step pays experience and crystals. Each road also leaves behind two of the six sigils.
+Each outer region holds a three-step journey: kill a quarry, then another, then face a named elite. The Bogmaw waits in the marsh, the Cinder Herald in the wastes and the Hollow Sentinel in the caverns. Every step pays experience and crystals. Each road also leaves behind two of the six sigils. A bounty wears a gold crown and a ring on the ground, and its strike glows gold before it lands.
 
 Sigils are small passives, and you slot two at a time in the pause menu:
 
@@ -77,6 +81,28 @@ Sigils are small passives, and you slot two at a time in the pause menu:
 
 Press `J` for the journeys log. It shows every step, what it pays and how far you have come.
 
+### A bag, a blade and a bargain
+
+Press `B` for the bag. It holds 12 kinds of thing at the start, and each kind stacks up to 9. Two bandages and a ration are inside when the journey begins.
+
+| Kind | What it does |
+| --- | --- |
+| Bandage | Heals 30 health. `R` uses one in a hurry |
+| Trail Ration | Heals 12 health and fills stamina |
+| Moon Tea | Restores 40 mana |
+| Ember Tonic | Heals 15 and raises spell power by 25% for 30 s |
+| Weapon | Staff or rod: +8%, +16%, +26% or +34% spell power |
+| Armour | Coat or mail: up to +45 health and −15% damage taken |
+| Jewellery | Charm or ring: mana, mana a second, or a small spell bonus |
+
+Three slots are worn at once: weapon, armour and jewellery. Every item in the bag can be used, equipped or dropped, and every shop buys it back at 40% of its price.
+
+### Trading posts and treasure
+
+A trader waits in every region: Pell the Pedlar at the shrine glade, the Reed Market in the marsh, Ash Camp in the wastes, the Crystal Factor in the caverns, Tidefall Post on the shore and Starfall Camp in the hollow. A stall keeps a patch of calm: no enemy will start a fight within reach of the counter, so a bag can be sorted in peace. Each stall sells food and gear for crystals. Each also sells **more bag space**: 6 more kinds at a time, up to 30, for 60, 110 then 180 crystals.
+
+Eighteen chests are hidden across the six regions, three to a region. Walk close and press `E`. A chest pays crystals and often an item, and a handful of the best weapons, robes and charms are found only this way. Opened chests stay open in the save.
+
 ### A dodge that answers back
 
 Dodge into an attack and the hit is cancelled. That is a **Riposte**: for three seconds your casts strike 40% harder, and a gold pip appears beside the HUD. Lock-on now shows the target's health under the bracket, and `Tab` walks your foes in view order.
@@ -90,6 +116,7 @@ Terragorn, Guardian of Earth, fights you from inside a bad dream. You break the 
 - A spirit wolf companion that fights beside you and cannot fall.
 - A codex and a map that fill in as you explore.
 - Shrines that heal you and clear burns.
+- Six regions, six trading posts and eighteen treasure chests.
 - Three regional quest lines with nine steps and three bounty elites.
 - Six sigils with two slots, and a riposte reward for a well-timed dodge.
 - Saves in `localStorage` under the key `guardians-of-arcana-v2`.

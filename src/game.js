@@ -7,12 +7,12 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import {
   SAVE_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
   ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
-  OUTER_REGIONS, JOURNEYS, SIGILS,
+  OUTER_REGIONS, JOURNEYS, SIGILS, ITEMS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary,
 } from "./data.js";
 import {
   createMage, createElder, createTerragorn, createBlightling, createGloomHound,
   createThornWisp, createSpiritWolf, createFenCrawler, createAshWraith,
-  createShardSentry, glowTexture,
+  createShardSentry, createEliteMark, glowTexture,
 } from "./characters.js";
 import { World, PLACES, heightAt, regionAt } from "./world.js";
 import { FX } from "./spells.js";
@@ -64,6 +64,11 @@ function freshState(look) {
     bestiary: ["blightling", "hound", "wisp"],
     lore: ["guardians", "arcana", "whispering", "corruption"],
     muted: false,
+    bag: [{ id: "bandage", n: 2 }, { id: "ration", n: 1 }],
+    bagSlots: BAG.base,
+    bagUpgrades: 0,
+    gear: { weapon: null, armour: null, trinket: null },
+    chests: {},
   };
   if (origin.id === "shrineborn") { state.maxMana += 15; }
   if (origin.id === "rootwalker") { state.maxHp += 20; }
@@ -115,8 +120,11 @@ export class Game {
       maxMana: 100, mana: 100, stamina: 100, castCd: 0, fusionCd: 0,
       invuln: 0, dodgeT: 0, dodgeCd: 0, dodgeDir: V(), shield: 0, shieldT: 0, sprintRamp: 0,
       slotCd: [0, 0], speedMult: 1, fusionMult: 1, sprinting: false, hurtT: 0,
-      burn: 0, burnTick: 0, riposte: 0,
+      burn: 0, burnTick: 0, riposte: 0, emberBuff: 0, emberBuffPower: 0.25,
     };
+    this.gearMods = { power: 0, maxHp: 0, maxMana: 0, resist: 0, manaRegen: 0 };
+    this.shopId = null;
+    this.applyGear();
     this.cam = { yaw: 0, pitch: 0.17, dist: 7.2, pos: V(0, 3, 20), init: false };
     this.camTarget = V(0, 1.5, 0);
     this.lockTarget = null;
@@ -174,8 +182,9 @@ export class Game {
     this.state.look = { ...this.look };
     this.state.hp = Math.max(1, Math.round(this.player.hp));
     this.state.mana = Math.round(this.player.mana);
-    this.state.maxHp = this.player.maxHp;
-    this.state.maxMana = this.player.maxMana;
+    // Gear adds to the max stats at runtime; the save keeps the base numbers.
+    this.state.maxHp = this.player.maxHp - (this.gearMods?.maxHp || 0);
+    this.state.maxMana = this.player.maxMana - (this.gearMods?.maxMana || 0);
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify({ ...this.state, savedAt: Date.now() }));
       this.saved = { ...this.state };
@@ -314,6 +323,14 @@ export class Game {
     this.ui.on("journeys", () => this.openJournal());
     this.ui.on("sigilChange", ({ slot, sigil }) => this.setSigil(Number(slot), sigil));
     this.ui.on("trainSpell", ({ element }) => this.trainSpell(element));
+    this.ui.on("bag", () => this.openBag());
+    this.ui.on("useItem", ({ item }) => this.useItem(item));
+    this.ui.on("equipItem", ({ item }) => this.equipItem(item));
+    this.ui.on("unequipItem", ({ slot }) => this.unequipItem(slot));
+    this.ui.on("dropItem", ({ item }) => this.dropItem(item));
+    this.ui.on("buyItem", ({ item }) => this.buyItem(item));
+    this.ui.on("sellItem", ({ item }) => this.sellItem(item));
+    this.ui.on("buyBagSlots", () => this.buyBagSlots());
     this.ui.on("restoreContinue", () => this.afterRestoreContinue());
     this.ui.on("keepExploring", () => this.keepExploring());
     this.ui.on("revive", () => this.revive());
@@ -398,6 +415,8 @@ export class Game {
     this.player.dodgeT = 0;
     this.player.shield = 0;
     this.player.shieldT = 0;
+    this.player.emberBuff = 0;
+    this.applyGear();
     this.applySigils();
     this.player.riposte = 0;
     this.ui.setRiposte(false);
@@ -612,7 +631,7 @@ export class Game {
     }
     if (e.code === "Escape") {
       if (this.ui.currentScreen === "pause") { this.resume(); return; }
-      if (this.ui.currentScreen === "codex" || this.ui.currentScreen === "map" || this.ui.currentScreen === "journal") { this.closeOverlay(); return; }
+      if (["codex", "map", "journal", "bag", "shop"].includes(this.ui.currentScreen)) { this.closeOverlay(); return; }
       if (!this.ui.currentScreen && this.mode === "play") this.pause();
       return;
     }
@@ -651,6 +670,12 @@ export class Game {
         break;
       case "KeyJ":
         this.openJournal();
+        break;
+      case "KeyB":
+        this.openBag();
+        break;
+      case "KeyR":
+        this.quickHeal();
         break;
       case "KeyP":
         this.pause();
@@ -910,7 +935,9 @@ export class Game {
     const alive = this.bounties[id];
     if (alive && !alive.dead) return;
     const b = step.bounty;
-    this.bounties[id] = this.spawnEnemy(step.goal.enemy, b.x, b.z, j.region, { elite: true, name: b.name, journey: id });
+    this.bounties[id] = this.spawnEnemy(step.goal.enemy, b.x, b.z, j.region, {
+      elite: true, name: b.name, journey: id, hp: b.hp,
+    });
     const p = V(b.x, heightAt(b.x, b.z) + 0.2, b.z);
     this.fx.ring(p, 0xffd0a0, 3.6, 0.9);
     this.fx.flash(p.clone().setY(p.y + 1.2), 0xffc890, 4, 0.5, 10);
@@ -1125,12 +1152,13 @@ export class Game {
     p.dodgeT = Math.max(0, p.dodgeT - dt);
     p.dodgeCd = Math.max(0, p.dodgeCd - dt);
     p.shieldT = Math.max(0, p.shieldT - dt);
+    p.emberBuff = Math.max(0, p.emberBuff - dt);
     if (p.shieldT <= 0 && p.shield > 0) {
       p.shield = 0;
       if (this.shieldHandle) { this.shieldHandle.kill(); this.shieldHandle = null; }
     }
     // Enough regen to keep the two-rune rhythm going through a boss fight; fusions still bite.
-    p.mana = Math.min(p.maxMana, p.mana + dt * (20 + (this.hasSigil("tide") ? 8 : 0)));
+    p.mana = Math.min(p.maxMana, p.mana + dt * (20 + (this.hasSigil("tide") ? 8 : 0) + (this.gearMods?.manaRegen || 0)));
     if (p.riposte > 0) {
       p.riposte = Math.max(0, p.riposte - dt);
       if (p.riposte === 0) this.ui.setRiposte(false);
@@ -1439,6 +1467,7 @@ export class Game {
       stamina: this.player.stamina,
       crystals: this.state.crystals,
     });
+    if (this.ui.setBag) this.ui.setBag(this.bagUsed(), this.bagCapacity());
   }
 
   checkBossTrigger() {
@@ -2092,10 +2121,12 @@ export class Game {
       attackCd: 1 + Math.random() * 1.4, burn: 0, burnTick: 0, slow: 0, stun: 0,
       root: 0, dead: false, dying: 0, flash: 0, home: V(x, 0, z), strafe: Math.random() < 0.5 ? 1 : -1,
     };
-    // Bounty elites: twice the body, twice the fight, three times the reward.
+    // Bounty elites: a bigger body, a gold mark and a harder hit. Each bounty
+    // carries its own health so the fight lands at about nine good casts on
+    // every road; the 1.65x fallback keeps the shape for any future elite.
     if (opts.elite) {
-      enemy.hp = enemy.maxHp = Math.round(enemy.maxHp * 2.4);
-      enemy.damage = Math.round(enemy.damage * 1.4);
+      enemy.hp = enemy.maxHp = opts.hp ?? Math.round(enemy.maxHp * 1.65);
+      enemy.damage = Math.round(enemy.damage * 1.5);
       enemy.xp = Math.round(enemy.xp * 3);
       enemy.starlight += 8;
       enemy.radius *= 1.35;
@@ -2104,6 +2135,8 @@ export class Game {
       enemy.journey = opts.journey;
       enemy.name = opts.name;
       char.group.scale.setScalar(1.45);
+      enemy.mark = createEliteMark(char.height || 1.2);
+      char.group.add(enemy.mark.group);
     }
     this.enemies.push(enemy);
     return enemy;
@@ -2229,6 +2262,15 @@ export class Game {
     this.enemies = [];
   }
 
+  // A trader's counter keeps a patch of calm: no fight starts within reach of
+  // the stall, so a bag can be sorted without a wisp at your ear.
+  nearStall(pad = 6.5) {
+    for (const s of SHOPS) {
+      if (dist2(this.player.pos.x, this.player.pos.z, s.x, s.z) < pad * pad) return true;
+    }
+    return false;
+  }
+
   updateEnemy(e, dt) {
     if (e.dying > 0) {
       e.dying -= dt;
@@ -2250,6 +2292,7 @@ export class Game {
     e.attackCd = Math.max(0, e.attackCd - dt);
     e.flash = Math.max(0, e.flash - dt);
     e.wobble = (e.wobble || Math.random() * 6) + dt;
+    if (e.mark) e.mark.tick(dt, e.wobble);
     if (e.burn > 0) {
       e.burn -= dt;
       e.burnTick += dt;
@@ -2264,7 +2307,7 @@ export class Game {
     if (e.root > 0) { e.root -= dt; e.char.update(dt, false); return; }
     const homeDist = Math.hypot(pos.x - e.home.x, pos.z - e.home.z);
     const shrineDist = Math.hypot(this.player.pos.x - PLACES.shrine.x, this.player.pos.z - PLACES.shrine.z);
-    if (shrineDist < 12.5 || homeDist > 26 || dist > 20) {
+    if (shrineDist < 12.5 || this.nearStall() || homeDist > 26 || dist > 20) {
       // retreat to their patch instead of chasing the player through the safe glade
       if (homeDist > 1.4) {
         const step = Math.min(homeDist, e.speed * 0.55 * dt);
@@ -2304,14 +2347,17 @@ export class Game {
         pos.addScaledVector(dir, e.speed * slowFactor * dt);
         moving = true;
       } else if (e.attackCd <= 0) {
-        // telegraph the strike so a dodge has a real window
+        // Telegraph the strike so a dodge has a real window. An elite winds up
+        // longer and glows wider, so its hit is readable from the gold mark.
+        const wind = e.elite ? 640 : 460;
+        const ringR = (e.elite ? 1.8 : e.type === "hound" ? 1.3 : 1.1);
         e.attackCd = e.type === "hound" ? 2.7 : 2.2;
-        this.fx.ring(pos.clone().setY(pos.y + 0.08), 0xffc07a, e.type === "hound" ? 1.7 : 1.1, 0.42);
+        this.fx.ring(pos.clone().setY(pos.y + 0.08), e.elite ? 0xffd27a : 0xffc07a, ringR, wind / 1000 + 0.05);
         this.audio.tell(e.type);
         this.later(() => {
           const d2 = Math.hypot(this.player.pos.x - pos.x, this.player.pos.z - pos.z);
           if (!e.dead && this.mode === "play" && d2 <= e.reach + 0.9) this.hurtPlayer(e.damage, pos);
-        }, 460);
+        }, wind);
       }
       if (e.type === "hound" && dist > 4 && dist < 12) {
         pos.x += (-dz / (dist || 1)) * e.strafe * 0.5 * dt;
@@ -2536,6 +2582,19 @@ export class Game {
       }
     }
 
+    // Trading posts, one to a region.
+    for (const shop of SHOPS) {
+      const d = dist2(p.x, p.z, shop.x, shop.z);
+      if (d < 4.8) add(d, `shop:${shop.id}`, `Trade with ${shop.name}`, { id: shop.id });
+    }
+
+    // Treasure chests, until the lid is open.
+    for (const chest of CHESTS) {
+      if (this.state.chests?.[chest.id]) continue;
+      const d = dist2(p.x, p.z, chest.x, chest.z);
+      if (d < 3.6) add(d, `chest:${chest.id}`, "Open the chest", { id: chest.id });
+    }
+
     options.sort((a, b) => a.dist - b.dist);
     const best = options[0] || null;
     this.near = best;
@@ -2565,8 +2624,11 @@ export class Game {
       case "relic": this.takeRelic(); break;
       case "core": this.startRestoration(); break;
       case "shrine": this.restAtShrine(); break;
+      case "chest": this.openChest(n.data.id); break;
       default:
         if (typeof n.type === "string" && n.type.startsWith("ward:")) this.openRegionGate(n.data.id);
+        else if (typeof n.type === "string" && n.type.startsWith("shop:")) this.openShop(n.data.id);
+        else if (typeof n.type === "string" && n.type.startsWith("chest:")) this.openChest(n.data.id);
         break;
     }
   }
@@ -2995,6 +3057,301 @@ export class Game {
     this.requestLock();
   }
 
+  /* ---------------- bag, gear, shops & treasure ---------------- */
+  bagCapacity() { return Math.min(BAG.max, this.state.bagSlots || BAG.base); }
+  bagUsed() { return (this.state.bag || []).length; }
+  bagCount(id) {
+    return (this.state.bag || []).filter((r) => r.id === id).reduce((n, r) => n + r.n, 0);
+  }
+
+  canAdd(id) {
+    const item = ITEMS[id];
+    if (!item) return false;
+    const stack = item.kind === "consumable" ? BAG.stack : 1;
+    const bag = this.state.bag || [];
+    if (bag.some((r) => r.id === id && r.n < stack)) return true;
+    return bag.length < this.bagCapacity();
+  }
+
+  // Returns true only when the whole amount fits.
+  bagAdd(id, n = 1) {
+    const item = ITEMS[id];
+    if (!item) return false;
+    const bag = (this.state.bag = this.state.bag || []);
+    const stack = item.kind === "consumable" ? BAG.stack : 1;
+    let left = n;
+    for (const row of bag) {
+      if (left <= 0) break;
+      if (row.id !== id || row.n >= stack) continue;
+      const take = Math.min(left, stack - row.n);
+      row.n += take;
+      left -= take;
+    }
+    while (left > 0 && bag.length < this.bagCapacity()) {
+      const take = Math.min(left, stack);
+      bag.push({ id, n: take });
+      left -= take;
+    }
+    return left === 0;
+  }
+
+  bagRemove(id, n = 1) {
+    const bag = this.state.bag || [];
+    let left = n;
+    for (let i = bag.length - 1; i >= 0 && left > 0; i--) {
+      const row = bag[i];
+      if (row.id !== id) continue;
+      const take = Math.min(left, row.n);
+      row.n -= take;
+      left -= take;
+      if (row.n <= 0) bag.splice(i, 1);
+    }
+    return left === 0;
+  }
+
+  // Worn gear adds to the base stats the save keeps. Health and mana keep
+  // their share, so equipping a coat never throws away progress.
+  applyGear() {
+    const mods = { power: 0, maxHp: 0, maxMana: 0, resist: 0, manaRegen: 0 };
+    const gear = this.state.gear || {};
+    for (const slot of ["weapon", "armour", "trinket"]) {
+      const it = ITEMS[gear[slot]];
+      if (!it || !it.mods) continue;
+      for (const k in it.mods) mods[k] = (mods[k] || 0) + it.mods[k];
+    }
+    this.gearMods = mods;
+    const p = this.player;
+    if (!p) return;
+    const hpFrac = p.maxHp ? p.hp / p.maxHp : 1;
+    const manaFrac = p.maxMana ? p.mana / p.maxMana : 1;
+    p.maxHp = Math.round((this.state.maxHp || 100) + mods.maxHp);
+    p.maxMana = Math.round((this.state.maxMana || 100) + mods.maxMana);
+    p.hp = Math.min(p.maxHp, Math.max(1, Math.round(p.maxHp * hpFrac)));
+    p.mana = Math.min(p.maxMana, Math.round(p.maxMana * manaFrac));
+  }
+
+  bagCost() {
+    const n = this.state.bagUpgrades || 0;
+    return n < BAG.prices.length ? BAG.prices[n] : null;
+  }
+
+  bagState() {
+    return {
+      ...this.uiState(),
+      bag: (this.state.bag || []).map((r) => ({ ...r })),
+      bagSlots: this.bagCapacity(),
+      gear: { ...this.state.gear },
+      bagCost: this.bagCost(),
+      gold: this.state.crystals,
+    };
+  }
+
+  shopState(shopId) {
+    return { ...this.bagState(), shop: SHOPS.find((s) => s.id === shopId) || SHOPS[0] };
+  }
+
+  openBag() {
+    if (!this.state || this.mode === "title" || this.mode === "customize") return;
+    this.overlayReturn = this.ui.currentScreen === "pause" ? "pause" : "play";
+    this.mode = "paused";
+    this.ui.setPrompt(null);
+    this.ui.showReticle(false);
+    this.ui.setLockOn(null);
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.audio.ui();
+    this.ui.openBag(this.bagState());
+  }
+
+  openShop(shopId) {
+    const shop = SHOPS.find((s) => s.id === shopId);
+    if (!shop) return;
+    this.shopId = shop.id;
+    this.overlayReturn = "play";
+    this.mode = "paused";
+    this.ui.setPrompt(null);
+    this.ui.showReticle(false);
+    this.ui.setLockOn(null);
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.audio.ui();
+    this.ui.openShop(this.shopState(shop.id));
+  }
+
+  refreshBagScreen() {
+    if (this.ui.currentScreen === "bag") this.ui.openBag(this.bagState());
+  }
+
+  refreshShopScreen() {
+    if (this.ui.currentScreen === "shop") this.ui.openShop(this.shopState(this.shopId));
+  }
+
+  useItem(id) {
+    const item = ITEMS[id];
+    if (!item || !item.use || this.player.hp <= 0) return;
+    if (!this.bagCount(id)) return;
+    this.bagRemove(id, 1);
+    if (item.use.heal) this.healPlayer(item.use.heal);
+    if (item.use.mana) {
+      this.player.mana = Math.min(this.player.maxMana, this.player.mana + item.use.mana);
+      this.fx.heal(this.player.pos.clone().add(V(0, 0.6, 0)), 0x9fe8ff, 1.8);
+    }
+    if (item.use.stamina) this.player.stamina = 100;
+    if (item.use.buff) {
+      this.player.emberBuff = item.use.buff.time;
+      this.player.emberBuffPower = item.use.buff.power;
+    }
+    this.audio.ui();
+    this.ui.toast(`Used <b>${item.name}</b>. ${itemSummary(item)}`);
+    this.updateVitals();
+    this.save();
+    this.refreshBagScreen();
+  }
+
+  // R reaches for a bandage before food. The quickest way out of trouble.
+  quickHeal() {
+    if (this.player.hp <= 0) return;
+    const id = ["bandage", "ration", "emberTonic"].find((i) => this.bagCount(i) > 0);
+    if (!id) {
+      this.ui.toast("No bandages or food left. <b>Shops sell both.</b>", "warn");
+      this.audio.deny();
+      return;
+    }
+    this.useItem(id);
+  }
+
+  equipItem(id) {
+    const item = ITEMS[id];
+    if (!item || !item.slot) return;
+    if (!this.bagCount(id)) return;
+    const slot = item.slot;
+    const before = this.state.gear?.[slot] || null;
+    this.bagRemove(id, 1);
+    if (before && !this.bagAdd(before, 1)) {
+      this.bagAdd(id, 1);
+      this.ui.toast("The bag is full. <b>Make room first.</b>", "warn");
+      this.audio.deny();
+      this.refreshBagScreen();
+      return;
+    }
+    if (!this.state.gear) this.state.gear = { weapon: null, armour: null, trinket: null };
+    this.state.gear[slot] = id;
+    this.applyGear();
+    this.audio.levelUp();
+    this.ui.toast(`Equipped <b>${item.name}</b>. ${itemSummary(item)}`, "arcane");
+    this.updateVitals();
+    this.save();
+    this.refreshBagScreen();
+  }
+
+  unequipItem(slot) {
+    const id = this.state.gear?.[slot];
+    if (!id) return;
+    if (!this.bagAdd(id, 1)) {
+      this.ui.toast("The bag is full. <b>Make room first.</b>", "warn");
+      this.audio.deny();
+      return;
+    }
+    this.state.gear[slot] = null;
+    this.applyGear();
+    this.audio.ui();
+    this.updateVitals();
+    this.save();
+    this.refreshBagScreen();
+  }
+
+  dropItem(id) {
+    const item = ITEMS[id];
+    if (!item || !this.bagCount(id)) return;
+    this.bagRemove(id, 1);
+    this.ui.toast(`Dropped <b>${item.name}</b>.`);
+    this.audio.ui();
+    this.save();
+    this.refreshBagScreen();
+  }
+
+  buyItem(id) {
+    const shop = SHOPS.find((s) => s.id === this.shopId);
+    if (!shop || !shop.stock.includes(id)) return;
+    const item = ITEMS[id];
+    if (!item) return;
+    if (this.state.crystals < item.price) {
+      this.ui.toast(`That costs <b>${item.price} crystals</b>.`, "warn");
+      this.audio.deny();
+      return;
+    }
+    if (!this.canAdd(id)) {
+      this.ui.toast("Your bag is full. <b>Buy more space below.</b>", "warn");
+      this.audio.deny();
+      return;
+    }
+    this.state.crystals -= item.price;
+    this.bagAdd(id, 1);
+    this.audio.ui();
+    this.ui.toast(`Bought <b>${item.name}</b>.`);
+    this.updateVitals();
+    this.save();
+    this.refreshShopScreen();
+  }
+
+  sellItem(id) {
+    const item = ITEMS[id];
+    if (!item || !this.bagCount(id)) return;
+    this.bagRemove(id, 1);
+    this.state.crystals += item.sale;
+    this.audio.ui();
+    this.ui.toast(`Sold <b>${item.name}</b> for <b>${item.sale} crystals</b>.`);
+    this.updateVitals();
+    this.save();
+    this.refreshShopScreen();
+  }
+
+  buyBagSlots() {
+    const cost = this.bagCost();
+    if (cost === null) {
+      this.ui.toast("The bag is as big as it goes.");
+      return;
+    }
+    if (this.state.crystals < cost) {
+      this.ui.toast(`More space costs <b>${cost} crystals</b>.`, "warn");
+      this.audio.deny();
+      return;
+    }
+    this.state.crystals -= cost;
+    this.state.bagUpgrades = (this.state.bagUpgrades || 0) + 1;
+    this.state.bagSlots = Math.min(BAG.max, this.bagCapacity() + BAG.step);
+    this.audio.levelUp();
+    this.ui.toast(`The bag now holds <b>${this.bagCapacity()} kinds</b> of thing.`, "arcane");
+    this.updateVitals();
+    this.save();
+    this.refreshShopScreen();
+    this.refreshBagScreen();
+  }
+
+  openChest(id) {
+    const chest = CHESTS.find((c) => c.id === id);
+    if (!chest || this.state.chests?.[id]) return;
+    this.state.chests[id] = true;
+    const loot = CHEST_LOOT[chest.tier] || CHEST_LOOT[1];
+    const [lo, hi] = loot.crystals;
+    const crystals = lo + Math.floor(Math.random() * (hi - lo + 1));
+    this.state.crystals += crystals;
+    let found = null;
+    let missed = null;
+    if (Math.random() < loot.chance) {
+      const pick = loot.items[Math.floor(Math.random() * loot.items.length)];
+      if (this.canAdd(pick)) { this.bagAdd(pick, 1); found = pick; } else missed = pick;
+    }
+    if (this.world.openChestMesh) this.world.openChestMesh(id);
+    const pos = V(chest.x, heightAt(chest.x, chest.z) + 0.7, chest.z);
+    this.fx.burst(pos, 0xffe0a0, 16, 2.8, 0.2);
+    this.fx.ring(pos, 0xffd27a, 1.5, 0.5);
+    this.audio.portal();
+    if (found) this.ui.toast(`Treasure: <b>${crystals} crystals</b> and <b>${ITEMS[found].name}</b>.`, "arcane");
+    else if (missed) this.ui.toast(`Treasure: <b>${crystals} crystals</b>. The ${ITEMS[missed].name} does not fit in your bag.`, "arcane");
+    else this.ui.toast(`Treasure: <b>${crystals} crystals</b>.`, "arcane");
+    this.save();
+    this.updateVitals();
+  }
+
   /* ---------------- damage & death ---------------- */
   hurtPlayer(amount, source) {
     if (this.mode !== "play") return;
@@ -3003,7 +3360,9 @@ export class Game {
       if (this.player.dodgeT > 0.06) this.grantRiposte();
       return;
     }
-    let dmg = amount * (this.hasSigil("warded") ? 0.88 : 1);
+    let dmg = amount
+      * (this.hasSigil("warded") ? 0.88 : 1)
+      * (1 - (this.gearMods?.resist || 0));
     if (this.player.shield > 0) {
       const absorbed = Math.min(this.player.shield, dmg);
       this.player.shield -= absorbed;
@@ -3086,7 +3445,14 @@ export class Game {
     this.player.mana = this.player.maxMana;
     this.player.stamina = 100;
     this.player.invuln = 2;
-    this.player.pos.set(0, heightAt(0, 2), 2);
+    // A death far from the glade costs time, not a long walk: the trader in
+    // the region you fell in keeps a fire, and a calm patch around it.
+    const post = this.region !== "forest" ? SHOPS.find((s) => s.region === this.region) : null;
+    if (post) {
+      this.player.pos.set(post.x + 2.6, heightAt(post.x + 2.6, post.z + 2.6), post.z + 2.6);
+    } else {
+      this.player.pos.set(0, heightAt(0, 2), 2);
+    }
     this.player.vel.set(0, 0, 0);
     this.mage.group.position.copy(this.player.pos);
     this.cam.init = false;
@@ -3107,7 +3473,7 @@ export class Game {
     }
     this.updateVitals();
     this.updateQuest();
-    this.ui.toast("You wake at the shrine. <b>Nothing is lost.</b>");
+    this.ui.toast(post ? "You wake by the trader's fire. <b>Nothing is lost.</b>" : "You wake at the shrine. <b>Nothing is lost.</b>");
     this.save();
     this.requestLock();
   }
@@ -3165,6 +3531,8 @@ export class Game {
   damageScale() {
     return (1 + (this.state.level - 1) * 0.1)
       * (this.hasSigil("keen") ? 1.12 : 1)
+      * (1 + (this.gearMods?.power || 0))
+      * (this.player.emberBuff > 0 ? 1 + this.player.emberBuffPower : 1)
       * (this.player.riposte > 0 ? 1.4 : 1);
   }
 
@@ -3177,10 +3545,9 @@ export class Game {
     let leveled = false;
     while (this.state.level < XP_LEVELS.length && this.state.xp >= XP_LEVELS[this.state.level]) {
       this.state.level++;
-      this.state.maxHp += 8;
+      this.state.maxHp += 10;
       this.state.maxMana += 6;
-      this.player.maxHp = this.state.maxHp;
-      this.player.maxMana = this.state.maxMana;
+      this.applyGear();
       this.player.hp = this.player.maxHp;
       this.player.mana = this.player.maxMana;
       leveled = true;
