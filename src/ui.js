@@ -214,7 +214,7 @@ export class UI {
     const paint = (el, id) => {
       const e = ELEMENTS[id] || ELEMENTS.fire;
       el.style.setProperty("--rune-color", e.css);
-      el.innerHTML = `<div class="ename">${e.name}</div>${ICONS[id] || ICONS.fire}<span class="kbd">${el === c.runeA ? "1" : "2"}</span>`;
+      el.innerHTML = `<span class="cd"></span><div class="ename">${e.name}</div>${ICONS[id] || ICONS.fire}<span class="kbd">${el === c.runeA ? "1" : "2"}</span>`;
       el.classList.add("active");
     };
     paint(c.runeA, slotA);
@@ -238,12 +238,16 @@ export class UI {
     }
   }
 
-  setRuneCooldown(slot, cd) {
+  setRuneCooldown(slot, cd, total = 0.34) {
     const c = this.hudCache;
     if (!c) return;
     const el = slot === 0 ? c.runeA : c.runeB;
-    const cooling = (cd || 0) > 0.02;
+    const left = cd || 0;
+    const cooling = left > 0.02;
     if (el.classList.contains("cooling") !== cooling) el.classList.toggle("cooling", cooling);
+    // A sweep runs down as the spell recharges, so the wait can be seen.
+    const k = total > 0 ? Math.min(1, left / total) : 0;
+    el.style.setProperty("--cd", k.toFixed(3));
   }
 
   // A short flare on the rune that just fired, so the two hands read apart.

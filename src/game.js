@@ -882,8 +882,10 @@ export class Game {
     if (this.mode !== "play") return;
 
     if (["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "ShiftRight"].includes(e.code)) this.keys.add(e.code);
+    // A held key must not fire, dodge or eat a bandage again and again: each
+    // shot needs its own press, and the spell cooldown paces the rest.
     if (e.repeat) {
-      if (e.code === "KeyE") return;
+      if (["KeyE", "Space", "Digit1", "Digit2", "KeyF", "KeyR"].includes(e.code)) return;
     }
     switch (e.code) {
       case "Space":
@@ -1784,8 +1786,9 @@ export class Game {
     this.updateVitals();
     const fusion = fusionFor(this.state.loadout[0], this.state.loadout[1]);
     if (fusion) this.ui.setFusionCooldown(this.player.fusionCd);
-    this.ui.setRuneCooldown(0, this.player.slotCd[0]);
-    this.ui.setRuneCooldown(1, this.player.slotCd[1]);
+    const spellA = ELEMENTS[this.state.loadout[0]], spellB = ELEMENTS[this.state.loadout[1]];
+    this.ui.setRuneCooldown(0, this.player.slotCd[0], spellA ? spellA.spell.cd : 0.34);
+    this.ui.setRuneCooldown(1, this.player.slotCd[1], spellB ? spellB.spell.cd : 0.34);
     const hpFrac = this.player.hp / Math.max(1, this.player.maxHp);
     if (hpFrac < 0.32 && hpFrac > 0) {
       this.heartT -= dt;
