@@ -3087,7 +3087,7 @@ export class Game {
     const mat = MATERIALS[id];
     if (!mat) return;
     const group = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.17, 0),
+      new THREE.IcosahedronGeometry(0.17, 2),
       new THREE.MeshBasicMaterial({ color: mat.color }),
     );
     group.position.copy(point).setY(point.y + 0.5);

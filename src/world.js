@@ -348,6 +348,7 @@ export class World {
     this.buildTradingPosts();
     this.buildChests();
     this.buildGatherNodes();
+    this.smoothScenery();
     this.finishScenery();
   }
 
@@ -389,15 +390,15 @@ export class World {
 
     // Distant ridges. These live well outside the playable ring so they read as
     // a horizon rather than hills the regions have to grow around.
-    const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x7f978b, roughness: 1, flatShading: true });
-    const ridgeMat2 = new THREE.MeshStandardMaterial({ color: 0x63796e, roughness: 1, flatShading: true });
+    const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x7f978b, roughness: 1, flatShading: false });
+    const ridgeMat2 = new THREE.MeshStandardMaterial({ color: 0x63796e, roughness: 1, flatShading: false });
     for (let ring = 0; ring < 2; ring++) {
       const count = ring === 0 ? 16 : 12;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * TAU + 0.2 + ring * 0.18;
         const r = 312 + ring * 58 + this.rand() * 40;
         const h = 40 + this.rand() * 78;
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(48 + this.rand() * 62, h, 5), i % 2 ? ridgeMat : ridgeMat2);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(48 + this.rand() * 62, h, 14), i % 2 ? ridgeMat : ridgeMat2);
         cone.position.set(Math.cos(a) * r, h * 0.3 - 24, Math.sin(a) * r - 40);
         cone.rotation.y = this.rand() * TAU;
         this.group.add(cone);
@@ -540,7 +541,7 @@ export class World {
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 1, metalness: 0, flatShading: true,
+      vertexColors: true, roughness: 1, metalness: 0, flatShading: false,
       map: groundTexture(), bumpMap: groundBumpTexture(), bumpScale: 0.55,
     });
     const terrain = new THREE.Mesh(geo, mat);
@@ -612,22 +613,22 @@ export class World {
       if (!ok) continue;
       spots.push({ x, z, pine: rand() < 0.42, s: 0.8 + rand() * 0.8, rot: rand() * TAU });
     }
-    const trunkGeo = new THREE.CylinderGeometry(0.42, 0.62, 1, 6);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1, flatShading: true });
+    const trunkGeo = new THREE.CylinderGeometry(0.42, 0.62, 1, 16);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1, flatShading: false });
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, spots.length);
     trunks.castShadow = true;
     trunks.receiveShadow = true;
 
     const broad = spots.filter((s) => !s.pine);
     const pine = spots.filter((s) => s.pine);
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: false });
     const broadGeo = mergeGeometries([
       [0, 0, 0, 1, 0.76, 1],
       [0.56, 0.32, 0.16, 0.62, 0.5, 0.62],
       [-0.5, 0.26, -0.24, 0.56, 0.46, 0.56],
       [0.08, 0.62, -0.08, 0.5, 0.42, 0.5],
     ].map(([x, y, z, sx, sy, sz]) => {
-      const g = new THREE.IcosahedronGeometry(1, 0);
+      const g = new THREE.IcosahedronGeometry(1, 2);
       g.scale(sx, sy, sz);
       g.translate(x, y, z);
       return g;
@@ -637,7 +638,7 @@ export class World {
       [0.72, 0.8, 0.5],
       [0.46, 0.62, 0.92],
     ].map(([r, h, base]) => {
-      const g = new THREE.ConeGeometry(r, h, 7);
+      const g = new THREE.ConeGeometry(r, h, 18);
       g.translate(0, base + h / 2, 0);
       return g;
     }));
@@ -698,13 +699,13 @@ export class World {
 
     // grass tufts — three blades, not traffic cones
     const grassGeo = mergeGeometries([-1, 0, 1].map((k, i) => {
-      const g = new THREE.ConeGeometry(0.024, 0.5, 3);
+      const g = new THREE.ConeGeometry(0.024, 0.5, 6);
       g.rotateZ(k * 0.3);
       g.rotateX((i - 1) * 0.18);
       g.translate(k * 0.05, 0.235, (i % 2) * 0.03);
       return g;
     }));
-    const grassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: false });
     this.makeWindy(grassMat, 0.075);
     const grass = new THREE.InstancedMesh(grassGeo, grassMat, 1700);
     for (let i = 0; i < 1700; i++) {
@@ -729,7 +730,7 @@ export class World {
     const fernParts = [];
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * TAU;
-      const g = new THREE.ConeGeometry(0.055, 0.78, 3);
+      const g = new THREE.ConeGeometry(0.055, 0.78, 6);
       g.scale(1, 1, 0.38);
       g.rotateZ(Math.PI * 0.56);
       g.rotateY(a);
@@ -737,7 +738,7 @@ export class World {
       fernParts.push(g);
     }
     const fernGeo = mergeGeometries(fernParts);
-    const fernMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+    const fernMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: false });
     this.makeWindy(fernMat, 0.045);
     const ferns = new THREE.InstancedMesh(fernGeo, fernMat, 760);
     for (let i = 0; i < 760; i++) {
@@ -761,10 +762,10 @@ export class World {
     const bushGeo = mergeGeometries([
       [0, 0, 0, 1, 0.72, 1], [0.6, 0.18, 0.12, 0.62, 0.52, 0.62], [-0.52, 0.12, -0.1, 0.58, 0.48, 0.58],
     ].map(([x, y, z, sx, sy, sz]) => {
-      const g = new THREE.IcosahedronGeometry(1, 0);
+      const g = new THREE.IcosahedronGeometry(1, 2);
       g.scale(sx, sy, sz); g.translate(x, y, z); return g;
     }));
-    const bushes = new THREE.InstancedMesh(bushGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 143);
+    const bushes = new THREE.InstancedMesh(bushGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: false }), 143);
     const bushAnchors = [[9.4, 4.6], [-6.4, 10.0], [5.8, 4.0], [-6.0, 2.4], [8.4, -1.8], [-8.2, 14.0], [4.9, 17.0], [-5.2, 16.2]];
     for (let i = 0; i < 143; i++) {
       let x = (rand() * 2 - 1) * 88, z = -140 + rand() * 166;
@@ -2871,6 +2872,45 @@ export class World {
       merged++;
     }
     this.mergedMeshes = merged;
+  }
+
+  /* One pass at the end of the build: shade the scenery smooth and give every
+     low-poly form more sides, so the whole world matches the softer cast.
+     Sizes and radii stay the same, so colliders and height queries do not move. */
+  smoothScenery() {
+    const mats = new Set();
+    const swap = new Map();
+    const up = (geo) => {
+      if (!geo) return geo;
+      if (swap.has(geo)) return swap.get(geo);
+      const t = geo.type, p = geo.parameters || {};
+      let g = geo;
+      if (t === "DodecahedronGeometry" || t === "IcosahedronGeometry") {
+        if ((p.detail || 0) < 2) g = new THREE.IcosahedronGeometry(p.radius || 1, 2);
+      } else if (t === "SphereGeometry") {
+        const w = p.widthSegments || 12, h = p.heightSegments || 8;
+        if (w < 18 || h < 12) g = new THREE.SphereGeometry(p.radius || 1, Math.max(18, w), Math.max(12, h), p.phiStart || 0, p.phiLength ?? TAU, p.thetaStart || 0, p.thetaLength ?? Math.PI);
+      } else if (t === "ConeGeometry") {
+        const rs = p.radialSegments || 8;
+        const need = (p.radius || 0) < 0.08 ? 8 : 16;
+        if (rs < need) g = new THREE.ConeGeometry(p.radius || 1, p.height || 1, need, p.heightSegments || 1, !!p.openEnded, p.thetaStart || 0, p.thetaLength ?? TAU);
+      } else if (t === "CylinderGeometry") {
+        const rs = p.radialSegments || 8;
+        const thin = (p.radiusTop || 0) < 0.05 && (p.radiusBottom || 0) < 0.08;
+        const need = thin ? 8 : 16;
+        if (rs < need) g = new THREE.CylinderGeometry(p.radiusTop ?? 1, p.radiusBottom ?? 1, p.height || 1, need, p.heightSegments || 1, !!p.openEnded, p.thetaStart || 0, p.thetaLength ?? TAU);
+      }
+      if (g !== geo) { g.computeVertexNormals(); swap.set(geo, g); }
+      return g;
+    };
+    this.group.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      const ng = up(o.geometry);
+      if (ng !== o.geometry) o.geometry = ng;
+      const list = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of list) if (m && m.isMeshStandardMaterial && m.flatShading) mats.add(m);
+    });
+    for (const m of mats) { m.flatShading = false; m.needsUpdate = true; }
   }
 
   finishScenery() {

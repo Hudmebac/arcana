@@ -111,14 +111,14 @@ export class FX {
     const dir = to.clone().sub(from);
     const len = Math.max(0.01, dir.length());
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir.clone().normalize());
-    const geo = new THREE.CylinderGeometry(width, width * 0.28, len, 6, 1, true);
+    const geo = new THREE.CylinderGeometry(width, width * 0.28, len, 14, 1, true);
     geo.translate(0, len / 2, 0);
     const mat = this.baseMat(color, 0.9);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(from);
     mesh.quaternion.copy(q);
     this.group.add(mesh);
-    const coreGeo = new THREE.CylinderGeometry(width * 0.34, width * 0.1, len, 5, 1, true);
+    const coreGeo = new THREE.CylinderGeometry(width * 0.34, width * 0.1, len, 10, 1, true);
     coreGeo.translate(0, len / 2, 0);
     const coreMat = this.baseMat(0xfff8ec, 0.85);
     const core = new THREE.Mesh(coreGeo, coreMat);
@@ -257,9 +257,9 @@ export class FX {
 
   shield(target, color, radius = 1.5, duration = 8) {
     const mat = this.baseMat(color, 0.22);
-    const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(radius, 1), mat);
+    const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(radius, 3), mat);
     this.group.add(mesh);
-    const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(radius * 1.02, 1), new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(radius * 1.02, 3), new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.group.add(wire);
     // A soft inner haze, so the bubble reads as light and not just a wireframe.
     const haze = softSprite(color, radius * 2.4, 0.18);
@@ -355,7 +355,7 @@ export class FX {
     const orbs = [];
     for (let i = 0; i < count; i++) {
       const mat = this.baseMat(color, 0.95);
-      const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), mat);
+      const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 2), mat);
       group.add(orb);
       const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 }));
       gl.scale.setScalar(1.1);
@@ -384,7 +384,7 @@ export class FX {
   }
 
   fallingStar(from, to, color, duration, onHit) {
-    const geo = new THREE.CylinderGeometry(0.09, 0.22, 3.4, 5);
+    const geo = new THREE.CylinderGeometry(0.09, 0.22, 3.4, 14);
     geo.translate(0, 1.7, 0);
     const mat = this.baseMat(color, 0.95);
     const mesh = new THREE.Mesh(geo, mat);
@@ -429,14 +429,14 @@ export class FX {
   beam(from, to, color, width = 0.3, duration = 0.45) {
     const dist = from.distanceTo(to);
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), to.clone().sub(from).normalize());
-    const geo = new THREE.CylinderGeometry(width, width * 0.7, dist, 10, 1, true);
+    const geo = new THREE.CylinderGeometry(width, width * 0.7, dist, 16, 1, true);
     geo.translate(0, dist / 2, 0);
     const mat = this.baseMat(color, 0.9);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(from);
     mesh.quaternion.copy(q);
     this.group.add(mesh);
-    const coreGeo = new THREE.CylinderGeometry(width * 0.3, width * 0.18, dist, 8, 1, true);
+    const coreGeo = new THREE.CylinderGeometry(width * 0.3, width * 0.18, dist, 14, 1, true);
     coreGeo.translate(0, dist / 2, 0);
     const coreMat = this.baseMat(0xfffdf4, 0.95);
     const core = new THREE.Mesh(coreGeo, coreMat);
