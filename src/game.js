@@ -2978,7 +2978,8 @@ export class Game {
       const bonus = Math.max(4, Math.round(dmg * mult));
       this.damageEnemy(enemy, bonus, { color, silent: true, reaction: true });
       const sp = this.screenPos(at);
-      this.ui.damageAt(sp.x, sp.y - 24, label, "react");
+      // Each reaction carries its own colour, so fire never reads as water.
+      this.ui.damageAt(sp.x, sp.y - 24, label, `react ${label.toLowerCase()}`);
       this.fx.burst(at, color, 16, 3.4, 0.22);
       this.fx.ring(at, color, 1.6, 0.35);
       this.audio.hit();

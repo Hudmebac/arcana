@@ -455,6 +455,10 @@ canvas { display: block; }
 .dmg.xp { color: #c9b6ff; font-size: 15px; letter-spacing: 0.06em; }
 /* an elemental reaction: bigger and brighter than a plain hit */
 .dmg.react { color: #9fe8ff; font-size: 23px; letter-spacing: 0.12em; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 18px rgba(120, 220, 255, 0.75); }
+/* fire and earth reactions read warm, so the pair is clear at a glance */
+.dmg.react.flare { color: #ffc46a; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 18px rgba(255, 168, 78, 0.8); }
+.dmg.react.quench { color: #ffb27a; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 18px rgba(255, 148, 88, 0.75); }
+.dmg.react.shatter { color: #e8d3a0; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 18px rgba(220, 190, 130, 0.7); }
 @keyframes dmg-rise {
   0% { opacity: 0; transform: translate(-50%, -30%) scale(0.8); }
   15% { opacity: 1; transform: translate(-50%, -60%) scale(1.05); }
