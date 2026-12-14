@@ -879,19 +879,21 @@ export const RECIPES = [
 // times took the old numbers to thirty-two seconds, so they came down by a
 // quarter. Each keeper is timed in its own land, because damage grows with
 // level: the Drowned King ran eight seconds long and came down again, and the
-// Ashen Lord lost a little of its own so it lands on the same mark.
+// Ashen Lord lost a little of its own so it lands on the same mark. The four
+// lesser keepers used to fall in thirteen to seventeen seconds, so they were
+// lifted to about twenty-four, a step under the named keeper of each land.
 // They replace the journey bounty, so there is one keeper and not two.
 // Two keepers to a deep land: the named one that leaves a relic, and a lesser
 // one that only pays crystals. Both return quickly, so a road is never quiet.
 export const SUBBOSSES = [
   { id: "rimewarden", region: "frost", enemy: "frostling", name: "The Rimewarden", x: 176, z: 140, hp: 2850, drop: "rimeStave" },
-  { id: "hoarfrost", region: "frost", enemy: "frostling", name: "The Hoarfrost Sentinel", x: 146, z: 186, hp: 1575, drop: null },
+  { id: "hoarfrost", region: "frost", enemy: "frostling", name: "The Hoarfrost Sentinel", x: 146, z: 186, hp: 2700, drop: null },
   { id: "drownedking", region: "sunken", enemy: "revenant", name: "The Drowned King", x: -148, z: 112, hp: 3050, drop: "courtMail" },
-  { id: "mourningknight", region: "sunken", enemy: "revenant", name: "The Mourning Knight", x: -168, z: 152, hp: 1800, drop: null },
+  { id: "mourningknight", region: "sunken", enemy: "revenant", name: "The Mourning Knight", x: -168, z: 152, hp: 2900, drop: null },
   { id: "ashlord", region: "citadel", enemy: "ironwarden", name: "The Ashen Lord", x: 156, z: -186, hp: 3200, drop: "ashenPlate" },
-  { id: "forgewarden", region: "citadel", enemy: "ironwarden", name: "The Forge Warden", x: 120, z: -212, hp: 1875, drop: null },
+  { id: "forgewarden", region: "citadel", enemy: "ironwarden", name: "The Forge Warden", x: 120, z: -212, hp: 3050, drop: null },
   { id: "zenith", region: "zenith", enemy: "zenithguard", name: "The Zenith Warden", x: -186, z: 246, hp: 3300, drop: "zenithCrown" },
-  { id: "paleherald", region: "zenith", enemy: "zenithguard", name: "The Pale Herald", x: -214, z: 208, hp: 1725, drop: null },
+  { id: "paleherald", region: "zenith", enemy: "zenithguard", name: "The Pale Herald", x: -214, z: 208, hp: 3200, drop: null },
 ];
 
 // ---------------- contracts ----------------
