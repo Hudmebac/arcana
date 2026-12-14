@@ -2444,10 +2444,25 @@ export class World {
       const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.24), new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb14a, emissiveIntensity: 1.4, roughness: 0.4 }));
       lantern.position.set(1.5, 1.95, 0.5);
       g.add(lantern);
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffc27a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.34 }));
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffc27a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.4 }));
       glow.position.set(1.5, 1.95, 0.5);
-      glow.scale.set(2.6, 2.6, 1);
+      glow.scale.set(3.4, 3.4, 1);
       g.add(glow);
+
+      // A hanging sign with a gold coin: a stall reads as a shop from the road.
+      const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.2, 5), dark);
+      signPost.position.set(-1.5, 2.85, 0.5);
+      g.add(signPost);
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.62, 0.08), wood);
+      sign.position.set(-1.5, 3.15, 0.5);
+      g.add(sign);
+      const coin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.2, 0.2, 0.05, 12),
+        new THREE.MeshStandardMaterial({ color: 0xffd88a, emissive: 0xffb14a, emissiveIntensity: 0.9, metalness: 0.5, roughness: 0.35 }),
+      );
+      coin.rotation.x = Math.PI / 2;
+      coin.position.set(-1.5, 3.15, 0.56);
+      g.add(coin);
 
       const body = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 7), new THREE.MeshStandardMaterial({ color: region.fog, roughness: 0.95, flatShading: true }));
       body.position.set(0, 0.75, -1.05);
@@ -3021,7 +3036,7 @@ export class World {
     }
     for (const id in this.shopPosts) {
       const s = this.shopPosts[id];
-      if (s.glow) s.glow.material.opacity = 0.3 + Math.sin(time * 2.6 + s.x * 0.3) * 0.07;
+      if (s.glow) s.glow.material.opacity = 0.36 + Math.sin(time * 2.6 + s.x * 0.3) * 0.08;
     }
     // Gathering nodes breathe while they are there, and come back on their own.
     for (const n of this.nodes) {

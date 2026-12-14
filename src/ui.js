@@ -3,7 +3,7 @@ import {
   ELEMENTS, FUSIONS, fusionFor, QUEST_STAGES, BESTIARY, LORE, STORY,
   HAIR_COLORS, HAIR_STYLES, ROBES, TRIMS, SKIN_TONES, ORIGINS, lookColors, REGION,
   SPELL_RANKS, REGIONS, OUTER_REGIONS, JOURNEYS, SIGILS, SIGIL_ORDER,
-  ITEMS, GEAR_SLOTS, BAG, itemSummary, SHOPS, DIFFICULTY,
+  ITEMS, GEAR_SLOTS, BAG, itemSummary, SHOPS, CHESTS, DIFFICULTY,
   MATERIALS, MATERIAL_ORDER, CONTRACTS, TRIALS,
 } from "./data.js";
 
@@ -655,7 +655,10 @@ export class UI {
     const qDist = q && me ? Math.round(Math.hypot(q.x - me.x, q.z - me.z)) : 0;
 
     const markers = [];
-    if (here) markers.push(marker("You", pos(me.x, me.z), "you"));
+    const facing = me && Number.isFinite(me.rot)
+      ? `<i class="facing" style="transform:rotate(${Math.round(me.rot * 180 / Math.PI)}deg)"></i>`
+      : "";
+    if (here) markers.push(marker("You", pos(me.x, me.z), "you", facing));
     if (qHere) markers.push(marker("Quest", pos(q.x, q.z), "goal"));
     markers.push(marker("The Shrine Glade", pos(0, -6), "gold"));
     blooms.forEach((done, i) => markers.push(marker(`Bloom ${["I", "II", "III"][i]}`, pos([-26, 28, -4][i], [-34, -46, -64][i]), done ? "done" : "violet")));
@@ -663,6 +666,15 @@ export class UI {
     markers.push(marker(st.vaultOpen ? "Deep Root Vault" : "Sealed Vault", pos(-44, -70), st.vaultOpen ? "done" : ""));
     markers.push(marker(st.gateOpen ? "Sunken Sanctum" : "Sanctum Gate", pos(0, -98), st.gateOpen ? "gold" : ""));
     markers.push(marker(st.restored ? "Terragorn Restored" : "Guardian's Arena", pos(0, -124), st.restored ? "done" : "violet"));
+    // Shops and unopened chests, so a trader is never a lucky find.
+    for (const shop of SHOPS) {
+      if (shop.region !== "forest") continue;
+      markers.push(marker(shop.name, pos(shop.x, shop.z), "shop", "", "top"));
+    }
+    for (const c of CHESTS) {
+      if (c.region !== "forest" || (st.chests && st.chests[c.id])) continue;
+      markers.push(marker("Chest", pos(c.x, c.z), "chest"));
+    }
     const landMeta = (id) => {
       const j = JOURNEYS.find((x) => x.id === id);
       const js = (st.journeys || {})[id];
@@ -670,6 +682,17 @@ export class UI {
       const step = j ? (js?.done ? "Journey clear" : `Journey ${Math.min((js?.step || 0) + 1, j.steps.length)} / ${j.steps.length}`) : "";
       return `${trial.name}${step ? ` · ${step}` : ""}`;
     };
+    const shopRows = SHOPS.map((s) => {
+      const open = s.region === "forest" || !!(st.regions && st.regions[s.region]);
+      const land = (REGIONS[s.region] || REGIONS.forest).name;
+      return `<div class="map-item map-travel">
+        <span class="dotmark ${open ? "on" : ""}"></span>
+        <span class="mitem">${escapeHtml(s.name)}<em class="map-trial">${escapeHtml(land)}</em></span>
+        <span class="mjump">${open
+          ? `<button class="mjump-btn" data-act="travel" data-region="${s.region}" data-spot="trader" aria-label="Travel to ${escapeHtml(s.name)}">Shop</button>`
+          : `<span class="mstate">Locked</span>`}</span>
+      </div>`;
+    }).join("");
     const travelRows = [REGIONS.forest]
       .concat(OUTER_REGIONS.map((id) => REGIONS[id]))
       .map((r) => travelRow(r, r.id === "forest" || !!(st.regions && st.regions[r.id]), `Level ${r.reqLevel} · ${r.id === "forest" ? "The old wood" : landMeta(r.id)}`, !!q && q.land === r.id))
@@ -716,6 +739,8 @@ export class UI {
               <span class="legend-item"><span class="dotmark" style="background:#b2e39a;box-shadow:0 0 10px #b2e39a"></span>Healed / complete</span>
               <span class="legend-item"><span class="dotmark" style="background:#9fe8ff;box-shadow:0 0 10px #9fe8ff"></span>You are here</span>
               <span class="legend-item"><span class="dotmark" style="background:#ffd88a;box-shadow:0 0 10px #ffd88a"></span>Quest</span>
+              <span class="legend-item"><span class="dotmark" style="background:#ffd08a;border-radius:50%;box-shadow:0 0 10px #ffd08a"></span>Shop</span>
+              <span class="legend-item"><span class="dotmark" style="background:#b98a52;box-shadow:0 0 8px #b98a52"></span>Chest</span>
             </div>
           </div>
           <div class="map-side">
@@ -725,8 +750,13 @@ export class UI {
             ${me ? `<p class="map-you">${here
               ? `<b>You are here.</b> Your mark stands where you do, so the map can point the way.`
               : `<b>This map shows the forest.</b> You stand in ${escapeHtml(st.area || "another land")}.`}</p>` : ""}
+            <div class="map-purse">Purse · <b>${st.crystals ?? 0} crystals</b></div>
             <div class="field-label">What next</div>
             <p class="map-hint"><b style="color:var(--gold)">${escapeHtml(st.lead?.land || REGION.name)}</b> · ${escapeHtml(st.lead?.text || "Look around and see what the forest asks.")}</p>
+            <div class="divider" style="margin:16px 0"></div>
+            <div class="field-label">Shops</div>
+            <p class="map-hint">Every land keeps one trader. Travel to a shop you have opened, or walk up to its counter and press <b>E</b>. A gold coin hangs over every stall.</p>
+            <div class="map-list">${shopRows}</div>
             <div class="divider" style="margin:16px 0"></div>
             <div class="map-list">
               ${mapRow("Cleanse the corruption blooms", blooms.filter(Boolean).length === 3, `${blooms.filter(Boolean).length} / 3`)}
@@ -737,7 +767,7 @@ export class UI {
             </div>
             <div class="divider" style="margin:20px 0"></div>
             <div class="field-label">Fast travel</div>
-            <p class="map-hint">Nine lands, each harder than the last. Choose one you have opened, then its ward or its trader. The name after each land is its trial.</p>
+            <p class="map-hint">Nine lands, each harder than the last. Choose one you have opened, then its ward or its shop. The name after each land is its trial.</p>
             <div class="map-list">${travelRows}</div>
           </div>
         </div>
@@ -1419,9 +1449,9 @@ function entry(id, name, meta, desc, fx, accent, locked = false) {
   </article>`;
 }
 
-function marker(label, pos, kind) {
-  return `<div class="map-marker" style="left:${pos.left};top:${pos.top}">
-    <div class="pin ${kind || ""}"></div><span>${escapeHtml(label)}</span>
+function marker(label, pos, kind, extra = "", cls = "") {
+  return `<div class="map-marker ${cls}" style="left:${pos.left};top:${pos.top}">
+    <div class="pin ${kind || ""}"></div>${extra}<span>${escapeHtml(label)}</span>
   </div>`;
 }
 
@@ -1432,7 +1462,7 @@ function travelRow(reg, open, meta, target = false) {
     return `<div class="map-item map-travel"><span class="dotmark"></span><span class="mitem">${escapeHtml(reg.name)}</span><span class="mstate">Locked · Level ${reg.reqLevel}</span></div>`;
   }
   const jump = (spot, label) => `<button class="mjump-btn" data-act="travel" data-region="${reg.id}" data-spot="${spot}" aria-label="Travel to ${escapeHtml(reg.name)} ${label.toLowerCase()}">${label}</button>`;
-  return `<div class="map-item map-travel${target ? " target" : ""}"><span class="dotmark on"></span><span class="mitem">${escapeHtml(reg.name)}${meta ? `<em class="map-trial">${escapeHtml(meta)}</em>` : ""}${target ? `<em class="map-quest-tag">Quest</em>` : ""}</span><span class="mjump">${jump("ward", ward)}${shop ? jump("trader", "Trader") : ""}</span></div>`;
+  return `<div class="map-item map-travel${target ? " target" : ""}"><span class="dotmark on"></span><span class="mitem">${escapeHtml(reg.name)}${meta ? `<em class="map-trial">${escapeHtml(meta)}</em>` : ""}${target ? `<em class="map-quest-tag">Quest</em>` : ""}</span><span class="mjump">${jump("ward", ward)}${shop ? jump("trader", "Shop") : ""}</span></div>`;
 }
 
 function mapRow(label, done, state) {

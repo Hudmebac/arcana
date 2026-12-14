@@ -1234,7 +1234,7 @@ export class Game {
       regions: { ...(this.state.regions || {}) },
       area: (REGIONS[this.region] || REGIONS.forest).name,
       areaId: this.region,
-      player: { x: this.player.pos.x, z: this.player.pos.z },
+      player: { x: this.player.pos.x, z: this.player.pos.z, rot: this.player.rot },
       trial: this.trialOf(this.region).id,
       trials: { ...(this.state.trials || {}) },
       materials: { ...(this.state.materials || {}) },
@@ -3518,7 +3518,7 @@ export class Game {
     // Trading posts, one to a region.
     for (const shop of SHOPS) {
       const d = dist2(p.x, p.z, shop.x, shop.z);
-      if (d < 4.8) add(d, `shop:${shop.id}`, `Trade with ${shop.name}`, { id: shop.id }, "E", at(shop.x, shop.z, 1.3));
+      if (d < 6.2) add(d, `shop:${shop.id}`, `Shop · ${shop.name}`, { id: shop.id }, "E", at(shop.x, shop.z, 1.3));
     }
 
     // Treasure chests, until the lid is open.
