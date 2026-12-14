@@ -123,6 +123,7 @@ export class UI {
       <div class="stamina"><i id="hud-stamina"></i></div>
       <div class="companion-chip hidden" id="hud-companion"><span class="gem"></span><span id="hud-companion-name">Spirit Wolf</span></div>
       <div class="buff-chip hidden" id="hud-buff"><span id="hud-buff-text">Ember</span></div>
+      <div class="combo-chip hidden" id="hud-combo"><span id="hud-combo-text">×2</span><i id="hud-combo-bar"></i></div>
       <div class="riposte-pip" id="hud-riposte">Riposte</div>
     `;
     this.hudCache = {
@@ -151,6 +152,9 @@ export class UI {
       companionName: this.hudEl.querySelector("#hud-companion-name"),
       buff: this.hudEl.querySelector("#hud-buff"),
       buffText: this.hudEl.querySelector("#hud-buff-text"),
+      combo: this.hudEl.querySelector("#hud-combo"),
+      comboText: this.hudEl.querySelector("#hud-combo-text"),
+      comboBar: this.hudEl.querySelector("#hud-combo-bar"),
     };
   }
 
@@ -180,6 +184,18 @@ export class UI {
     const on = seconds > 0;
     if (c.buff.classList.contains("hidden") === on) c.buff.classList.toggle("hidden", !on);
     if (on) c.buffText.textContent = `Ember +${Math.round(power * 100)}% · ${Math.ceil(seconds)}s`;
+  }
+
+  // A run of clean hits: the count, and a bar that drains as the run cools.
+  setCombo(count, frac) {
+    const c = this.hudCache;
+    if (!c || !c.combo) return;
+    const on = count >= 2;
+    if (c.combo.classList.contains("hidden") === on) c.combo.classList.toggle("hidden", !on);
+    if (!on) return;
+    const text = `×${count}`;
+    if (c.comboText.textContent !== text) c.comboText.textContent = text;
+    c.comboBar.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
   }
 
   setBag(used, capacity) {

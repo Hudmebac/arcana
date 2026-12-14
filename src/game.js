@@ -135,6 +135,9 @@ export class Game {
     this.autoSprint = false;
     this.dodgeDenyT = 0;
     this.keeperBarShown = false;
+    this.combo = 0;
+    this.comboT = 0;
+    this.reactHint = false;
     this.stepAcc = 0;
     this.bobT = 0;
     this.camKick = 0;
@@ -1863,6 +1866,10 @@ export class Game {
       }
     }
     p.winded = Math.max(0, (p.winded || 0) - dt);
+    if (this.comboT > 0) {
+      this.comboT = Math.max(0, this.comboT - dt);
+      if (this.comboT === 0) this.combo = 0;
+    }
     p.shieldT = Math.max(0, p.shieldT - dt);
     p.emberBuff = Math.max(0, p.emberBuff - dt);
     if (p.shieldT <= 0 && p.shield > 0) {
@@ -2304,6 +2311,7 @@ export class Game {
       crystals: this.state.crystals,
     });
     if (this.ui.setBuff) this.ui.setBuff(this.player.emberBuff, this.player.emberBuffPower || 0);
+    if (this.ui.setCombo) this.ui.setCombo(this.combo || 0, (this.comboT || 0) / 3.2);
     if (this.ui.setBag) this.ui.setBag(this.bagUsed(), this.bagCapacity());
     if (this.ui.setQuick) this.ui.setQuick(this.quickHud());
   }
@@ -2813,7 +2821,7 @@ export class Game {
           } else {
             const opts = { color: p.color, element: p.element };
             if (p.element === "fire") opts.burn = true;
-            if (p.element === "water") opts.slow = 2;
+            if (p.element === "water") { opts.slow = 2; opts.wet = true; }
             this.damageEnemy(t.ref, p.damage, opts);
             if (p.element === "storm") this.arcChain(t.pos, t.ref, p.damage * 0.45, p.color);
             if (p.element === "shadow") this.healPlayer(p.damage * 0.3, false);
@@ -2900,6 +2908,8 @@ export class Game {
 
   damageEnemy(enemy, dmg, opts = {}) {
     if (!enemy || enemy.dead || enemy.dying) return 0;
+    // A clean run of hits pays: up to a third more damage at ten in a row.
+    if (!opts.silent && !opts.reaction) dmg *= 1 + Math.min(0.3, (this.combo || 0) * 0.01);
     // Armour only yields to trained attunements — this is what forces ranks.
     let kind = opts.crit ? "crit" : "";
     if (enemy.armor > 0 && !opts.ignoreArmor) {
@@ -2941,10 +2951,60 @@ export class Game {
     this.ui.damageAt(sp.x, sp.y, Math.round(dmg), kind);
     if (opts.burn) enemy.burn = 3;
     if (opts.slow) enemy.slow = Math.max(enemy.slow, opts.slow);
+    if (opts.wet) enemy.wet = 3;
     if (opts.stun) enemy.stun = Math.max(enemy.stun, opts.stun);
+    if (!opts.silent && !opts.reaction) {
+      this.combo = (this.combo || 0) + 1;
+      this.comboT = 3.2;
+    }
+    // A second element on a foe that still carries the first one reacts.
+    if (opts.element && !opts.reaction && !opts.silent && enemy.hp > 0) {
+      this.elementReaction(enemy, opts.element, dmg);
+    }
     this.addBestiary(enemy.type);
     if (enemy.hp <= 0) this.killEnemy(enemy);
     return dmg;
+  }
+
+  // Water on fire makes steam, fire on water quenches, storm on water shocks
+  // the pack, and earth on a slowed foe shatters it. Each spends the first
+  // mark, so the reward is for switching elements, not for one spell.
+  elementReaction(enemy, element, dmg) {
+    const at = enemy.char.group.position.clone().add(V(0, enemy.char.height * 0.6, 0));
+    const react = (label, color, mult, extra) => {
+      const bonus = Math.max(4, Math.round(dmg * mult));
+      this.damageEnemy(enemy, bonus, { color, silent: true, reaction: true });
+      const sp = this.screenPos(at);
+      this.ui.damageAt(sp.x, sp.y - 24, label, "react");
+      this.fx.burst(at, color, 16, 3.4, 0.22);
+      this.fx.ring(at, color, 1.6, 0.35);
+      this.audio.hit();
+      if (extra) extra();
+      if (!this.reactHint) {
+        this.reactHint = true;
+        this.ui.toast("Two elements in a row <b>react</b>. Water on a burning foe makes steam.", "arcane");
+      }
+    };
+    if (element === "water" && enemy.burn > 0) {
+      enemy.burn = 0;
+      react("STEAM", 0xd8f0ff, 0.5, () => { enemy.stun = Math.max(enemy.stun, 0.5); });
+      return true;
+    }
+    if (element === "fire" && enemy.wet > 0) {
+      enemy.wet = 0;
+      react("QUENCH", 0xffb27a, 0.45, () => { enemy.slow = Math.max(enemy.slow, 2.5); });
+      return true;
+    }
+    if (element === "storm" && enemy.wet > 0) {
+      enemy.wet = 0;
+      react("SHOCK", 0xbfe0ff, 0.4, () => this.arcChain(at, enemy, dmg * 0.35, 0xbfe0ff));
+      return true;
+    }
+    if (element === "earth" && enemy.slow > 0) {
+      react("SHATTER", 0xd8c08a, 0.5, () => { enemy.root = Math.max(enemy.root, 0.8); });
+      return true;
+    }
+    return false;
   }
 
   killEnemy(enemy, silent = false) {
@@ -3579,6 +3639,24 @@ export class Game {
       }
       e.char.update(dt, false);
       return;
+    }
+    // A keeper slams the ground now and then: a wide red ring, then a second
+    // to step out of it.
+    if (e.keeper) {
+      e.slamCd = (e.slamCd === undefined ? 5.5 : e.slamCd) - dt;
+      if (e.slamCd <= 0 && dist < 11 && !(e.wind > 0)) {
+        e.slamCd = 8;
+        const spot = this.player.pos.clone();
+        this.fx.ring(spot.clone().setY(heightAt(spot.x, spot.z) + 0.12), 0xff5a3c, 4.4, 1.2);
+        this.audio.tell(e.type);
+        this.later(() => {
+          if (e.dead || e.dying || this.mode !== "play") return;
+          const d = Math.hypot(this.player.pos.x - spot.x, this.player.pos.z - spot.z);
+          if (d < 4.4) this.hurtPlayer(Math.round(e.damage * 1.5), spot);
+          this.fx.impact(spot.clone().setY(heightAt(spot.x, spot.z) + 0.2), 0xff8a4c, 2.4);
+          this.shake(0.45, 0.3);
+        }, 1200);
+      }
     }
     const slowFactor = e.slow > 0 ? 0.5 : 1;
     let moving = false;
@@ -4807,6 +4885,9 @@ export class Game {
     }
     if (dmg <= 0) { this.player.invuln = 0.3; return; }
     this.player.hp = Math.max(0, this.player.hp - dmg);
+    // A hit breaks the run of clean blows.
+    this.combo = 0;
+    this.comboT = 0;
     this.player.invuln = 0.9;
     this.player.hurtT = 0.34;
     this.mage.hurt();
