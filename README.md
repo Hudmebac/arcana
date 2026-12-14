@@ -140,6 +140,8 @@ Thirty chests are hidden across the nine lands, three to a land. Walk close and 
 
 Dodge into an attack and the hit is cancelled. That is a **Riposte**: for three seconds your casts strike 40% harder, and a gold pip appears beside the HUD. Lock-on now shows the target's health under the bracket, and `Tab` walks your foes in view order.
 
+Lock-on needs a clear view. A tree, boulder, trader stall or wall between you and a foe blocks the pick, and a held lock drops when the foe steps out of sight. Thin posts and reeds do not count.
+
 ### A Guardian, not a monster
 
 Terragorn, Guardian of Earth, fights you from inside a bad dream. You break the corruption's hold, then restore him. You get Earth, the Heart of the Forest and a healing world at the end.

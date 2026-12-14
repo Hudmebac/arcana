@@ -1859,6 +1859,7 @@ export class Game {
       if (!e || e.dead || e.dying) { this.lockTarget = null; return null; }
       const pos = e.char.group.position.clone().add(V(0, e.char.height * 0.55, 0));
       if (pos.distanceTo(this.player.pos) > this.lockRange()) { this.lockTarget = null; return null; }
+      if (this.sightBlocked(this.player.pos, pos)) { this.lockTarget = null; return null; }
       return { kind: "enemy", ref: e, pos, radius: e.radius };
     }
     if (this.lockTarget.kind === "boss" && this.bossActive) {
@@ -1886,9 +1887,39 @@ export class Game {
       const ratio = Math.min(0.85, t.radius / dist);
       const slack = 1 - Math.sqrt(1 - ratio * ratio);
       if (dot < cone - slack) continue;
+      // A solid object between the two of you hides the foe from the staff.
+      if (this.sightBlocked(this.player.pos, t.pos)) continue;
       out.push({ ...t, dist, dot: dot + slack });
     }
     return out.sort((a, b) => (b.dot * 3 - b.dist / maxDist) - (a.dot * 3 - a.dist / maxDist));
+  }
+
+  // A tree, boulder, stall or wall between the mage and a foe stops the pick.
+  // The world keeps its solids as flat circles, so the test is a line against
+  // those circles. Low, thin things (posts, reeds) are left out: they would
+  // make aiming fiddly without hiding anything worth hiding behind.
+  sightBlocked(from, to) {
+    const world = this.world;
+    if (!world) return false;
+    const ax = from.x, az = from.z;
+    const dx = to.x - ax, dz = to.z - az;
+    const len2 = dx * dx + dz * dz;
+    if (len2 < 0.01) return false;
+    for (const list of [world.colliders, world.blockers]) {
+      if (!list) continue;
+      for (const c of list) {
+        if (!c || !c.r || c.r < 0.7) continue;
+        if (c.active && !c.active()) continue;
+        // The ground under the mage's feet never blocks the view.
+        const near = (c.x - ax) * (c.x - ax) + (c.z - az) * (c.z - az);
+        if (near < (c.r + 1.2) * (c.r + 1.2)) continue;
+        const t = ((c.x - ax) * dx + (c.z - az) * dz) / len2;
+        if (t <= 0.05 || t >= 1) continue;
+        const px = ax + dx * t - c.x, pz = az + dz * t - c.z;
+        if (px * px + pz * pz < (c.r * 0.9) * (c.r * 0.9)) return true;
+      }
+    }
+    return false;
   }
 
   isLockedTarget(t) {
