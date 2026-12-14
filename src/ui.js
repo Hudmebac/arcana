@@ -122,6 +122,7 @@ export class UI {
       </div>
       <div class="stamina"><i id="hud-stamina"></i></div>
       <div class="companion-chip hidden" id="hud-companion"><span class="gem"></span><span id="hud-companion-name">Spirit Wolf</span></div>
+      <div class="buff-chip hidden" id="hud-buff"><span id="hud-buff-text">Ember</span></div>
       <div class="riposte-pip" id="hud-riposte">Riposte</div>
     `;
     this.hudCache = {
@@ -148,6 +149,8 @@ export class UI {
       stamina: this.hudEl.querySelector("#hud-stamina"),
       companion: this.hudEl.querySelector("#hud-companion"),
       companionName: this.hudEl.querySelector("#hud-companion-name"),
+      buff: this.hudEl.querySelector("#hud-buff"),
+      buffText: this.hudEl.querySelector("#hud-buff-text"),
     };
   }
 
@@ -164,8 +167,29 @@ export class UI {
     c.hpText.textContent = `${Math.ceil(Math.max(0, s.hp))} / ${s.maxHp}`;
     c.mana.style.width = `${Math.max(0, Math.min(100, (s.mana / s.maxMana) * 100))}%`;
     c.stamina.style.width = `${Math.max(0, Math.min(100, s.stamina))}%`;
+    // Show whether a dodge is in hand: it needs a quarter of the bar.
+    if (c.stamina.parentElement) c.stamina.parentElement.classList.toggle("dodge-ready", s.stamina >= 24);
     c.crystals.textContent = s.crystals;
     this.vignetteEl.classList.toggle("low", s.hp / s.maxHp < 0.3 && s.hp > 0);
+  }
+
+  // An Ember Tonic raises spell power for a while; the chip counts it down.
+  setBuff(seconds, power = 0) {
+    const c = this.hudCache;
+    if (!c || !c.buff) return;
+    const on = seconds > 0;
+    if (c.buff.classList.contains("hidden") === on) c.buff.classList.toggle("hidden", !on);
+    if (on) c.buffText.textContent = `Ember +${Math.round(power * 100)}% · ${Math.ceil(seconds)}s`;
+  }
+
+  // The stamina bar flashes when a dodge is refused, so the press is answered.
+  flashStamina() {
+    const el = this.hudEl.querySelector(".stamina");
+    if (!el) return;
+    el.classList.remove("broke");
+    void el.offsetWidth;
+    el.classList.add("broke");
+    setTimeout(() => el.classList.remove("broke"), 340);
   }
 
   setBag(used, capacity) {
@@ -244,7 +268,7 @@ export class UI {
   setArea(name, sub = "") {
     const c = this.hudCache;
     if (!c || !c.area) return;
-    if (c.areaName.textContent === name) return;
+    if (c.areaName.textContent === name && c.areaSub.textContent === sub) return;
     c.areaName.textContent = name;
     c.areaSub.textContent = sub;
     c.area.classList.remove("pulse");
@@ -257,7 +281,7 @@ export class UI {
     const paint = (el, id) => {
       const e = ELEMENTS[id] || ELEMENTS.fire;
       el.style.setProperty("--rune-color", e.css);
-      el.innerHTML = `<span class="cd"></span><div class="ename">${e.name}</div>${ICONS[id] || ICONS.fire}<span class="kbd">${el === c.runeA ? "1" : "2"}</span>`;
+      el.innerHTML = `<span class="cd"></span><div class="ename">${e.name}</div>${ICONS[id] || ICONS.fire}<span class="mp">${e.spell.cost}</span><span class="kbd">${el === c.runeA ? "1" : "2"}</span>`;
       el.classList.add("active");
     };
     paint(c.runeA, slotA);
@@ -1045,7 +1069,7 @@ export class UI {
           <div>
             <div class="field-label">For sale</div>
             <div class="item-list">
-              ${shop.stock.map((id) => stockRow(ITEMS[id], gold, full, heal)).join("")}
+              ${shop.stock.map((id) => stockRow(ITEMS[id], gold, full, heal, bag)).join("")}
             </div>
           </div>
           <div>
@@ -1526,14 +1550,17 @@ function bagRow(row, opts = {}) {
   </article>`;
 }
 
-function stockRow(it, gold, bagFull, heal = 1) {
+function stockRow(it, gold, bagFull, heal = 1, bag = []) {
   if (!it) return "";
   const poor = gold < it.price;
+  // What the bag already holds, and how many crystals are missing for a buy.
+  const owned = bag.find((b) => b.id === it.id)?.n || 0;
+  const note = poor ? ` · short ${it.price - gold}` : owned ? ` · in bag ×${owned}` : "";
   return `<article class="item-row shop-row">
     <div class="item-glyph">${ICONS[it.glyph] || ICONS.spark}</div>
     <div class="item-body">
       <h4>${escapeHtml(it.name)}</h4>
-      <div class="item-meta">${it.slot === it.kind ? it.kind : it.slot ? `${it.kind} · ${it.slot}` : it.kind} · ${it.price} crystals</div>
+      <div class="item-meta">${it.slot === it.kind ? it.kind : it.slot ? `${it.kind} · ${it.slot}` : it.kind} · ${it.price} crystals${note}</div>
       <p>${escapeHtml(itemSummary(it, heal))}. ${escapeHtml(it.desc)}</p>
     </div>
     <div class="item-actions">

@@ -130,6 +130,10 @@ export class Game {
     this.near = null;
     this.hitstop = 0;
     this.bufferedCast = null;
+    this.drops = [];
+    this.autoSprint = false;
+    this.dodgeDenyT = 0;
+    this.keeperBarShown = false;
     this.stepAcc = 0;
     this.bobT = 0;
     this.camKick = 0;
@@ -278,6 +282,10 @@ export class Game {
     this.save();
     this.audio.ui();
     const t = TRIALS[next - 1];
+    // The corner label follows the trial at once, so the walk you are on is
+    // written on the screen.
+    const def = REGIONS[id];
+    this.ui.setArea(def.name, `${def.subtitle} · ${t.name}`);
     this.ui.toast(`<b>${REGIONS[id].name} · ${t.name}</b>. ${t.note}`, "arcane");
     if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
   }
@@ -1016,12 +1024,25 @@ export class Game {
     // A held key must not fire, dodge or eat a bandage again and again: each
     // shot needs its own press, and the spell cooldown paces the rest.
     if (e.repeat) {
-      if (["KeyE", "Space", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "KeyF", "KeyR"].includes(e.code)) return;
+      if (["KeyE", "Space", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "KeyF", "KeyR", "KeyQ", "KeyT"].includes(e.code)) return;
     }
     switch (e.code) {
       case "Space":
         e.preventDefault();
         this.dodge();
+        break;
+      case "KeyQ":
+        // Put the view back behind the mage in one press.
+        this.cam.yaw = this.player.rot + Math.PI;
+        this.lookHold = Math.max(this.lookHold, 0.5);
+        break;
+      case "KeyT":
+        // Sprint on a toggle, for hands that cannot hold Shift the whole way.
+        this.autoSprint = !this.autoSprint;
+        this.audio.ui();
+        this.ui.toast(this.autoSprint
+          ? "Sprint stays on. Press <b>T</b> to walk again."
+          : "Sprint is back on the <b>Shift</b> key.");
         break;
       case "Digit1":
         this.castSlot(0);
@@ -1635,6 +1656,7 @@ export class Game {
     this.updateRegionHazards(dt);
     this.updateProjectiles(dt);
     this.updateEnemyProjectiles(dt);
+    this.updateDrops(dt);
     this.updateZones(dt);
     this.updateOrbits(dt);
     for (const e of [...this.enemies]) this.updateEnemy(e, dt);
@@ -1676,6 +1698,16 @@ export class Game {
     p.invuln = Math.max(0, p.invuln - dt);
     p.dodgeT = Math.max(0, p.dodgeT - dt);
     p.dodgeCd = Math.max(0, p.dodgeCd - dt);
+    this.dodgeDenyT = Math.max(0, this.dodgeDenyT - dt);
+    // A dodge pressed a moment early still fires when it can.
+    if (p.dodgeBuffer > 0) {
+      p.dodgeBuffer -= dt;
+      if (p.dodgeCd <= 0 && p.stamina >= 24 && !this.channel) {
+        p.dodgeBuffer = 0;
+        this.dodge();
+      }
+    }
+    p.winded = Math.max(0, (p.winded || 0) - dt);
     p.shieldT = Math.max(0, p.shieldT - dt);
     p.emberBuff = Math.max(0, p.emberBuff - dt);
     if (p.shieldT <= 0 && p.shield > 0) {
@@ -1714,7 +1746,10 @@ export class Game {
     if (wish.lengthSq() > 0) wish.normalize();
 
     const moving = wish.lengthSq() > 0.01;
-    const wantSprint = (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) && moving && !this.channel && p.stamina > 0.5;
+    const holdingSprint = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
+    // An empty bar stops the run for a moment, so Shift cannot be tapped back
+    // to full speed from nothing.
+    const wantSprint = (holdingSprint || this.autoSprint) && moving && !this.channel && p.stamina > 8 && !p.winded;
     // The run ramps up rather than snapping, so a long sprint feels earned.
     p.sprintRamp = Math.max(0, Math.min(1, (p.sprintRamp || 0) + (wantSprint ? dt * 1.7 : -dt * 5)));
     p.sprinting = wantSprint && p.sprintRamp > 0.15;
@@ -1726,6 +1761,7 @@ export class Game {
     const base = (4.9 + 4.4 * p.sprintRamp) * p.speedMult * (wading ? 0.62 : 1);
     if (p.sprinting) p.stamina = Math.max(0, p.stamina - dt * (12 + 8 * p.sprintRamp));
     else p.stamina = Math.min(100, p.stamina + dt * (moving ? 12 : 22));
+    if (p.stamina <= 0.5) p.winded = Math.max(p.winded || 0, 1.2);
 
     let target = wish.multiplyScalar(base);
     if (p.dodgeT > 0) target = p.dodgeDir.clone().multiplyScalar(14);
@@ -1922,7 +1958,16 @@ export class Game {
 
   dodge() {
     const p = this.player;
-    if (p.dodgeCd > 0 || p.stamina < 24 || this.channel) return;
+    if (p.dodgeCd > 0 || p.stamina < 24 || this.channel) {
+      // Keep the press a moment, and say why it did not fire once a half second.
+      p.dodgeBuffer = Math.max(p.dodgeBuffer || 0, 0.22);
+      if (this.dodgeDenyT <= 0) {
+        this.dodgeDenyT = 0.45;
+        this.audio.deny();
+        this.ui.flashStamina();
+      }
+      return;
+    }
     const ix = (this.keys.has("KeyD") ? 1 : 0) - (this.keys.has("KeyA") ? 1 : 0);
     const iz = (this.keys.has("KeyW") ? 1 : 0) - (this.keys.has("KeyS") ? 1 : 0);
     const dir = V(
@@ -2033,6 +2078,7 @@ export class Game {
     // Warn on the reticle when a bolt would snap to someone, before locking.
     this.ui.reticleEl.classList.toggle("hot", !lock && this.targetCandidates(0.965, 26).length > 0);
     this.ui.reticleEl.classList.toggle("show", this.mode === "play");
+    this.updateKeeperBar();
   }
 
   // Draw the lock bracket over the held target every frame, not on the slow HUD tick.
@@ -2053,6 +2099,30 @@ export class Game {
     });
   }
 
+  // A keeper near the mage shows a named bar: a twenty-five second fight needs
+  // a gauge you can read without locking on.
+  updateKeeperBar() {
+    if (this.bossActive) return;
+    const live = Object.values(this.keepers || {}).filter((e) => e && !e.dead && !e.dying);
+    let near = null;
+    let best = 34;
+    for (const e of live) {
+      const g = e.char.group.position;
+      const d = Math.hypot(g.x - this.player.pos.x, g.z - this.player.pos.z);
+      if (d < best) { best = d; near = e; }
+    }
+    if (!near) {
+      if (this.keeperBarShown) { this.keeperBarShown = false; this.ui.boss(false); }
+      return;
+    }
+    this.keeperBarShown = true;
+    this.ui.boss(true, {
+      name: near.name || "Keeper",
+      subtitle: `Keeper · ${this.trialOf(near.region).name}`,
+      frac: near.hp / Math.max(1, near.maxHp),
+    });
+  }
+
   updateVitals(force = false) {
     const origin = ORIGINS.find((o) => o.id === this.look.origin) || ORIGINS[0];
     this.ui.setVitals({
@@ -2066,6 +2136,7 @@ export class Game {
       stamina: this.player.stamina,
       crystals: this.state.crystals,
     });
+    if (this.ui.setBuff) this.ui.setBuff(this.player.emberBuff, this.player.emberBuffPower || 0);
     if (this.ui.setBag) this.ui.setBag(this.bagUsed(), this.bagCapacity());
     if (this.ui.setQuick) this.ui.setQuick(this.quickHud());
   }
@@ -2663,10 +2734,13 @@ export class Game {
   damageEnemy(enemy, dmg, opts = {}) {
     if (!enemy || enemy.dead || enemy.dying) return 0;
     // Armour only yields to trained attunements — this is what forces ranks.
+    let kind = opts.crit ? "crit" : "";
     if (enemy.armor > 0 && !opts.ignoreArmor) {
       const rank = this.rankOf(opts.element || this.state.loadout[0]);
       const resist = Math.min(0.55, enemy.armor / (enemy.armor + SPELL_RANKS.armourPierce * rank * 1.6));
       dmg *= 1 - resist;
+      // Grey numbers read as "the armour ate it", not as a weak spell.
+      if (resist > 0.28) kind = "resist";
       if (resist > 0.28 && this.armourHintT <= 0) {
         this.armourHintT = 26;
         this.ui.toast("Armour turns the bolt. <b>Train your attunements</b> from the pause menu.", "warn");
@@ -2675,6 +2749,16 @@ export class Game {
     // Hunter sigil: a bounty feels the difference.
     if (enemy.elite && this.hasSigil("hunter")) dmg *= 1.2;
     enemy.hp -= dmg;
+    // A keeper at the end of its health stops holding back.
+    if (enemy.keeper && !enemy.enraged && enemy.hp > 0 && enemy.hp <= enemy.maxHp * 0.3) {
+      enemy.enraged = true;
+      enemy.speed *= 1.18;
+      enemy.attackCd = Math.min(enemy.attackCd, 0.7);
+      const g = enemy.char.group.position;
+      this.fx.ring(g.clone().setY(g.y + 0.1), 0xff5a3c, 2.4, 0.7);
+      this.ui.toast("<b>The keeper is wounded</b> and fights harder.", "warn");
+      this.audio.tell(enemy.type);
+    }
     if (opts.crit) this.hitstop = Math.max(this.hitstop, 0.05);
     enemy.flash = 0.14;
     if (enemy.char.hit) enemy.char.hit();
@@ -2682,7 +2766,7 @@ export class Game {
     if (!opts.silent) this.fx.impact(p, opts.color ?? 0xffd0a0, 0.75);
     this.audio.hit();
     const sp = this.screenPos(p);
-    this.ui.damageAt(sp.x, sp.y, Math.round(dmg), opts.crit ? "crit" : "");
+    this.ui.damageAt(sp.x, sp.y, Math.round(dmg), kind);
     if (opts.burn) enemy.burn = 3;
     if (opts.slow) enemy.slow = Math.max(enemy.slow, opts.slow);
     if (opts.stun) enemy.stun = Math.max(enemy.stun, opts.stun);
@@ -2709,6 +2793,9 @@ export class Game {
       this.hitstop = Math.max(this.hitstop, 0.05);
     }
     this.addXp(enemy.xp);
+    // Show the pay at the moment it is earned.
+    const xpAt = this.screenPos(p);
+    this.ui.damageAt(xpAt.x, xpAt.y - 24, `+${enemy.xp} XP`, "xp");
     this.journeyKill(enemy);
     this.contractKill(enemy);
     this.state.crystals += this.hasSigil("gleaner") ? Math.round(enemy.starlight * 1.3) : enemy.starlight;
@@ -2727,7 +2814,7 @@ export class Game {
     const trial = this.trialOf(enemy.region);
     const elite = !!enemy.elite;
     if (elite) {
-      this.addMaterial(mats[0], 2, true);
+      this.spawnLootDrop(mats[0], 2, point.clone());
       if (Math.random() < 0.35) {
         const pick = ["bandage", "ration", "moonTea"][Math.floor(Math.random() * 3)];
         if (this.canAdd(pick)) {
@@ -2741,7 +2828,49 @@ export class Game {
     const chance = Math.min(0.95, 0.45 * trial.loot);
     if (Math.random() > chance) return;
     const n = Math.random() > 0.85 ? 2 : 1;
-    this.addMaterial(mats[0], n, n > 1);
+    this.spawnLootDrop(mats[0], n, point.clone());
+  }
+
+  // Loot leaves a small bobbing shard. It hops, then flies to the mage, so the
+  // fight pays out in something you can see.
+  spawnLootDrop(id, n, point) {
+    const mat = MATERIALS[id];
+    if (!mat) return;
+    const group = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.17, 0),
+      new THREE.MeshBasicMaterial({ color: mat.color }),
+    );
+    group.position.copy(point).setY(point.y + 0.5);
+    this.scene.add(group);
+    this.drops.push({ id, n, group, pos: group.position.clone(), life: 26, t: 0 });
+  }
+
+  updateDrops(dt) {
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const d = this.drops[i];
+      d.t += dt;
+      d.life -= dt;
+      const target = this.player.pos.clone().add(V(0, 0.9, 0));
+      const dist = d.pos.distanceTo(target);
+      if (d.t > 0.35 && (dist < 9 || d.t > 1.4)) {
+        d.pos.lerp(target, Math.min(1, dt * (dist < 3 ? 9 : 3.4)));
+      } else {
+        d.pos.y += Math.sin(d.t * 8) * 0.004;
+      }
+      d.group.position.copy(d.pos);
+      d.group.rotation.y += dt * 2.6;
+      if (dist < 1.2 || d.life <= 0) {
+        if (dist < 1.2) {
+          this.addMaterial(d.id, d.n, d.n > 1);
+          this.fx.burst(d.pos, MATERIALS[d.id].color, 8, 1.6, 0.12);
+          this.audio.ui();
+        }
+        this.scene.remove(d.group);
+        d.group.geometry.dispose();
+        d.group.material.dispose();
+        this.drops.splice(i, 1);
+      }
+    }
   }
 
   materialCount(id) {
@@ -2773,6 +2902,21 @@ export class Game {
     let bestD = 3.4;
     for (const node of nodes) {
       if (!node.alive) continue;
+      const d = dist2(this.player.pos.x, this.player.pos.z, node.x, node.z);
+      if (d < bestD) { bestD = d; best = node; }
+    }
+    return best;
+  }
+
+  // A gathered bush still says when it comes back, so the patch does not read
+  // as empty ground.
+  nodeRegrowing() {
+    const nodes = this.world?.nodes;
+    if (!nodes) return null;
+    let best = null;
+    let bestD = 3.4;
+    for (const node of nodes) {
+      if (node.alive || !(node.regrow > 0)) continue;
       const d = dist2(this.player.pos.x, this.player.pos.z, node.x, node.z);
       if (d < bestD) { bestD = d; best = node; }
     }
@@ -3159,7 +3303,8 @@ export class Game {
     const def = REGIONS[regionAt(this.player.pos.x, this.player.pos.z)] || REGIONS.forest;
     this.region = def.id;
     this.applyRegionLook(def, 1);
-    this.ui.setArea(def.name, def.subtitle);
+    const walk = this.trialOf(def.id);
+    this.ui.setArea(def.name, `${def.subtitle} · ${walk.name}`);
   }
 
   // Blend the palette toward a region. k = 1 snaps it.
@@ -3186,7 +3331,8 @@ export class Game {
     if (id !== this.region) {
       const def = REGIONS[id] || REGIONS.forest;
       this.region = def.id;
-      this.ui.setArea(def.name, def.subtitle);
+      const walk = this.trialOf(def.id);
+      this.ui.setArea(def.name, `${def.subtitle} · ${walk.name}`);
       this.ui.toast(`<b>${def.name}</b> · ${def.subtitle}`, "arcane");
       this.audio.ui();
       this.refreshJourneyUi();
@@ -3244,6 +3390,7 @@ export class Game {
         if (e.dead) return;
       }
     }
+    if (e.wind > 0) e.wind = Math.max(0, e.wind - dt);
     if (e.slow > 0) e.slow -= dt;
     if (e.stun > 0) { e.stun -= dt; e.char.update(dt, false); return; }
     if (e.root > 0) { e.root -= dt; e.char.update(dt, false); return; }
@@ -3281,31 +3428,39 @@ export class Game {
       pos.z += (dx / (dist || 1)) * Math.sin((e.wobble || 0) * 1.3) * 0.55 * dt;
       pos.y = heightAt(pos.x, pos.z);
       if (dist < 18 && e.attackCd <= 0) {
-        this.spawnEnemyProjectile(
-          pos.clone().add(V(0, casters.at, 0)),
-          this.player.pos.clone().add(V(0, 1.0, 0)),
-          casters.colour, e.damage,
-        );
+        // A bolt is telegraphed: the ring marks where it starts, and the shot
+        // leaves after the ring, so a dodge has a fair window.
         e.attackCd = e.elite ? casters.cd + 0.6 : casters.cd;
-        this.audio.cast(casters.spell);
+        this.fx.ring(pos.clone().setY(pos.y + 0.1), casters.colour, 1.3, 0.42);
+        this.audio.tell(e.type);
+        this.later(() => {
+          if (e.dead || e.dying || this.mode !== "play") return;
+          const from = e.char.group.position.clone().add(V(0, casters.at, 0));
+          this.spawnEnemyProjectile(from, this.player.pos.clone().add(V(0, 1.0, 0)), casters.colour, e.damage);
+          this.audio.cast(casters.spell);
+        }, 400);
       }
       moving = dist > 2;
     } else {
       const dir = dist > 0.01 ? V(dx / dist, 0, dz / dist) : V();
-      if (dist > e.reach * 0.85) {
+      // A foe holds its ground while a strike winds up, so the ring it drew is
+      // where the blow will land.
+      if (dist > e.reach * 0.85 && !(e.wind > 0)) {
         pos.addScaledVector(dir, e.speed * slowFactor * dt);
         moving = true;
-      } else if (e.attackCd <= 0) {
+      } else if (e.attackCd <= 0 && !(e.wind > 0)) {
         // Telegraph the strike so a dodge has a real window. An elite winds up
         // longer and glows wider, so its hit is readable from the gold mark.
         const wind = e.elite ? 640 : 460;
         const ringR = (e.elite ? 1.8 : e.type === "hound" ? 1.3 : 1.1);
+        const spot = pos.clone();
+        e.wind = wind / 1000;
         e.attackCd = e.elite ? 2.4 : e.type === "hound" ? 2.2 : 1.7;
-        this.fx.ring(pos.clone().setY(pos.y + 0.08), e.elite ? 0xffd27a : 0xffc07a, ringR, wind / 1000 + 0.05);
+        this.fx.ring(spot.clone().setY(spot.y + 0.08), e.elite ? 0xffd27a : 0xffc07a, ringR, wind / 1000 + 0.05);
         this.audio.tell(e.type);
         this.later(() => {
-          const d2 = Math.hypot(this.player.pos.x - pos.x, this.player.pos.z - pos.z);
-          if (!e.dead && this.mode === "play" && d2 <= e.reach + 0.9) this.hurtPlayer(e.damage, pos);
+          const d2 = Math.hypot(this.player.pos.x - spot.x, this.player.pos.z - spot.z);
+          if (!e.dead && this.mode === "play" && d2 <= e.reach + 0.9) this.hurtPlayer(e.damage, spot);
         }, wind);
       }
       if (e.type === "hound" && dist > 4 && dist < 12) {
@@ -3518,7 +3673,12 @@ export class Game {
       if (d < 10) add(d, "core", INTERACT.core, null, "E", V(core.x, core.y + 1.6, core.z));
     }
     const dShrine = dist2(p.x, p.z, PLACES.shrine.x, PLACES.shrine.z - 6.2);
-    if (dShrine < 4.6) add(dShrine, "shrine", INTERACT.shrine, null, "E", at(PLACES.shrine.x, PLACES.shrine.z - 6.2, 1.3));
+    if (dShrine < 4.6) {
+      // Say what an offering costs and what it gives before the key is pressed.
+      const taken = (this.state.blessings && this.state.blessings.hp) || 0;
+      const gift = taken >= 5 ? INTERACT.shrine : `Offer ${blessingCost(taken)} crystals · +8 max health`;
+      add(dShrine, "shrine", gift, null, "E", at(PLACES.shrine.x, PLACES.shrine.z - 6.2, 1.3));
+    }
 
     // Region wards: the gates only open for a mage who has done the levels.
     for (const id of OUTER_REGIONS) {
@@ -3528,7 +3688,7 @@ export class Game {
       const d = dist2(p.x, p.z, r.ward.x, r.ward.z);
       if (d < 9) {
         const ok = this.state.level >= r.reqLevel;
-        add(d, `ward:${id}`, ok ? `Unseal the way to ${r.name}` : `${r.name} · needs level ${r.reqLevel}`, { id }, ok ? "E" : "—", at(r.ward.x, r.ward.z, 2.2));
+        add(d, `ward:${id}`, ok ? `Unseal the way to ${r.name}` : `${r.name} · level ${r.reqLevel} (you ${this.state.level}, ${r.reqLevel - this.state.level} to go)`, { id }, ok ? "E" : "—", at(r.ward.x, r.ward.z, 2.2));
       }
     }
 
@@ -3552,6 +3712,9 @@ export class Game {
       const kind = NODE_KINDS[node.kind];
       const d = dist2(p.x, p.z, node.x, node.z);
       add(d + 3, "node", kind ? kind.verb : "Gather", { node }, "E", at(node.x, node.z, 0.6));
+    } else {
+      const back = this.nodeRegrowing();
+      if (back) add(3.4, "nodeBack", `Grows back in ${Math.ceil(back.regrow)} s`, null, "—", at(back.x, back.z, 0.6));
     }
 
     options.sort((a, b) => a.dist - b.dist);
