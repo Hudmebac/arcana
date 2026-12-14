@@ -312,6 +312,7 @@ export class World {
     this.marshPools = [];
     this.emberVents = [];
     this.crystalClusters = [];
+    this.hazards = [];
     this.chests = {};
     this.shopPosts = {};
     this.nodes = [];
@@ -342,6 +343,7 @@ export class World {
     this.buildLightShafts();
     this.buildRuins();
     this.buildRegionProps();
+    this.buildRegionHazards();
     this.buildRegionGates();
     this.buildTradingPosts();
     this.buildChests();
@@ -1848,6 +1850,59 @@ export class World {
     }
   }
 
+  /* ---------- ground hazards ---------- */
+  // Two hazards sit on the ground and read before they hurt: sour bogs that
+  // poison a mage who stands in them, and ash strikes that mark the ground
+  // and then fall. Each one is a single flat mesh, so the frame cost is small.
+  buildRegionHazards() {
+    const rand = this.rand;
+    const spot = (id, pad, frac) => {
+      const def = REGIONS[id];
+      const a = rand() * TAU;
+      const r = pad + Math.sqrt(rand()) * (def.radius * frac - pad);
+      const x = def.center.x + Math.cos(a) * r;
+      const z = def.center.z + Math.sin(a) * r;
+      return { x, z, y: heightAt(x, z) };
+    };
+
+    for (const [id, count, size] of [["marsh", 8, 3.0], ["shore", 5, 2.6], ["sunken", 6, 2.8]]) {
+      for (let i = 0; i < count; i++) {
+        const p = spot(id, 9, 0.9);
+        if (this.nearShop(p.x, p.z, 8)) continue;
+        const r = size * (0.8 + rand() * 0.6);
+        const mat = new THREE.MeshBasicMaterial({
+          color: 0xa8e83a, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide,
+        });
+        const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 18), mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(p.x, p.y + 0.11, p.z);
+        this.group.add(mesh);
+        this.hazards.push({ kind: "bog", region: id, x: p.x, z: p.z, y: p.y, r, mesh, mat, phase: rand() * TAU });
+      }
+    }
+
+    for (const [id, count, size] of [["ember", 7, 3.0], ["citadel", 7, 3.2], ["zenith", 5, 2.8]]) {
+      for (let i = 0; i < count; i++) {
+        const p = spot(id, 10, 0.9);
+        if (this.nearShop(p.x, p.z, 8)) continue;
+        const r = size * (0.85 + rand() * 0.4);
+        const mat = new THREE.MeshBasicMaterial({
+          color: 0xff7a3c, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending,
+          depthWrite: false, side: THREE.DoubleSide,
+        });
+        const mesh = new THREE.Mesh(new THREE.RingGeometry(r * 0.42, r, 22), mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(p.x, p.y + 0.09, p.z);
+        this.group.add(mesh);
+        this.hazards.push({
+          kind: "ash", region: id, x: p.x, z: p.z, y: p.y, r, mesh, mat,
+          phase: rand() * 5.2, period: 5.2, warnAt: 3.2, strikeAt: 4.0,
+          striking: false, wasStriking: false,
+        });
+      }
+    }
+  }
+
   /* ---------- region props & wards ---------- */
   buildRegionProps() {
     const rand = this.rand;
@@ -2655,6 +2710,7 @@ export class World {
   resetRegionHazards() {
     for (const c of this.crystalClusters) this.setCrystal(c, true);
     for (const v of this.emberVents) v.scorched = false;
+    for (const h of this.hazards) { h.striking = false; h.wasStriking = false; }
   }
 
   addCollider(x, z, r) {
@@ -2901,6 +2957,19 @@ export class World {
       v.mat.opacity = 0.22 + heat * 0.62;
       v.glow.material.opacity = 0.1 + heat * 0.55;
       v.glow.scale.set(4.4 + heat * 2.2, 3 + heat * 2.6, 1);
+    }
+    // Ground hazards: a bog breathes, an ash mark brightens before it falls.
+    for (const h of this.hazards) {
+      if (h.kind === "bog") {
+        h.mat.opacity = 0.3 + Math.sin(time * 1.4 + h.phase) * 0.08;
+        continue;
+      }
+      const t = (time + h.phase) % h.period;
+      const warn = t >= h.warnAt && t < h.strikeAt;
+      h.striking = t >= h.strikeAt && t < h.strikeAt + 0.35;
+      const heat = h.striking ? 1 : warn ? (t - h.warnAt) / (h.strikeAt - h.warnAt) : 0;
+      h.mat.opacity = 0.12 + heat * 0.62;
+      h.mesh.scale.setScalar(1 + heat * 0.1);
     }
     for (const c of this.crystalClusters) {
       if (!c.alive) continue;

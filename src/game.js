@@ -723,6 +723,8 @@ export class Game {
     this.player.burnTick = 0;
     this.wadeSeen = false;
     this.ventHint = false;
+    this.bogHint = false;
+    this.ashHint = false;
     this.wading = false;
     this.world.resetRegionHazards();
     this.player.dodgeT = 0;
@@ -1729,6 +1731,9 @@ export class Game {
         this.ui.toast("The corruption seals the arena. <b>Finish the fight.</b>", "warn");
       }
     }
+    // A sealed land stops the mage at its ward gate. Walking round the arch
+    // does not help: the whole edge answers the same seal.
+    this.sealRegionWards();
 
     const speed = Math.hypot(p.vel.x, p.vel.z);
     this.stepAcc += speed * dt;
@@ -1775,6 +1780,37 @@ export class Game {
     if (this.channel) this.updateChannel(dt);
   }
 
+  // The seal of a land still locked. It sits on the ward gate, so the gate is
+  // the near side of it and a mage can always talk to the gate.
+  sealRegionWards() {
+    const p = this.player;
+    const s = this.state;
+    if (!s || !s.regions) return;
+    for (const id of OUTER_REGIONS) {
+      if (s.regions[id]) continue;
+      const def = REGIONS[id];
+      if (!def || !def.ward) continue;
+      const gateD = dist2(def.ward.x, def.ward.z, def.center.x, def.center.z);
+      const sealR = Math.min(def.radius, gateD) - 0.9;
+      const dx = p.pos.x - def.center.x;
+      const dz = p.pos.z - def.center.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= sealR || d < 0.001) continue;
+      const k = (sealR + 0.35) / d;
+      p.pos.x = def.center.x + dx * k;
+      p.pos.z = def.center.z + dz * k;
+      p.pos.y = heightAt(p.pos.x, p.pos.z);
+      p.vel.multiplyScalar(0.2);
+      if (this.time - (this.wardHintAt ?? -99) < 2.5) continue;
+      this.wardHintAt = this.time;
+      const hit = V(p.pos.x, p.pos.y + 1.0, p.pos.z);
+      this.fx.ring(p.pos.clone().setY(p.pos.y + 0.15), 0x9fe8d0, 2.8, 0.55);
+      this.fx.burst(hit, 0x9fe8d0, 12, 2.6, 0.18, 0.5);
+      this.audio.deny();
+      this.ui.toast(`<b>${def.name} is sealed.</b> Reach level ${def.reqLevel} and open its ward gate.`, "warn");
+    }
+  }
+
   // A named elite is only a bounty if you notice it. Say so once, up close.
   updateBountyHints() {
     for (const id in this.bounties) {
@@ -1812,6 +1848,40 @@ export class Game {
         if (!this.ventHint) {
           this.ventHint = true;
           this.ui.toast("Ember vents <b>warn, then burn</b>. Step clear.", "warn");
+        }
+      }
+    }
+    // Sour bogs and falling ash: both mark the ground before they hurt.
+    for (const h of this.world.hazards || []) {
+      const d = dist2(p.pos.x, p.pos.z, h.x, h.z);
+      const regionDmg = (REGIONS[h.region] && REGIONS[h.region].dmg) || 1;
+      if (h.kind === "bog") {
+        if (d > h.r * 0.92 || p.invuln > 0) continue;
+        this.hurtPlayer(Math.round(7 * regionDmg), V(h.x, 0, h.z));
+        this.fx.burst(p.pos.clone().setY(p.pos.y + 0.4), 0x9fe07a, 10, 2.2, 0.16, 0.5);
+        if (!this.bogHint) {
+          this.bogHint = true;
+          this.ui.toast("Sour bog <b>poisons</b>. Do not stand in it.", "warn");
+        }
+        continue;
+      }
+      const was = h.wasStriking;
+      h.wasStriking = h.striking;
+      if (!h.striking) continue;
+      if (!was && d < 44) {
+        const pos = V(h.x, heightAt(h.x, h.z) + 0.2, h.z);
+        this.fx.ring(pos, 0xff9a44, h.r + 0.6, 0.45);
+        this.fx.burst(pos.clone().setY(pos.y + 0.5), 0xff8a4c, 20, 4.2, 0.22, -1.3);
+        this.fx.flash(pos.clone().setY(pos.y + 1.0), 0xff8a4c, 4.2, 0.32, 8);
+        this.audio.cast("fire");
+      }
+      if (d < h.r && p.invuln <= 0) {
+        this.hurtPlayer(Math.round(13 * regionDmg), V(h.x, 0, h.z));
+        p.burn = Math.max(p.burn, 2.0);
+        p.burnTick = 0;
+        if (!this.ashHint) {
+          this.ashHint = true;
+          this.ui.toast("Ash strikes <b>mark the ground</b> before they fall.", "warn");
         }
       }
     }
@@ -2836,7 +2906,7 @@ export class Game {
       const down = this.state.keeperDown[b.id];
       if (down) {
         const since = Date.now() - (this.state.keeperTime[b.id] || 0);
-        if (since < 8 * 60 * 1000) continue;
+        if (since < 150 * 1000) continue;
         this.state.keeperDown[b.id] = false;
       }
       const alive = this.keepers[b.id];
@@ -2871,7 +2941,7 @@ export class Game {
       if (!this.state) return;
       this.state.keeperDown[b.id] = false;
       this.spawnKeepers();
-    }, 8 * 60 * 1000);
+    }, 150 * 1000);
   }
 
   hitBoss(dmg, opts = {}) {
@@ -2897,6 +2967,7 @@ export class Game {
       this.healPlayer(30, false);
       this.spawnEnemy("blightling", PLACES.arena.x + 6, PLACES.arena.z - 6);
       this.spawnEnemy("blightling", PLACES.arena.x - 6, PLACES.arena.z - 4);
+      this.spawnEnemy("hound", PLACES.arena.x + 2, PLACES.arena.z - 12);
       this.later(() => { if (this.bossActive) this.terragorn.setMode("awake"); }, 900);
       this.ui.flash("#d8ffc0", 0.16, 400);
     }
@@ -2907,6 +2978,8 @@ export class Game {
       this.audio.roar();
       this.hitstop = Math.max(this.hitstop, 0.08);
       this.healPlayer(30, false);
+      this.spawnEnemy("blightling", PLACES.arena.x + 9, PLACES.arena.z + 2);
+      this.spawnEnemy("hound", PLACES.arena.x - 9, PLACES.arena.z + 4);
       this.later(() => { if (this.bossActive) this.terragorn.setMode("awake"); }, 900);
       this.ui.flash("#ffd0b0", 0.2, 500);
     }
@@ -2940,7 +3013,7 @@ export class Game {
       armor: region.armor, trial: trial.id,
       xp: Math.round(base.xp * region.xp * trial.xp),
       starlight: Math.round(base.starlight * trial.loot), reach: base.reach,
-      attackCd: 1 + Math.random() * 1.4, burn: 0, burnTick: 0, slow: 0, stun: 0,
+      attackCd: 0.6 + Math.random() * 0.9, burn: 0, burnTick: 0, slow: 0, stun: 0,
       root: 0, dead: false, dying: 0, flash: 0, home: V(x, 0, z), strafe: Math.random() < 0.5 ? 1 : -1,
     };
     // Bounty elites: a bigger body, a gold mark and a harder hit. Each bounty
@@ -3150,10 +3223,10 @@ export class Game {
     const slowFactor = e.slow > 0 ? 0.5 : 1;
     let moving = false;
     const casters = {
-      wisp: { keep: 9, colour: 0xc07cd8, cd: 2.8, at: 1.1, spell: "shadow" },
-      ashwraith: { keep: 11, colour: 0xff8a4c, cd: 3.1, at: 1.45, spell: "fire" },
-      revenant: { keep: 10, colour: 0x8fd8c8, cd: 3.0, at: 1.4, spell: "water" },
-      zenithguard: { keep: 11, colour: 0xffe3a0, cd: 3.2, at: 1.7, spell: "light" },
+      wisp: { keep: 9, colour: 0xc07cd8, cd: 2.4, at: 1.1, spell: "shadow" },
+      ashwraith: { keep: 11, colour: 0xff8a4c, cd: 2.6, at: 1.45, spell: "fire" },
+      revenant: { keep: 10, colour: 0x8fd8c8, cd: 2.5, at: 1.4, spell: "water" },
+      zenithguard: { keep: 11, colour: 0xffe3a0, cd: 2.7, at: 1.7, spell: "light" },
     }[e.type];
     if (casters) {
       // Casters hold a ring of distance and throw something. The court archers
@@ -3187,7 +3260,7 @@ export class Game {
         // longer and glows wider, so its hit is readable from the gold mark.
         const wind = e.elite ? 640 : 460;
         const ringR = (e.elite ? 1.8 : e.type === "hound" ? 1.3 : 1.1);
-        e.attackCd = e.elite ? 2.9 : e.type === "hound" ? 2.7 : 2.2;
+        e.attackCd = e.elite ? 2.4 : e.type === "hound" ? 2.2 : 1.7;
         this.fx.ring(pos.clone().setY(pos.y + 0.08), e.elite ? 0xffd27a : 0xffc07a, ringR, wind / 1000 + 0.05);
         this.audio.tell(e.type);
         this.later(() => {
@@ -3712,7 +3785,7 @@ export class Game {
 
     if (this.bossAttackCd > 0) return;
     if (dist < 11) {
-      this.bossAttackCd = this.bossPhase >= 3 ? 2.8 : this.bossPhase === 2 ? 3.4 : 4.2;
+      this.bossAttackCd = this.bossPhase >= 3 ? 2.0 : this.bossPhase === 2 ? 2.6 : 3.3;
       this.terragorn.setMode("slam");
       this.audio.roar();
       this.later(() => {

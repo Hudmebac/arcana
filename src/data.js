@@ -188,7 +188,7 @@ export const SPELL_RANKS = {
 export const DIFFICULTY = [
   { id: "story", name: "Story", note: "Gentle fights. You take 40% less damage and foes carry less health.", dmg: 0.6, hp: 0.85 },
   { id: "balanced", name: "Balanced", note: "The forest as it was written.", dmg: 1, hp: 1 },
-  { id: "brave", name: "Brave", note: "Harder blows and tougher foes. More glory when you win.", dmg: 1.35, hp: 1.2 },
+  { id: "brave", name: "Brave", note: "Harder blows and tougher foes. More glory when you win.", dmg: 1.45, hp: 1.25 },
 ];
 
 const F = (a, b) => [a, b].sort((x, y) => ELEMENT_ORDER.indexOf(x) - ELEMENT_ORDER.indexOf(y));
@@ -877,11 +877,17 @@ export const RECIPES = [
 // Health here is measured, not guessed: about twenty seconds of steady casting
 // at the level the land opens, on the middle trial. They replace the journey
 // bounty, so there is one keeper and not two.
+// Two keepers to a deep land: the named one that leaves a relic, and a lesser
+// one that only pays crystals. Both return quickly, so a road is never quiet.
 export const SUBBOSSES = [
   { id: "rimewarden", region: "frost", enemy: "frostling", name: "The Rimewarden", x: 176, z: 140, hp: 3800, drop: "rimeStave" },
+  { id: "hoarfrost", region: "frost", enemy: "frostling", name: "The Hoarfrost Sentinel", x: 146, z: 186, hp: 2100, drop: null },
   { id: "drownedking", region: "sunken", enemy: "revenant", name: "The Drowned King", x: -148, z: 112, hp: 4600, drop: "courtMail" },
+  { id: "mourningknight", region: "sunken", enemy: "revenant", name: "The Mourning Knight", x: -168, z: 152, hp: 2400, drop: null },
   { id: "ashlord", region: "citadel", enemy: "ironwarden", name: "The Ashen Lord", x: 156, z: -186, hp: 4600, drop: "ashenPlate" },
+  { id: "forgewarden", region: "citadel", enemy: "ironwarden", name: "The Forge Warden", x: 120, z: -212, hp: 2500, drop: null },
   { id: "zenith", region: "zenith", enemy: "zenithguard", name: "The Zenith Warden", x: -186, z: 246, hp: 4400, drop: "zenithCrown" },
+  { id: "paleherald", region: "zenith", enemy: "zenithguard", name: "The Pale Herald", x: -214, z: 208, hp: 2300, drop: null },
 ];
 
 // ---------------- contracts ----------------
