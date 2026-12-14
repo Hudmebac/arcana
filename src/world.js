@@ -541,6 +541,11 @@ export class World {
     return false;
   }
 
+  nearShop(x, z, pad = 6) {
+    for (const s of SHOPS) if (Math.hypot(x - s.x, z - s.z) < pad) return true;
+    return false;
+  }
+
   buildTrees() {
     const rand = this.rand;
     const spots = [];
@@ -756,14 +761,18 @@ export class World {
     for (let i = 0; i < 92; i++) {
       const x = (rand() * 2 - 1) * 92;
       const z = -142 + rand() * 168;
-      if (pathDistance(x, z) < 4) { i--; continue; }
+      // Keep the old path and the sanctum floor clear: the arena is a fight
+      // space, not a place to trip over a boulder.
+      if (pathDistance(x, z) < 4 || Math.hypot(x, z + 124) < 28) { i--; continue; }
       const s = 0.35 + rand() * 1.6;
       dummy.position.set(x, heightAt(x, z) + s * 0.35, z);
       dummy.rotation.set(rand() * TAU, rand() * TAU, rand() * TAU);
       dummy.scale.set(s, s * (0.5 + rand() * 0.4), s * (0.7 + rand() * 0.5));
       dummy.updateMatrix();
       rocks.setMatrixAt(i, dummy.matrix);
-      if (s > 1.1) this.addCollider(x, z, s * 0.7);
+      // Every rock from waist height up stops a walk. The old cut-off let a
+      // mage stroll through the boulders that could not be stepped over.
+      if (s > 0.55 && !this.nearShop(x, z)) this.addCollider(x, z, s * 0.85);
       c.setHSL(0.18 + rand() * 0.08, 0.06 + rand() * 0.08, 0.32 + rand() * 0.14);
       rocks.setColorAt(i, c);
     }
@@ -1889,6 +1898,7 @@ export class World {
       dummy.scale.set(s, s * (0.5 + rand() * 0.5), s);
       dummy.updateMatrix();
       rocks.setMatrixAt(i, dummy.matrix);
+      if (s > 0.8 && !this.nearShop(p.x, p.z)) this.addCollider(p.x, p.z, s * 0.85);
     }
     rocks.instanceMatrix.needsUpdate = true;
     this.group.add(rocks);
@@ -1936,12 +1946,13 @@ export class World {
     for (let i = 0; i < 48; i++) {
       const p = spot("caverns", 5, REGIONS.caverns.radius * 0.92);
       const h = 2.4 + rand() * 7.6;
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.4 + rand() * 0.72, h, 5), crystalMat);
+      const rad = 0.4 + rand() * 0.72;
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 5), crystalMat);
       spire.position.set(p.x, p.y + h / 2 - 0.2, p.z);
       spire.rotation.set((rand() - 0.5) * 0.22, rand() * TAU, (rand() - 0.5) * 0.22);
       spire.castShadow = true;
       this.group.add(spire);
-      if (h > 4.4) this.addCollider(p.x, p.z, 0.8);
+      if (!this.nearShop(p.x, p.z)) this.addCollider(p.x, p.z, Math.max(0.45, rad * 0.9));
     }
     const shardMat = new THREE.MeshStandardMaterial({ color: 0xbfeaf2, emissive: 0x4a9ab0, emissiveIntensity: 0.6, roughness: 0.4, flatShading: true });
     // Only some shards can be shattered, so those burn brighter than the scenery.
@@ -1987,6 +1998,7 @@ export class World {
       dummy.scale.set(s, s * (0.4 + rand() * 0.4), s);
       dummy.updateMatrix();
       sandRocks.setMatrixAt(i, dummy.matrix);
+      if (s > 0.8 && !this.nearShop(p.x, p.z)) this.addCollider(p.x, p.z, s * 0.85);
     }
     sandRocks.instanceMatrix.needsUpdate = true;
     this.group.add(sandRocks);
@@ -2034,6 +2046,7 @@ export class World {
       dummy.scale.set(s, s * (0.45 + rand() * 0.45), s);
       dummy.updateMatrix();
       starRocks.setMatrixAt(i, dummy.matrix);
+      if (s > 0.8 && !this.nearShop(p.x, p.z)) this.addCollider(p.x, p.z, s * 0.85);
     }
     starRocks.instanceMatrix.needsUpdate = true;
     this.group.add(starRocks);
@@ -2118,9 +2131,11 @@ export class World {
     }, { shadow: false });
     scatter(new THREE.DodecahedronGeometry(0.62, 0), iceRockMat, 36, (d) => {
       const p = spot("frost", 8, frostR * 0.95);
+      const wide = 0.7 + rand() * 0.9;
       d.position.set(p.x, p.y + 0.24, p.z);
       d.rotation.set(rand() * TAU, rand() * TAU, rand() * TAU);
-      d.scale.set(0.7 + rand() * 0.9, 0.5 + rand() * 0.8, 0.7 + rand() * 0.9);
+      d.scale.set(wide, 0.5 + rand() * 0.8, 0.7 + rand() * 0.9);
+      if (wide * 0.62 > 0.5 && !this.nearShop(p.x, p.z)) this.addCollider(p.x, p.z, wide * 0.55);
     });
     for (let i = 0; i < 14; i++) {
       const p = spot("frost", 10, frostR * 0.88);
@@ -2149,7 +2164,8 @@ export class World {
       d.position.set(p.x, p.y + h / 2 - 0.2, p.z);
       d.rotation.set((rand() - 0.5) * 0.09, rand() * TAU, (rand() - 0.5) * 0.09);
       d.scale.set(0.8 + rand() * 0.5, h, 0.8 + rand() * 0.5);
-      if (i % 3 === 0) columns.push(p);
+      // The whole colonnade is stone: every column stops a walk, not one in three.
+      columns.push(p);
     });
     for (const p of columns) this.addCollider(p.x, p.z, 0.55);
     const court = REGIONS.sunken.center;
@@ -2194,6 +2210,7 @@ export class World {
       d.position.set(x, heightAt(x, z) + 1.5, z);
       d.rotation.set(0, -a + Math.PI / 2, (rand() - 0.5) * 0.04);
       d.scale.set(1, 0.8 + rand() * 0.5, 1);
+      if (!this.nearShop(x, z)) this.addCollider(x, z, 2.3);
     });
     scatter(new THREE.BoxGeometry(1.15, 1.0, 1.1), sootMat, wallCount * 2, (d, i) => {
       const seg = Math.floor(i / 2);
