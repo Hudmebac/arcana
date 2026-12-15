@@ -129,19 +129,33 @@ export function groundBumpTexture() {
 let clouds = null;
 export function cloudTexture() {
   if (clouds) return clouds;
-  const { c, ctx } = makeCanvas(256, 128);
-  ctx.clearRect(0, 0, 256, 128);
-  for (let i = 0; i < 26; i++) {
-    const x = 40 + Math.random() * 176;
-    const y = 46 + Math.random() * 40;
-    const r = 16 + Math.random() * 34;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, "rgba(255,255,255,0.28)");
-    g.addColorStop(0.55, "rgba(255,255,255,0.12)");
+  const { c, ctx } = makeCanvas(512, 256);
+  ctx.clearRect(0, 0, 512, 256);
+  // Cool shaded bellies first, then sunlit puffs on top, so a cloud has depth.
+  const puffs = [];
+  for (let i = 0; i < 34; i++) {
+    const x = 80 + Math.random() * 352;
+    const y = 112 + Math.random() * 58;
+    puffs.push({ x, y, r: 28 + Math.random() * 52 });
+  }
+  for (const p of puffs) {
+    const g = ctx.createRadialGradient(p.x, p.y + p.r * 0.28, 0, p.x, p.y + p.r * 0.28, p.r * 1.15);
+    g.addColorStop(0, "rgba(142,170,200,0.34)");
+    g.addColorStop(0.6, "rgba(160,186,210,0.16)");
+    g.addColorStop(1, "rgba(160,186,210,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + p.r * 0.28, p.r * 1.15, p.r * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const p of puffs) {
+    const g = ctx.createRadialGradient(p.x - p.r * 0.16, p.y - p.r * 0.3, 0, p.x, p.y, p.r);
+    g.addColorStop(0, "rgba(255,255,255,0.66)");
+    g.addColorStop(0.5, "rgba(255,252,244,0.36)");
     g.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.ellipse(x, y, r, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y, p.r * 1.1, p.r * 0.62, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   clouds = new THREE.CanvasTexture(c);
@@ -207,28 +221,86 @@ let water = null;
 export function waterTexture() {
   if (water) return water;
   const { c, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = "#2f7f86";
+  // Deep water, with lighter pools where the sky catches the surface.
+  const base = ctx.createLinearGradient(0, 0, 256, 256);
+  base.addColorStop(0, "#1d6574");
+  base.addColorStop(0.5, "#2b828c");
+  base.addColorStop(1, "#1a5768");
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 34; i++) {
+  for (let i = 0; i < 18; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
+    const r = 26 + Math.random() * 54;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, Math.random() > 0.5 ? "rgba(124,220,214,0.20)" : "rgba(10,48,64,0.26)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  // Long ripple strokes: bright crests and dark troughs.
+  for (let i = 0; i < 46; i++) {
     const y = Math.random() * 256;
-    const amp = 3 + Math.random() * 8;
-    ctx.strokeStyle = Math.random() > 0.5 ? "rgba(150,232,230,0.22)" : "rgba(24,74,86,0.28)";
-    ctx.lineWidth = 1 + Math.random() * 2.5;
+    const amp = 3 + Math.random() * 9;
+    const phase = Math.random() * Math.PI * 2;
+    ctx.strokeStyle = Math.random() > 0.45 ? "rgba(170,242,238,0.30)" : "rgba(8,46,62,0.34)";
+    ctx.lineWidth = 1 + Math.random() * 2.4;
     ctx.beginPath();
     for (let x = 0; x <= 256; x += 8) {
-      const yy = y + Math.sin((x / 256) * Math.PI * 2 + i) * amp;
+      const yy = y + Math.sin((x / 256) * Math.PI * 2 + phase) * amp;
       if (x === 0) ctx.moveTo(x, yy);
       else ctx.lineTo(x, yy);
     }
     ctx.stroke();
   }
-  // sparkles
-  for (let i = 0; i < 160; i++) {
-    ctx.fillStyle = "rgba(210,250,248,0.5)";
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1);
+  // Soft glints on the crests.
+  for (let i = 0; i < 90; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
+    const len = 2 + Math.random() * 7;
+    ctx.fillStyle = `rgba(224,252,248,${0.18 + Math.random() * 0.22})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, len, 0.9 + Math.random() * 0.8, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
   water = finish(c, 2, 2);
   return water;
+}
+
+/* ---------------- water ripple height (bump) ---------------- */
+let waterBump = null;
+export function waterBumpTexture() {
+  if (waterBump) return waterBump;
+  const { c, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = "#808080";
+  ctx.fillRect(0, 0, 256, 256);
+  // Overlapping swell lines tilt the surface as they scroll.
+  for (let i = 0; i < 26; i++) {
+    const y0 = (i / 26) * 256;
+    const amp = 3 + Math.random() * 5;
+    const phase = Math.random() * Math.PI * 2;
+    ctx.strokeStyle = i % 2 ? "rgba(255,255,255,0.32)" : "rgba(0,0,0,0.28)";
+    ctx.lineWidth = 1.5 + Math.random() * 1.6;
+    ctx.beginPath();
+    for (let x = 0; x <= 256; x += 8) {
+      const yy = y0 + Math.sin((x / 256) * Math.PI * 2 + phase) * amp;
+      if (x === 0) ctx.moveTo(x, yy);
+      else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+  }
+  for (let i = 0; i < 260; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
+    const r = 3 + Math.random() * 10;
+    const up = Math.random() > 0.5;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, up ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.22)");
+    g.addColorStop(1, "rgba(128,128,128,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  waterBump = new THREE.CanvasTexture(c);
+  waterBump.wrapS = waterBump.wrapT = THREE.RepeatWrapping;
+  waterBump.anisotropy = 4;
+  return waterBump;
 }
 
 /* ---------------- falling water ---------------- */

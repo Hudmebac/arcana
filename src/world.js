@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { glowTexture, createBrazier } from "./characters.js";
-import { groundTexture, groundBumpTexture, cloudTexture, stoneTexture, waterTexture, waterfallTexture, foamTexture, ashTexture, marshTexture, crystalTexture, tiled } from "./textures.js";
+import { groundTexture, groundBumpTexture, cloudTexture, stoneTexture, waterTexture, waterBumpTexture, waterfallTexture, foamTexture, ashTexture, marshTexture, crystalTexture, tiled } from "./textures.js";
 import { REGIONS, OUTER_REGIONS, SHOPS, CHESTS, GATHER, NODE_KINDS } from "./data.js";
 
 const TAU = Math.PI * 2;
@@ -354,22 +354,33 @@ export class World {
 
   /* ---------- sky & ground ---------- */
   buildSky() {
-    const geo = new THREE.SphereGeometry(420, 24, 18);
+    const geo = new THREE.SphereGeometry(420, 32, 20);
+    const sunPos = new THREE.Vector3(120, 96, -220);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
       uniforms: {
-        top: { value: new THREE.Color(0x7ba7cf) },
-        mid: { value: new THREE.Color(0xd8e6d8) },
-        bottom: { value: new THREE.Color(0xfbeed4) },
+        top: { value: new THREE.Color(0x5b93c4) },
+        mid: { value: new THREE.Color(0xc4d8d2) },
+        bottom: { value: new THREE.Color(0xfde0b2) },
+        sunDir: { value: sunPos.clone().normalize() },
       },
       vertexShader: `varying vec3 vPos; void main(){ vPos = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vPos;
+      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vPos;
         void main(){
-          float h = clamp(vPos.y, -0.2, 1.0);
-          vec3 c = mix(bottom, mid, smoothstep(-0.02, 0.28, h));
-          c = mix(c, top, smoothstep(0.22, 0.85, h));
+          vec3 d = normalize(vPos);
+          float h = clamp(d.y, -0.2, 1.0);
+          vec3 c = mix(bottom, mid, smoothstep(-0.02, 0.3, h));
+          c = mix(c, top, smoothstep(0.24, 0.86, h));
+          // Warm haze low in the sun's quarter, and a tight bright crown.
+          float sd = max(dot(d, sunDir), 0.0);
+          float haze = pow(sd, 5.0) * (1.0 - smoothstep(0.0, 0.6, h));
+          c += vec3(1.0, 0.72, 0.42) * haze * 0.32;
+          c += vec3(1.0, 0.88, 0.68) * pow(sd, 64.0) * 0.28;
+          // A gentle dither keeps the gradient free of colour bands.
+          float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+          c += (n - 0.5) * 0.004;
           gl_FragColor = vec4(c, 1.0);
         }`,
     });
@@ -378,27 +389,30 @@ export class World {
     this.group.add(sky);
     this.sky = sky;
 
-    const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff2cc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.62 }));
-    sun.position.set(120, 96, -220);
-    sun.scale.setScalar(112);
+    const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff2cc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.66 }));
+    sun.position.copy(sunPos);
+    sun.scale.setScalar(116);
     this.group.add(sun);
     this.sunSprite = sun;
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffe6b0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.2 }));
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffe0ac, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.2 }));
     halo.position.copy(sun.position);
-    halo.scale.setScalar(240);
+    halo.scale.setScalar(260);
     this.group.add(halo);
 
     // Distant ridges. These live well outside the playable ring so they read as
-    // a horizon rather than hills the regions have to grow around.
-    const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x7f978b, roughness: 1, flatShading: false });
-    const ridgeMat2 = new THREE.MeshStandardMaterial({ color: 0x63796e, roughness: 1, flatShading: false });
-    for (let ring = 0; ring < 2; ring++) {
-      const count = ring === 0 ? 16 : 12;
+    // a horizon rather than hills the regions have to grow around. Three rings
+    // overlap into a range, lighter with distance so the horizon has depth.
+    const ridgeTones = [0x6a857f, 0x7f9a94, 0x96aca9];
+    const ridgeMats = ridgeTones.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: false }));
+    const counts = [26, 22, 18];
+    for (let ring = 0; ring < 3; ring++) {
+      const count = counts[ring];
+      const matRing = ridgeMats[ring];
       for (let i = 0; i < count; i++) {
-        const a = (i / count) * TAU + 0.2 + ring * 0.18;
-        const r = 312 + ring * 58 + this.rand() * 40;
-        const h = 40 + this.rand() * 78;
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(48 + this.rand() * 62, h, 14), i % 2 ? ridgeMat : ridgeMat2);
+        const a = (i / count) * TAU + 0.2 + ring * 0.15 + (this.rand() - 0.5) * 0.08;
+        const r = 304 + ring * 40 + this.rand() * 22;
+        const h = 30 + ring * 14 + this.rand() * (54 + ring * 14);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(48 + this.rand() * 58, h, 18), matRing);
         cone.position.set(Math.cos(a) * r, h * 0.3 - 24, Math.sin(a) * r - 40);
         cone.rotation.y = this.rand() * TAU;
         this.group.add(cone);
@@ -408,19 +422,19 @@ export class World {
     // Soft cloud banks high over the wood. They drift slowly, so the sky is
     // never a flat wall of colour.
     const cloudTex = cloudTexture();
-    for (let i = 0; i < 11; i++) {
-      const mat = new THREE.SpriteMaterial({
-        map: cloudTex, color: i % 3 ? 0xffffff : 0xfff0d8, transparent: true,
-        opacity: 0.4 + this.rand() * 0.3, depthWrite: false, fog: false,
+    for (let i = 0; i < 16; i++) {
+      const matCloud = new THREE.SpriteMaterial({
+        map: cloudTex, color: i % 4 ? 0xffffff : 0xfff0d8, transparent: true,
+        opacity: 0.5 + this.rand() * 0.32, depthWrite: false, fog: false,
       });
-      const sprite = new THREE.Sprite(mat);
-      const a = this.rand() * TAU;
-      const r = 170 + this.rand() * 150;
-      const w = 90 + this.rand() * 120;
-      sprite.position.set(Math.cos(a) * r, 78 + this.rand() * 46, Math.sin(a) * r - 40);
-      sprite.scale.set(w, w * 0.42, 1);
+      const sprite = new THREE.Sprite(matCloud);
+      const a = (i / 16) * TAU + this.rand() * 0.5;
+      const r = 150 + this.rand() * 190;
+      const w = 110 + this.rand() * 130;
+      sprite.position.set(Math.cos(a) * r, 72 + this.rand() * 58, Math.sin(a) * r - 40);
+      sprite.scale.set(w, w * 0.46, 1);
       this.group.add(sprite);
-      this.clouds.push({ sprite, drift: 0.5 + this.rand() * 0.8, r });
+      this.clouds.push({ sprite, drift: 0.45 + this.rand() * 0.8, r });
     }
   }
 
@@ -697,9 +711,10 @@ export class World {
     const dummy = new THREE.Object3D();
     const c = new THREE.Color();
 
-    // grass tufts — three blades, not traffic cones
+    // grass tufts — three blades, not traffic cones. Four sides, open at the
+    // root, is enough for a blade this thin and saves a third of the triangles.
     const grassGeo = mergeGeometries([-1, 0, 1].map((k, i) => {
-      const g = new THREE.ConeGeometry(0.024, 0.5, 6);
+      const g = new THREE.ConeGeometry(0.024, 0.5, 4, 1, true);
       g.rotateZ(k * 0.3);
       g.rotateX((i - 1) * 0.18);
       g.translate(k * 0.05, 0.235, (i % 2) * 0.03);
@@ -730,7 +745,7 @@ export class World {
     const fernParts = [];
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * TAU;
-      const g = new THREE.ConeGeometry(0.055, 0.78, 6);
+      const g = new THREE.ConeGeometry(0.055, 0.78, 4);
       g.scale(1, 1, 0.38);
       g.rotateZ(Math.PI * 0.56);
       g.rotateY(a);
@@ -914,28 +929,48 @@ export class World {
 
   buildPond() {
     const { x, z } = PLACES.pond;
-    const y = heightAt(x, z) + 0.48;
+    // Sits a little lower and a little inside the bank, so the water never
+    // floats out past the low rim as a pale sheet.
+    const y = heightAt(x, z) + 0.22;
     const group = new THREE.Group();
     group.position.set(x, y, z);
+    group.scale.set(0.93, 1, 0.93);
     this.group.add(group);
 
+    const pondMap = tiled(waterTexture(), 3, 3);
+    const pondBump = tiled(waterBumpTexture(), 4, 4);
     const water = new THREE.Mesh(
-      new THREE.CircleGeometry(8.6, 40),
-      new THREE.MeshStandardMaterial({ color: 0x3d9a94, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.82 }),
+      new THREE.CircleGeometry(8.6, 48),
+      new THREE.MeshStandardMaterial({
+        map: pondMap, bumpMap: pondBump, bumpScale: 0.34,
+        color: 0x8fe0da, roughness: 0.07, metalness: 0.36, envMapIntensity: 1.5,
+        transparent: true, opacity: 0.87,
+      }),
     );
     water.rotation.x = -Math.PI / 2;
     group.add(water);
     this.water = water;
     this.waterBaseY = y;
+    this.pondMap = pondMap;
+    this.pondBump = pondBump;
 
-    const deep = new THREE.Mesh(new THREE.CircleGeometry(9.4, 40), new THREE.MeshStandardMaterial({ color: 0x1c4a44, roughness: 1, transparent: true, opacity: 0.5 }));
+    // A thin foam line inside the rim softens where the water meets the bank.
+    const pondFoam = new THREE.Mesh(
+      new THREE.RingGeometry(8.0, 8.62, 64, 1),
+      new THREE.MeshBasicMaterial({ map: tiled(foamTexture(), 7, 1.2), color: 0xe6fbf6, transparent: true, opacity: 0.22, depthWrite: false }),
+    );
+    pondFoam.rotation.x = -Math.PI / 2;
+    pondFoam.position.y = 0.025;
+    pondFoam.renderOrder = 3;
+    group.add(pondFoam);
+    const deep = new THREE.Mesh(new THREE.CircleGeometry(9.4, 40), new THREE.MeshStandardMaterial({ color: 0x103c44, roughness: 1, transparent: true, opacity: 0.56 }));
     deep.rotation.x = -Math.PI / 2;
     deep.position.y = -0.06;
     group.add(deep);
 
     const padMat = new THREE.MeshStandardMaterial({ color: 0x4d8a4a, roughness: 0.8, flatShading: true });
     for (let i = 0; i < 9; i++) {
-      const a = this.rand() * TAU, r = 2 + this.rand() * 5;
+      const a = this.rand() * TAU, r = 1.4 + this.rand() * 3.8;
       const pad = new THREE.Mesh(new THREE.CircleGeometry(0.5 + this.rand() * 0.5, 9), padMat);
       pad.rotation.x = -Math.PI / 2;
       pad.position.set(Math.cos(a) * r, 0.02, Math.sin(a) * r);
@@ -955,9 +990,11 @@ export class World {
       reed.rotation.z = (this.rand() - 0.5) * 0.25;
       group.add(reed);
     }
-    const glow = new THREE.Mesh(new THREE.CircleGeometry(10, 30), new THREE.MeshBasicMaterial({ color: 0x8ff0e0, transparent: true, opacity: 0.06, blending: THREE.AdditiveBlending, depthWrite: false }));
+    // Kept inside the water disc and above the swell, so the glow never floats
+    // out over the low bank as a pale sheet.
+    const glow = new THREE.Mesh(new THREE.CircleGeometry(8.2, 36), new THREE.MeshBasicMaterial({ color: 0x8ff0e0, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false }));
     glow.rotation.x = -Math.PI / 2;
-    glow.position.y = 0.03;
+    glow.position.y = 0.065;
     group.add(glow);
     this.pondGlow = glow;
     this.addCollider(x, z, 0); // placeholder (no block: pond is walkable)
@@ -967,6 +1004,7 @@ export class World {
   buildWater() {
     this.flows = [];
     const waterTex = waterTexture();
+    const waterBump = waterBumpTexture();
 
     const ribbon = (body, tint, opacity, speed, vScale, lift) => {
       const curve = new THREE.CatmullRomCurve3(body.points.map((p) => new THREE.Vector3(p.x, p.y, p.z)));
@@ -1015,44 +1053,57 @@ export class World {
       geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
       geo.setIndex(idx);
       geo.computeVertexNormals();
-      const map = tiled(waterTex, 1.6, 1);
+      const map = tiled(waterTex, 1.8, 1);
+      const bump = tiled(waterBump, 2.4, 6);
       const mat = new THREE.MeshStandardMaterial({
-        map, color: tint, transparent: true, opacity,
-        roughness: 0.16, metalness: 0.32, side: THREE.DoubleSide, depthWrite: false,
+        map, bumpMap: bump, bumpScale: 0.3,
+        color: tint, transparent: true, opacity,
+        roughness: 0.09, metalness: 0.34, envMapIntensity: 1.35,
+        side: THREE.DoubleSide, depthWrite: false,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.renderOrder = 2;
       this.group.add(mesh);
-      this.flows.push({ map, speed });
+      this.flows.push({ map, speed, bump, bumpSpeed: speed * 0.55 });
       return mesh;
     };
 
-    this.riverMesh = ribbon(WATER.river, 0x9fe8e0, 0.82, 0.5, 18, 0.44);
-    this.streamMesh = ribbon(WATER.stream, 0x9fe8e0, 0.78, 0.85, 12, 0.32);
+    this.riverMesh = ribbon(WATER.river, 0x96e2dc, 0.84, 0.5, 18, 0.44);
+    this.streamMesh = ribbon(WATER.stream, 0x96e2dc, 0.8, 0.85, 12, 0.32);
 
     // lake
     const lakeMap = tiled(waterTex, 9, 9);
+    const lakeBump = tiled(waterBump, 12, 12);
     const lakeMat = new THREE.MeshStandardMaterial({
-      map: lakeMap, color: 0x7fd8d0, transparent: true, opacity: 0.85,
-      roughness: 0.12, metalness: 0.3, depthWrite: false,
+      map: lakeMap, bumpMap: lakeBump, bumpScale: 0.34,
+      color: 0x8fe0da, transparent: true, opacity: 0.88,
+      roughness: 0.06, metalness: 0.4, envMapIntensity: 1.6, depthWrite: false,
     });
     const lakeY = WATER.lake.level;
     this.lakeY = lakeY;
+    // A dark bed under the shallow surface gives the lake depth in the middle.
+    const deepLake = new THREE.Mesh(
+      new THREE.CircleGeometry(WATER.lake.r - 1.2, 64),
+      new THREE.MeshBasicMaterial({ color: 0x0c3a44, transparent: true, opacity: 0.42, depthWrite: false }),
+    );
+    deepLake.rotation.x = -Math.PI / 2;
+    deepLake.position.set(WATER.lake.x, lakeY - 0.05, WATER.lake.z);
+    this.group.add(deepLake);
     const lake = new THREE.Mesh(new THREE.CircleGeometry(WATER.lake.r, 72), lakeMat);
     lake.rotation.x = -Math.PI / 2;
     lake.position.set(WATER.lake.x, lakeY, WATER.lake.z);
     lake.renderOrder = 2;
     this.group.add(lake);
     this.lakeMesh = lake;
-    this.flows.push({ map: lakeMap, speed: 0.05 });
+    this.flows.push({ map: lakeMap, speed: 0.05, bump: lakeBump, bumpSpeed: 0.022 });
 
     // A soft foam line where the water meets the bank, so the disc's edge
     // reads as a shoreline instead of a cut circle.
     const shoreFoam = new THREE.Mesh(
-      new THREE.RingGeometry(WATER.lake.r - 1.7, WATER.lake.r - 0.06, 96, 1),
+      new THREE.RingGeometry(WATER.lake.r - 2.1, WATER.lake.r - 0.05, 96, 1),
       new THREE.MeshBasicMaterial({
         map: tiled(foamTexture(), 8, 1.5), color: 0xdff6f2,
-        transparent: true, opacity: 0.1, depthWrite: false,
+        transparent: true, opacity: 0.24, depthWrite: false,
       }),
     );
     shoreFoam.rotation.x = -Math.PI / 2;
@@ -2886,18 +2937,28 @@ export class World {
       const t = geo.type, p = geo.parameters || {};
       let g = geo;
       if (t === "DodecahedronGeometry" || t === "IcosahedronGeometry") {
-        if ((p.detail || 0) < 2) g = new THREE.IcosahedronGeometry(p.radius || 1, 2);
+        // Small props stay lean: flowers keep 20 faces, pebbles 80, only
+        // forms a hand spans get the full 180.
+        const r = p.radius || 1;
+        const need = r < 0.12 ? 0 : r < 0.45 ? 1 : 2;
+        if ((p.detail || 0) < need) g = new THREE.IcosahedronGeometry(r, need);
       } else if (t === "SphereGeometry") {
+        const r = p.radius || 1;
         const w = p.widthSegments || 12, h = p.heightSegments || 8;
-        if (w < 18 || h < 12) g = new THREE.SphereGeometry(p.radius || 1, Math.max(18, w), Math.max(12, h), p.phiStart || 0, p.phiLength ?? TAU, p.thetaStart || 0, p.thetaLength ?? Math.PI);
+        const minW = r < 0.25 ? 10 : 18, minH = r < 0.25 ? 6 : 12;
+        if (w < minW || h < minH) g = new THREE.SphereGeometry(r, Math.max(minW, w), Math.max(minH, h), p.phiStart || 0, p.phiLength ?? TAU, p.thetaStart || 0, p.thetaLength ?? Math.PI);
       } else if (t === "ConeGeometry") {
         const rs = p.radialSegments || 8;
-        const need = (p.radius || 0) < 0.08 ? 8 : 16;
+        const r = p.radius || 0;
+        // Reeds and other thin stems only need 6 sides; the thinnest 4.
+        const need = r < 0.03 ? 4 : r < 0.08 ? 6 : 16;
         if (rs < need) g = new THREE.ConeGeometry(p.radius || 1, p.height || 1, need, p.heightSegments || 1, !!p.openEnded, p.thetaStart || 0, p.thetaLength ?? TAU);
       } else if (t === "CylinderGeometry") {
         const rs = p.radialSegments || 8;
+        const rmax = Math.max(p.radiusTop || 0, p.radiusBottom || 0);
         const thin = (p.radiusTop || 0) < 0.05 && (p.radiusBottom || 0) < 0.08;
-        const need = thin ? 8 : 16;
+        // Stems and pins stay at 6 sides (4 for hair-thin stems), never 8+.
+        const need = rmax < 0.02 ? 4 : rmax < 0.08 ? 6 : thin ? 8 : 16;
         if (rs < need) g = new THREE.CylinderGeometry(p.radiusTop ?? 1, p.radiusBottom ?? 1, p.height || 1, need, p.heightSegments || 1, !!p.openEnded, p.thetaStart || 0, p.thetaLength ?? TAU);
       }
       if (g !== geo) { g.computeVertexNormals(); swap.set(geo, g); }
@@ -3011,10 +3072,24 @@ export class World {
     }
     if (this.water) {
       this.water.position.y = Math.sin(time * 0.9) * 0.03;
-      this.water.material.opacity = 0.8 + Math.sin(time * 0.7) * 0.03;
+      this.water.material.opacity = 0.85 + Math.sin(time * 0.7) * 0.03;
+      if (this.pondMap) {
+        this.pondMap.offset.x = Math.sin(time * 0.11) * 0.025;
+        this.pondMap.offset.y = time * 0.014;
+      }
+      if (this.pondBump) {
+        this.pondBump.offset.x = time * 0.026;
+        this.pondBump.offset.y = time * 0.038;
+      }
     }
     if (this.pondGlow) this.pondGlow.material.opacity = 0.05 + Math.sin(time * 1.3) * 0.015;
-    if (this.flows) for (const f of this.flows) f.map.offset.y -= dt * f.speed;
+    if (this.flows) for (const f of this.flows) {
+      f.map.offset.y -= dt * f.speed;
+      if (f.bump) {
+        f.bump.offset.y -= dt * (f.bumpSpeed ?? f.speed * 0.5);
+        f.bump.offset.x = Math.sin(time * 0.17 + f.speed * 9) * 0.04;
+      }
+    }
     if (this.lakeMesh) this.lakeMesh.position.y = this.lakeY + Math.sin(time * 0.6) * 0.02;
     if (this.fallFoam) this.fallFoam.material.opacity = 0.44 + Math.sin(time * 3.1) * 0.12;
     if (this.fallMist) this.fallMist.material.opacity = 0.17 + Math.sin(time * 1.7) * 0.06;

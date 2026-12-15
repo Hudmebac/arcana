@@ -511,7 +511,7 @@ export class Game {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.15;
     this.renderer.shadowMap.enabled = true;
     // Three r187 dropped the soft variant, so PCF with a larger map and a
     // normal bias gives the clean edge instead.
@@ -536,8 +536,8 @@ export class Game {
         time: { value: 0 },
         vig: { value: 0.9 },
         grain: { value: 0.016 },
-        contrast: { value: 1.05 },
-        saturation: { value: 1.1 },
+        contrast: { value: 1.07 },
+        saturation: { value: 1.14 },
       },
       vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
@@ -549,6 +549,10 @@ export class Game {
           float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
           c.rgb = mix(vec3(l), c.rgb, saturation);
           c.rgb = (c.rgb - 0.5) * contrast + 0.5;
+          // Split tone: a little warmth in the light, a little cool in the shade.
+          vec3 warm = c.rgb * vec3(1.06, 1.01, 0.93);
+          vec3 cool = c.rgb * vec3(0.94, 0.99, 1.08);
+          c.rgb = mix(cool, warm, smoothstep(0.12, 0.82, l));
           vec2 d = vUv - 0.5;
           float v = smoothstep(0.86, 0.22, length(d) * vig);
           c.rgb *= mix(0.8, 1.0, v);
@@ -566,7 +570,7 @@ export class Game {
     this.scene.fog = new THREE.FogExp2(0xcfe0d6, 0.0043);
     this.scene.background = new THREE.Color(0xcfe0d6);
 
-    this.hemi = new THREE.HemisphereLight(0xdfefff, 0x6a7a5c, 1.12);
+    this.hemi = new THREE.HemisphereLight(0xdfefff, 0x6a7a5c, 1.02);
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff0d2, 2.6);
     this.sun.castShadow = true;
@@ -581,11 +585,11 @@ export class Game {
     this.sun.shadow.normalBias = 0.025;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
-    const fill = new THREE.DirectionalLight(0xa9c9ff, 0.46);
+    const fill = new THREE.DirectionalLight(0xa9c9ff, 0.42);
     fill.position.set(-30, 22, -18);
     this.scene.add(fill);
     // A cool rim light from behind lifts every body off the background.
-    this.rim = new THREE.DirectionalLight(0xbcd8ff, 0.6);
+    this.rim = new THREE.DirectionalLight(0xc4dcff, 0.8);
     this.rim.position.set(-18, 12, -26);
     this.scene.add(this.rim);
     this.scene.add(this.rim.target);
@@ -623,8 +627,8 @@ export class Game {
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        top: { value: new THREE.Color(0x9fc4e8) },
-        mid: { value: new THREE.Color(0xd8e8dc) },
+        top: { value: new THREE.Color(0x7fb2e0) },
+        mid: { value: new THREE.Color(0xcfe2da) },
         bottom: { value: new THREE.Color(0x6a7a5c) },
       },
       vertexShader: `varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -644,7 +648,7 @@ export class Game {
     env.add(sun);
     const rt = pmrem.fromScene(env, 0.02);
     this.scene.environment = rt.texture;
-    this.scene.environmentIntensity = 0.5;
+    this.scene.environmentIntensity = 0.58;
     geo.dispose();
     mat.dispose();
     sun.geometry.dispose();
