@@ -59,6 +59,7 @@ export const REGIONS = {
     hemiSky: 0xd9ecff, hemiGround: 0x66705a, sun: 0xffe9c8, sunI: 2.55,
     enemies: ["blightling", "hound", "wisp"],
     blurb: "A green hush of old trees, shy fireflies, and one very tired Guardian.",
+    entry: "The old wood breathes out around you. Somewhere, roots are whispering.",
   },
   marsh: {
     id: "marsh", name: "Gloomroot Marsh", subtitle: "Where the river forgets",
@@ -70,6 +71,8 @@ export const REGIONS = {
     hemiSky: 0xc2d8c4, hemiGround: 0x44543e, sun: 0xd9e6c0, sunI: 1.9,
     enemies: ["fencrawler", "fencrawler", "blightling"], pack: 7,
     blurb: "Black water, drowned roots, and lanterns nobody lit.",
+    entry: "Black water closes over the old road. Lanterns nobody lit sway ahead.",
+    lore: "marsh",
   },
   ember: {
     id: "ember", name: "Emberfall Wastes", subtitle: "The sky remembers fire",
@@ -81,6 +84,8 @@ export const REGIONS = {
     hemiSky: 0xffd8b8, hemiGround: 0x60443a, sun: 0xffc890, sunI: 2.1,
     enemies: ["ashwraith", "hound", "ashwraith"], pack: 7,
     blurb: "Cracked ash flats under a low red sun. Nothing here is cool to the touch.",
+    entry: "Warm ash drifts across the flats. The sky hangs low and red.",
+    lore: "ember",
   },
   caverns: {
     id: "caverns", name: "Crystal Caverns", subtitle: "The deep answering light",
@@ -92,6 +97,8 @@ export const REGIONS = {
     hemiSky: 0xbde9ff, hemiGround: 0x34464e, sun: 0xcae8ff, sunI: 1.62,
     enemies: ["shardsentry", "wisp", "shardsentry"], pack: 6,
     blurb: "A cathedral of blue stone, where the light arrives a hundred years late.",
+    entry: "Blue stone hums underfoot. The dark here is full of light.",
+    lore: "caverns",
   },
   shore: {
     id: "shore", name: "Tidefall Shore", subtitle: "Where the river meets the sea",
@@ -103,6 +110,8 @@ export const REGIONS = {
     hemiSky: 0xdff4ff, hemiGround: 0x6a6a58, sun: 0xffeccc, sunI: 2.2,
     enemies: ["wisp", "fencrawler", "wisp"], pack: 6,
     blurb: "Pale sand, wreck ribs, and shallow pools that keep the sky for a while.",
+    entry: "Salt wind pulls at your robes. Wreck ribs line the pale sand.",
+    lore: "shore",
   },
   starfall: {
     id: "starfall", name: "Starfall Hollow", subtitle: "Where the sky came down",
@@ -114,6 +123,8 @@ export const REGIONS = {
     hemiSky: 0xcfd4ff, hemiGround: 0x3b3a4a, sun: 0xd8dcff, sunI: 1.5,
     enemies: ["shardsentry", "ashwraith", "shardsentry"], pack: 6,
     blurb: "A bowl of night-blue stone, full of fallen stars that still remember burning.",
+    entry: "Fallen stars glow in the hollow. The night sky is too close.",
+    lore: "starfall",
   },
   frost: {
     id: "frost", name: "Frostveil Pass", subtitle: "Where the wind keeps its teeth",
@@ -125,6 +136,8 @@ export const REGIONS = {
     hemiSky: 0xe8f4ff, hemiGround: 0x5a6470, sun: 0xe4f0ff, sunI: 2.0,
     enemies: ["frostling", "hound", "frostling"], pack: 6,
     blurb: "Blue snow over old road stones. The cold here is patient and well fed.",
+    entry: "The pass keeps its cold like a promise. Snow squeaks underfoot.",
+    lore: "frost",
   },
   sunken: {
     id: "sunken", name: "The Sunken Court", subtitle: "A hall under green water",
@@ -136,6 +149,8 @@ export const REGIONS = {
     hemiSky: 0xc8ece4, hemiGround: 0x3a4c46, sun: 0xd6f0e4, sunI: 1.8,
     enemies: ["revenant", "wisp", "revenant"], pack: 6,
     blurb: "Marble steps that go down into still water, and a throne nobody sits on.",
+    entry: "Marble steps descend into green water. A drowned court keeps its peace.",
+    lore: "sunken",
   },
   citadel: {
     id: "citadel", name: "Ashen Citadel", subtitle: "The forge that never banked",
@@ -147,6 +162,8 @@ export const REGIONS = {
     hemiSky: 0xffd8bc, hemiGround: 0x4a3a34, sun: 0xffc79a, sunI: 2.0,
     enemies: ["ironwarden", "ashwraith", "ironwarden"], pack: 5,
     blurb: "Black walls, red windows, and a bell that rings for no one.",
+    entry: "The forge-walls stand black against a red sky. A bell waits to ring.",
+    lore: "citadel",
   },
   zenith: {
     id: "zenith", name: "Radiant Zenith", subtitle: "The last bright stair",
@@ -158,6 +175,8 @@ export const REGIONS = {
     hemiSky: 0xfff4d8, hemiGround: 0x5c5a50, sun: 0xfff0cc, sunI: 2.4,
     enemies: ["zenithguard", "revenant", "zenithguard"], pack: 5,
     blurb: "Steps of pale gold climbing into clear air. Everything here is watching.",
+    entry: "Pale gold steps climb into clear air. Everything here is watching.",
+    lore: "zenith",
   },
 };
 
@@ -191,9 +210,9 @@ export const ENEMY_DAMAGE = 1.4;
 // One choice, made when the mage is made and changeable in the pause menu.
 // dmg is the damage you take, hp is the health foes carry. Nothing else moves.
 export const DIFFICULTY = [
-  { id: "story", name: "Story", note: "Gentle fights. You take 40% less damage and foes carry less health.", dmg: 0.6, hp: 0.85 },
-  { id: "balanced", name: "Balanced", note: "The forest as it was written.", dmg: 1, hp: 1 },
-  { id: "brave", name: "Brave", note: "Harder blows and tougher foes. More glory when you win.", dmg: 1.45, hp: 1.25 },
+  { id: "story", name: "Story", note: "Gentle fights. You take 40% less damage and foes carry 15% less health.", dmg: 0.6, hp: 0.85 },
+  { id: "balanced", name: "Balanced", note: "The world as written. Foes and blows at full strength.", dmg: 1, hp: 1 },
+  { id: "brave", name: "Brave", note: "Harder fights. You take 45% more damage and foes carry 25% more health.", dmg: 1.45, hp: 1.25 },
 ];
 
 const F = (a, b) => [a, b].sort((x, y) => ELEMENT_ORDER.indexOf(x) - ELEMENT_ORDER.indexOf(y));
@@ -373,14 +392,14 @@ export const QUEST_STAGES = [
     hint: "Stand close to the glowing core and press E.",
   },
   {
-    chapter: "Epilogue", title: "The World Breathes Again",
-    objective: "Explore the healing forest.",
-    hint: "The earth answers to you now. The Deep Root vault is open.",
+    chapter: "Epilogue · The Wider World", title: "The Road Beyond",
+    objective: "Open the ward gates beyond the forest.",
+    hint: "Nine outer roads wait. Each asks for a level; gather, train and unseal them one by one.",
   },
   {
-    chapter: "Epilogue", title: "The World Breathes Again",
-    objective: "Explore the healing forest.",
-    hint: "The road to the Crystal Caverns lies beyond the sanctum.",
+    chapter: "Epilogue · The Wider World", title: "Every Road Walked",
+    objective: "Walk every road and finish its journey.",
+    hint: "Every ward is open. Finish the journeys, take contracts, and try the harder trials.",
   },
 ];
 
@@ -411,7 +430,11 @@ export const STORY = {
   marenAfter: [
     "The glade is louder this morning. Can you hear it? Roots, arguing about the sun.",
     "Terragorn is awake, and the whole forest leans toward him again. Even the stones look relieved.",
-    "The road north is open, past the sanctum. The Crystal Caverns have been waiting a long time for a mage like you.",
+    "Nine ward gates stand beyond the glade. Each asks for a level, and each hides a story worth walking for.",
+    "Gloomroot Marsh lies west. The water there forgets where it is going; keep to the lanterns and mind the fen crawlers.",
+    "If one road grows quiet, open Journeys and take a contract. Every land has work that never runs out — the forest included.",
+    "The roads are longer than the forest, and they pay better. Read the land's trial before you step through its ward; the HUD keeps it in view.",
+    "Every ward you open writes a new page in your Codex. The deep lands have old stories, and they tell them to everyone who unseals the gate.",
   ],
   guardian: [
     "Little light... you burn so quietly.",
@@ -519,6 +542,42 @@ export const LORE = [
     id: "wolves", name: "Spirit Wolves", meta: "Creature",
     desc: "Not ghosts — more like memories the forest keeps on purpose. They protect old places. A freed spirit wolf will choose a person and follow them for the rest of that person's very long life.",
   },
+  {
+    id: "marsh", name: "Gloomroot Marsh", meta: "Outer road · level 4",
+    desc: "The river forgot its way here and spread out to think. Fen crawlers keep the reeds tidy, and lantern lights drift where no hand lit them. Maren says the marsh is not haunted; it is only lonely.",
+  },
+  {
+    id: "ember", name: "Emberfall Wastes", meta: "Outer road · level 7",
+    desc: "A battlefield that never cooled. Every ember out here was a fire once, and the ash remembers the names of the ones that mattered. Ash wraiths are what stays behind to keep watch.",
+  },
+  {
+    id: "caverns", name: "Crystal Caverns", meta: "Outer road · level 11",
+    desc: "Blue stone grows in slow rings, and the sentries that guard it were grown the same way. The caverns answer a trained attunement and ignore a careless one.",
+  },
+  {
+    id: "shore", name: "Tidefall Shore", meta: "Outer road · level 14",
+    desc: "The river ends here and the sea begins. Wreck ribs on the sand belong to boats that tried to carry a Guardian's gift home. The tide kept the cargo and a little of the crew.",
+  },
+  {
+    id: "starfall", name: "Starfall Hollow", meta: "Outer road · level 17",
+    desc: "A star fell into this bowl of night-blue stone long ago and never quite cooled. The sentries here stand in its light the way moths stand in a lamp.",
+  },
+  {
+    id: "frost", name: "Frostveil Pass", meta: "Outer road · level 21",
+    desc: "The pass has been closed since before the village had a name. Rime stalkers hunt by sound in the blue snow, and the glacier gives up rime cores to a warm hand and a firm spell.",
+  },
+  {
+    id: "sunken", name: "The Sunken Court", meta: "Outer road · level 25",
+    desc: "A hall under green water, where the court kept every appointment, including the last one. Relic piles hold what the water did not want; the court's revenants hold the rest.",
+  },
+  {
+    id: "citadel", name: "Ashen Citadel", meta: "Outer road · level 29",
+    desc: "The forge has burned for a hundred years and made nothing but soldiers. Iron wardens walk the wall on a schedule nobody set, and the bloom gives up ashsteel only to rank and patience.",
+  },
+  {
+    id: "zenith", name: "Radiant Zenith", meta: "Outer road · level 33",
+    desc: "The last bright stair. Every road in the world points here, where light stands up and asks one question. Only one mage has ever come back down.",
+  },
 ];
 
 export const ENEMIES = {
@@ -547,10 +606,9 @@ export const ENEMIES = {
 // Each land can be set to a harder trial from the pause menu once you have
 // unsealed it. A trial lifts health and damage, and pays back in experience,
 // crystals and materials. Nothing else about the land changes.
-export const TRIALS = [
-  { id: 1, name: "Walk", note: "The land as it is written.", hp: 1, dmg: 1, loot: 1, xp: 1 },
-  { id: 2, name: "Trial", note: "Foes carry 40% more health and hit 15% harder. Crystals and materials rise.", hp: 1.4, dmg: 1.15, loot: 1.8, xp: 1.3 },
-  { id: 3, name: "Nightmare", note: "Foes carry 80% more health and hit 30% harder. The best drops live here.", hp: 1.8, dmg: 1.3, loot: 2.6, xp: 1.7 },
+export const TRIALS = [ { id: 1, name: "Walk", note: "The land as written. Foes and rewards ×1.0.", hp: 1, dmg: 1, loot: 1, xp: 1 },
+  { id: 2, name: "Trial", note: "Foes carry 40% more health and hit 15% harder. Crystals and drops ×1.8 · XP ×1.3.", hp: 1.4, dmg: 1.15, loot: 1.8, xp: 1.3 },
+  { id: 3, name: "Nightmare", note: "Foes carry 80% more health and hit 30% harder. Crystals and drops ×2.6 · XP ×1.7.", hp: 1.8, dmg: 1.3, loot: 2.6, xp: 1.7 },
 ];
 
 // The forest holds ~717 XP end to end (enemies 84, cleanses 135, brambles 28,
@@ -710,6 +768,23 @@ export const JOURNEYS = [
     ],
   },
 ];
+
+// What a journey step pays. Deeper roads and later steps pay more, and the
+// journal prints the exact numbers before you set out.
+export function journeyReward(j, index) {
+  const lvl = (REGIONS[j.region] || REGIONS.forest).reqLevel || 1;
+  return {
+    xp: 90 + lvl * 14 + index * 45,
+    crystals: 14 + lvl * 2 + index * 6,
+    sigil: j.sigils[index] || null,
+  };
+}
+
+// The purse handed over when a whole road is walked.
+export function journeyBonus(j) {
+  const lvl = (REGIONS[j.region] || REGIONS.forest).reqLevel || 1;
+  return { xp: 140 + lvl * 25, crystals: 35 + lvl * 3 };
+}
 
 // ---------------- goods, gear & shops ----------------
 // One bag, three worn slots, and one currency: crystals. A shop buys back at
@@ -906,9 +981,30 @@ export const SUBBOSSES = [
 ];
 
 // ---------------- contracts ----------------
-// Small repeatable jobs, two per deep land. They never end, so a mage who
-// likes a road can keep walking it for crystals and materials.
+// Two repeatable jobs in every land, from the forest to the Zenith. Kill
+// contracts ask for a real grind (20 of a foe in most lands) and gather
+// contracts keep the pouch full. They never end, so a mage who likes a road
+// can keep walking it for crystals, experience and materials.
 export const CONTRACTS = [
+  // Whispering Forest
+  { id: "cfo1", region: "forest", label: "Cull 20 blightlings", goal: { type: "kill", enemy: "blightling", count: 20 }, reward: { crystals: 35, xp: 90, mats: { moonleaf: 3 } } },
+  { id: "cfo2", region: "forest", label: "Gather 12 moonleaf", goal: { type: "gather", item: "moonleaf", count: 12 }, reward: { crystals: 25, xp: 70, mats: { moonleaf: 2 } } },
+  // Gloomroot Marsh
+  { id: "cm1", region: "marsh", label: "Cull 20 fen crawlers", goal: { type: "kill", enemy: "fencrawler", count: 20 }, reward: { crystals: 55, xp: 260, mats: { moonleaf: 3 } } },
+  { id: "cm2", region: "marsh", label: "Gather 12 moonleaf", goal: { type: "gather", item: "moonleaf", count: 12 }, reward: { crystals: 45, xp: 210, mats: { moonleaf: 2 } } },
+  // Emberfall Wastes
+  { id: "ce1", region: "ember", label: "Cull 20 ash wraiths", goal: { type: "kill", enemy: "ashwraith", count: 20 }, reward: { crystals: 70, xp: 360, mats: { stormiron: 3 } } },
+  { id: "ce2", region: "ember", label: "Gather 12 stormiron", goal: { type: "gather", item: "stormiron", count: 12 }, reward: { crystals: 50, xp: 260, mats: { stormiron: 2 } } },
+  // Crystal Caverns
+  { id: "cca1", region: "caverns", label: "Cull 20 thorn wisps", goal: { type: "kill", enemy: "wisp", count: 20 }, reward: { crystals: 85, xp: 440, mats: { stormiron: 3 } } },
+  { id: "cca2", region: "caverns", label: "Gather 10 stormiron", goal: { type: "gather", item: "stormiron", count: 10 }, reward: { crystals: 65, xp: 350, mats: { stormiron: 2 } } },
+  // Tidefall Shore
+  { id: "csh1", region: "shore", label: "Cull 20 lantern wisps", goal: { type: "kill", enemy: "wisp", count: 20 }, reward: { crystals: 95, xp: 480, mats: { moonleaf: 4 } } },
+  { id: "csh2", region: "shore", label: "Gather 10 moonleaf", goal: { type: "gather", item: "moonleaf", count: 10 }, reward: { crystals: 75, xp: 400, mats: { moonleaf: 2 } } },
+  // Starfall Hollow
+  { id: "cst1", region: "starfall", label: "Cull 20 ash wraiths", goal: { type: "kill", enemy: "ashwraith", count: 20 }, reward: { crystals: 110, xp: 560, mats: { stormiron: 3 } } },
+  { id: "cst2", region: "starfall", label: "Gather 10 starforged", goal: { type: "gather", item: "starforged", count: 10 }, reward: { crystals: 95, xp: 500, mats: { starforged: 2 } } },
+  // The deep roads
   { id: "cf1", region: "frost", label: "Cull 12 rime stalkers", goal: { type: "kill", enemy: "frostling", count: 12 }, reward: { crystals: 70, xp: 340, mats: { rimecore: 2 } } },
   { id: "cf2", region: "frost", label: "Gather 8 rime cores", goal: { type: "gather", item: "rimecore", count: 8 }, reward: { crystals: 55, xp: 280, mats: { stormiron: 2 } } },
   { id: "cs1", region: "sunken", label: "Quiet 12 court revenants", goal: { type: "kill", enemy: "revenant", count: 12 }, reward: { crystals: 90, xp: 420, mats: { relicshard: 2 } } },

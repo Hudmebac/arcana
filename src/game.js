@@ -9,6 +9,7 @@ import {
   SAVE_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
   ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
   OUTER_REGIONS, JOURNEYS, SIGILS, ITEMS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary, healScale,
+  journeyReward, journeyBonus,
   DIFFICULTY, TRIALS, MATERIALS, NODE_KINDS, RECIPES, CONTRACTS, SUBBOSSES, ENEMY_DROPS, ENEMY_DAMAGE,
 } from "./data.js";
 import {
@@ -88,6 +89,8 @@ function freshState(look) {
     // One trial level per land, 1 = Walk.
     trials: {},
     contracts: {},
+    // The contract pinned to the HUD and compass, if any.
+    trackedContract: null,
     keeperDown: {},
     keeperTime: {},
   };
@@ -289,8 +292,12 @@ export class Game {
     // The corner label follows the trial at once, so the walk you are on is
     // written on the screen.
     const def = REGIONS[id];
-    this.ui.setArea(def.name, `${def.subtitle} · ${t.name}`);
-    this.ui.toast(`<b>${REGIONS[id].name} · ${t.name}</b>. ${t.note}`, "arcane");
+    if (this.region === id) {
+      this.syncDifficultyBadge();
+      this.ui.setArea(def.name, def.subtitle);
+    }
+    this.refreshJourneyUi();
+    this.ui.toast(`<b>${REGIONS[id].name} · ${t.name} trial</b>. ${t.note}`, "arcane");
     if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
   }
 
@@ -300,8 +307,17 @@ export class Game {
     this.save();
     this.audio.ui();
     const d = this.difficultyDef();
+    this.syncDifficultyBadge();
     this.ui.toast(`Difficulty: <b>${d.name}</b>. ${d.note}`, "arcane");
     if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+  }
+
+  // The HUD writes both difficulty choices in the corner under the area name.
+  syncDifficultyBadge() {
+    if (!this.ui.setAreaDiff) return;
+    const d = this.difficultyDef();
+    const t = this.trialOf(this.region);
+    this.ui.setAreaDiff(`${d.name} difficulty · ${t.name}`, d.id, t.id);
   }
 
   comfort() {
@@ -388,13 +404,26 @@ export class Game {
     if (!s.restored) return { land: forest, text: "Restore Terragorn at the heart of the sanctum." };
     for (const j of JOURNEYS) {
       const def = REGIONS[j.region];
-      if (!s.regions?.[j.id]) return { land: def.name, text: `Unseal this land at its ward · needs level ${def.reqLevel}.` };
+      if (!s.regions?.[j.id]) {
+        const ready = (s.level || 1) >= def.reqLevel;
+        return { land: def.name, text: `Unseal this land at its ward · level ${def.reqLevel} ${ready ? "— you are ready." : `(you are ${s.level}).`}` };
+      }
       const js = this.journeyState(j.id);
       if (js.done) continue;
       const step = this.journeyStep(j.id);
       if (!step) continue;
       const tally = step.goal.type === "bounty" ? "" : ` · ${js.count} / ${step.goal.count}`;
       return { land: def.name, text: `${j.name}: ${step.label}${tally}.` };
+    }
+    const tracked = s.trackedContract ? this.contractOf(s.trackedContract) : null;
+    if (tracked && this.contractOpen(tracked)) {
+      const st = this.contractState(tracked.id);
+      return {
+        land: REGIONS[tracked.region].name,
+        text: st.done
+          ? `Contract ready to claim: ${tracked.label}. Open Journeys (J).`
+          : `Contract: ${tracked.label} · ${Math.min(st.count, tracked.goal.count)} / ${tracked.goal.count}.`,
+      };
     }
     const untried = OUTER_REGIONS.find((id) => this.state.regions?.[id] && (this.state.trials?.[id] || 1) === 1);
     if (untried) {
@@ -468,13 +497,34 @@ export class Game {
       }
       return { x: def.center.x, z: def.center.z, label: step.label, where, land: j.region };
     };
-    // The journey of the land under your feet first, then the nearest open one
-    // on the road, and only then the next land still sealed.
+    // The journey of the land under your feet first, then a tracked contract,
+    // then the nearest open journey, and only then the next land still sealed.
+    const tracked = s.trackedContract ? this.contractOf(s.trackedContract) : null;
+    const contractMark = () => {
+      if (!tracked || !this.contractOpen(tracked)) return null;
+      const tc = this.contractState(tracked.id);
+      if (tc.done) return null;
+      const def = REGIONS[tracked.region];
+      const where = `${def.name} · Contract`;
+      if (tracked.goal.type === "gather") {
+        const hits = nodes.filter((n) => n.alive && NODE_KINDS[n.kind] && NODE_KINDS[n.kind].item === tracked.goal.item && n.region === tracked.region);
+        const near = nearest(hits);
+        if (near) return { x: near.p.x, z: near.p.z, label: tracked.label, where, land: tracked.region };
+      } else {
+        const hits = foes.filter((e) => !e.dead && !e.dying && e.type === tracked.goal.enemy && e.region === tracked.region)
+          .map((e) => ({ x: e.char.group.position.x, z: e.char.group.position.z }));
+        const near = nearest(hits);
+        if (near) return { x: near.p.x, z: near.p.z, label: tracked.label, where, land: tracked.region };
+      }
+      return { x: def.center.x, z: def.center.z, label: tracked.label, where, land: tracked.region };
+    };
     const here = JOURNEYS.find((j) => j.id === this.region);
     if (here && s.regions && s.regions[here.id]) {
       const m = stepMark(here);
       if (m) return m;
     }
+    const cm = contractMark();
+    if (cm) return cm;
     for (const j of JOURNEYS) {
       if (!s.regions || !s.regions[j.id]) continue;
       const m = stepMark(j);
@@ -811,6 +861,7 @@ export class Game {
     this.ui.on("craft", ({ id }) => this.craftRecipe(id));
     this.ui.on("craftOpen", () => this.openCraft());
     this.ui.on("claimContract", ({ id }) => this.claimContract(id));
+    this.ui.on("trackContract", ({ id }) => this.trackContract(id));
   }
 
   newGame() {
@@ -854,6 +905,7 @@ export class Game {
     this.applyWorldState();
     this.spawnEnemies();
     this.spawnBounties();
+    this.ensureTrackedContract(this.region);
     this.syncRegion();
     this.syncRanks();
     this.updateCamera(1 / 60);
@@ -1356,8 +1408,11 @@ export class Game {
     this.cam.pitch = -0.22;
     this.cam.init = false;
     this.syncRegion();
+    this.ensureTrackedContract(def.id);
+    this.refreshJourneyUi();
+    this.updateQuest();
     this.closeOverlay();
-    this.ui.toast(`<b>${def.name}</b> · you arrive at ${label}.`, "arcane");
+    this.ui.toast(`<b>${def.name}</b> · you arrive at ${label}.${def.entry ? `<br><span class="toast-sub">${def.entry}</span>` : ""}`, "arcane");
     this.fx.ring(p.pos.clone().setY(p.pos.y + 0.08), 0x9fe8b0, 2.2, 0.5);
     this.audio.ward();
     this.save();
@@ -1414,6 +1469,12 @@ export class Game {
       trials: { ...(this.state.trials || {}) },
       materials: { ...(this.state.materials || {}) },
       contracts: CONTRACTS.map((c) => ({ ...c, ...this.contractState(c.id) })),
+      trackedContract: this.state.trackedContract || null,
+      levelInfo: this.xpInfo(),
+      nextUnlock: this.nextUnlock(),
+      contractsReady: CONTRACTS.filter((c) => this.contractOpen(c) && this.contractState(c.id).done).length,
+      regionsOpened: OUTER_REGIONS.filter((id) => this.state.regions?.[id]).length,
+      journeysDone: JOURNEYS.filter((j) => this.state.journeys?.[j.id]?.done).length,
       muted: this.state.muted,
       flowers: this.state.blooms,
     };
@@ -1479,10 +1540,15 @@ export class Game {
   }
 
   updateQuest() {
+    const opened = OUTER_REGIONS.filter((id) => this.state.regions?.[id]).length;
+    const journeysDone = JOURNEYS.filter((j) => this.state.journeys?.[j.id]?.done).length;
     this.ui.setQuest(this.state.stage, {
       cleansed: this.state.blooms.filter(Boolean).length,
       bossHp: (this.bossHp / this.bossMaxHp) * 100,
       restored: this.state.restored,
+      opened,
+      journeysDone,
+      totalJourneys: JOURNEYS.length,
     });
     this.refreshJourneyUi();
   }
@@ -1505,16 +1571,46 @@ export class Game {
     return j && js.step < j.steps.length ? j.steps[js.step] : null;
   }
 
+  // The left-hand goal stack: the current land's journey and the tracked
+  // contract, each with a bar, a tally and the exact reward it pays.
   refreshJourneyUi() {
     if (!this.ui.setJourney) return;
+    const blocks = [];
     const j = this.journeyOf(this.region);
-    if (!j || !this.state.regions?.[j.id]) { this.ui.setJourney(""); return; }
-    const js = this.journeyState(j.id);
-    if (js.done) { this.ui.setJourney(`Journey complete · <b>${j.name}</b>`); return; }
-    const step = this.journeyStep(j.id);
-    if (!step) { this.ui.setJourney(""); return; }
-    const tally = step.goal.type === "bounty" ? "" : ` · ${js.count} / ${step.goal.count}`;
-    this.ui.setJourney(`Journey · <b>${j.name}</b><br>${step.label}${tally}`);
+    if (j && this.state.regions?.[j.id]) {
+      const js = this.journeyState(j.id);
+      const step = this.journeyStep(j.id);
+      if (js.done) {
+        blocks.push(`<div class="goal-card done"><div class="goal-kicker">Journey complete</div><div class="goal-line">${j.name}</div></div>`);
+      } else if (step) {
+        const frac = step.goal.type === "bounty" ? 0 : clamp(js.count / step.goal.count, 0, 1);
+        const tally = step.goal.type === "bounty" ? "Find and defeat the bounty" : `${Math.min(js.count, step.goal.count)} / ${step.goal.count}`;
+        const rw = journeyReward(j, js.step);
+        const bits = [`+${rw.xp} XP`, `+${rw.crystals} cr`];
+        if (rw.sigil) bits.push(`Sigil: ${SIGILS[rw.sigil].name}`);
+        blocks.push(`<div class="goal-card">
+          <div class="goal-kicker">Journey · <b>${j.name}</b></div>
+          <div class="goal-line">${step.label}</div>
+          <div class="goal-bar"><i style="width:${(frac * 100).toFixed(0)}%"></i></div>
+          <div class="goal-foot"><span>${tally}</span><span>${bits.join(" · ")}</span></div>
+        </div>`);
+      }
+    }
+    const c = this.state.trackedContract ? this.contractOf(this.state.trackedContract) : null;
+    if (c && this.contractOpen(c)) {
+      const st = this.contractState(c.id);
+      const pay = this.contractPay(c);
+      const frac = st.done ? 1 : clamp(st.count / c.goal.count, 0, 1);
+      const mats = Object.entries(pay.mats).map(([m, n]) => `${n} ${MATERIALS[m].name}`).join(", ");
+      const bits = [`+${pay.crystals} cr`, `+${pay.xp} XP`].concat(mats ? [mats] : []);
+      blocks.push(`<div class="goal-card contract ${st.done ? "ready" : ""}">
+        <div class="goal-kicker">Contract · ${REGIONS[c.region].name}</div>
+        <div class="goal-line">${c.label}</div>
+        <div class="goal-bar"><i style="width:${(frac * 100).toFixed(0)}%"></i></div>
+        <div class="goal-foot"><span>${st.done ? "Ready — claim in Journeys (J)" : `${Math.min(st.count, c.goal.count)} / ${c.goal.count}`}</span><span>${bits.join(" · ")}</span></div>
+      </div>`);
+    }
+    this.ui.setJourney(blocks.join(""));
   }
 
   journeyKill(enemy) {
@@ -1559,10 +1655,11 @@ export class Game {
     const index = js.step;
     js.step++;
     js.count = 0;
-    this.addXp(120 + index * 70);
-    this.state.crystals += 5 + index * 3;
+    const reward = journeyReward(j, index);
+    this.addXp(reward.xp);
+    this.state.crystals += reward.crystals;
     this.updateVitals();
-    const sigil = j.sigils[index];
+    const sigil = reward.sigil;
     if (sigil && !this.state.sigils.includes(sigil)) {
       this.state.sigils.push(sigil);
       this.ui.toast(`<b>Sigil found: ${SIGILS[sigil].name}</b> — ${SIGILS[sigil].note}. Slot it in the pause menu.`, "arcane");
@@ -1571,13 +1668,17 @@ export class Game {
     this.ui.flash("#ffe8a0", 0.18, 520);
     if (js.step >= j.steps.length) {
       js.done = true;
-      this.ui.toast(`<b>Journey complete · ${j.name}</b> The ${REGIONS[j.region].name} knows your name now.`, "arcane");
+      const bonus = journeyBonus(j);
+      this.addXp(bonus.xp);
+      this.state.crystals += bonus.crystals;
+      this.ui.toast(`<b>Journey complete · ${j.name}</b> The ${REGIONS[j.region].name} knows your name now. Bonus: <b>+${bonus.xp} XP · +${bonus.crystals} crystals</b>.`, "arcane");
+      this.updateVitals();
     } else {
-      this.ui.toast(`Step taken · <b>${step.label}</b>. Next: ${j.steps[js.step].label}.`, "arcane");
+      this.ui.toast(`Step taken · <b>${step.label}</b>. Paid <b>+${reward.xp} XP · +${reward.crystals} crystals</b>. Next: ${j.steps[js.step].label}.`, "arcane");
       this.spawnBounty(id);
     }
     this.save();
-    this.refreshJourneyUi();
+    this.updateQuest();
   }
 
   spawnBounties() {
@@ -2303,6 +2404,7 @@ export class Game {
 
   updateVitals(force = false) {
     const origin = ORIGINS.find((o) => o.id === this.look.origin) || ORIGINS[0];
+    const xp = this.xpInfo();
     this.ui.setVitals({
       level: this.state.level,
       name: this.look.name || "Aster",
@@ -2313,7 +2415,13 @@ export class Game {
       maxMana: this.player.maxMana,
       stamina: this.player.stamina,
       crystals: this.state.crystals,
+      xp: xp.xp,
+      xpFrac: xp.frac,
+      xpNext: xp.next,
+      xpToNext: xp.toNext,
+      nextUnlock: this.nextUnlock(),
     });
+    this.syncReadyBadge();
     if (this.ui.setBuff) this.ui.setBuff(this.player.emberBuff, this.player.emberBuffPower || 0);
     if (this.ui.setCombo) this.ui.setCombo(this.combo || 0, (this.comboT || 0) / 3.2);
     if (this.ui.setBag) this.ui.setBag(this.bagUsed(), this.bagCapacity());
@@ -2330,6 +2438,7 @@ export class Game {
   checkAutoStage() {
     if (this.state.stage === 0 && this.state.metMaren) this.setStage(1);
     if (this.state.stage <= 1 && this.state.blooms.every(Boolean)) this.setStage(2);
+    if (this.state.stage >= 5 && this.state.stage < 6 && OUTER_REGIONS.every((id) => this.state.regions?.[id])) this.setStage(6);
   }
 
   /* ---------------- aim & lock ---------------- */
@@ -3186,7 +3295,7 @@ export class Game {
     this.addMaterial(node.item, n);
     this.addXp(8 + this.state.level * 2);
     this.journeyGather(node.item, n);
-    this.contractGather(node.item, n);
+    this.contractGather(node.item, n, node.region);
     const p = V(node.x, heightAt(node.x, node.z) + 0.7, node.z);
     this.fx.burst(p, MATERIALS[node.item].color, 14, 2.4, 0.16);
     this.fx.ring(p, MATERIALS[node.item].color, 1.3, 0.45);
@@ -3268,42 +3377,109 @@ export class Game {
   }
 
   /* ---------------- contracts ---------------- */
+  contractOf(id) {
+    return CONTRACTS.find((c) => c.id === id) || null;
+  }
+
+  contractOpen(c) {
+    return !!c && (c.region === "forest" || !!this.state.regions?.[c.region]);
+  }
+
   contractState(id) {
     if (!this.state.contracts) this.state.contracts = {};
     const c = this.state.contracts[id] || (this.state.contracts[id] = { count: 0, done: false });
     return c;
   }
 
+  // What a contract pays right now, with the land's trial folded in.
+  contractPay(c) {
+    const trial = this.trialOf(c.region);
+    const r = c.reward || {};
+    return {
+      crystals: Math.round((r.crystals || 0) * trial.loot),
+      xp: Math.round((r.xp || 0) * trial.xp),
+      mats: { ...(r.mats || {}) },
+      trial,
+    };
+  }
+
+  contractLine(c) {
+    const pay = this.contractPay(c);
+    const mats = Object.entries(pay.mats).map(([m, n]) => `${n} ${MATERIALS[m].name}`).join(", ");
+    return [`+${pay.crystals} crystals`, `+${pay.xp} XP`].concat(mats ? [mats] : []).join(" · ");
+  }
+
+  // Keep one contract in sight. Called only when the tracked one is missing
+  // or its road is still sealed, so a chosen goal is never taken away.
+  ensureTrackedContract(preferRegion) {
+    const s = this.state;
+    const cur = s.trackedContract ? this.contractOf(s.trackedContract) : null;
+    if (cur && this.contractOpen(cur)) return cur;
+    const pick = CONTRACTS.find((c) => c.region === preferRegion && this.contractOpen(c))
+      || CONTRACTS.find((c) => this.contractOpen(c));
+    s.trackedContract = pick ? pick.id : null;
+    return pick;
+  }
+
+  trackContract(id) {
+    const c = this.contractOf(id);
+    if (!c || !this.contractOpen(c)) {
+      this.ui.toast("That road is still sealed.", "warn");
+      this.audio.deny();
+      return;
+    }
+    const same = this.state.trackedContract === id;
+    this.state.trackedContract = same ? null : id;
+    this.audio.ui();
+    this.save();
+    this.refreshJourneyUi();
+    if (!same) this.ui.toast(`Tracking contract · <b>${c.label}</b>. The HUD and compass will point the way.`, "arcane");
+    if (this.ui.currentScreen === "journal") this.ui.openJournal(this.uiState());
+  }
+
   contractKill(enemy) {
     if (!enemy || !enemy.region) return;
+    let touched = false;
     for (const c of CONTRACTS) {
       if (c.region !== enemy.region || c.goal.type !== "kill" || c.goal.enemy !== enemy.type) continue;
       const st = this.contractState(c.id);
       if (st.done) continue;
       st.count++;
+      touched = true;
       if (st.count >= c.goal.count) {
         st.done = true;
-        this.ui.toast(`<b>Contract ready</b> · ${c.label}. Claim it from Journeys.`, "arcane");
+        this.ui.toast(`<b>Contract ready</b> · ${c.label}. Claim <b>${this.contractLine(c)}</b> in Journeys (J).`, "arcane");
       }
+    }
+    if (touched) {
+      this.refreshJourneyUi();
+      this.save();
     }
   }
 
-  contractGather(item, n = 1) {
+  contractGather(item, n = 1, regionId = this.region) {
+    let touched = false;
     for (const c of CONTRACTS) {
-      if (c.goal.type !== "gather" || c.goal.item !== item) continue;
+      if (c.region !== regionId || c.goal.type !== "gather" || c.goal.item !== item) continue;
       const st = this.contractState(c.id);
       if (st.done) continue;
       st.count += n;
+      touched = true;
       if (st.count >= c.goal.count) {
         st.done = true;
-        this.ui.toast(`<b>Contract ready</b> · ${c.label}. Claim it from Journeys.`, "arcane");
+        this.ui.toast(`<b>Contract ready</b> · ${c.label}. Claim <b>${this.contractLine(c)}</b> in Journeys (J).`, "arcane");
       }
+    }
+    if (touched) {
+      this.refreshJourneyUi();
+      this.save();
     }
   }
 
-  // Repeatable on purpose: the road stays worth walking.
+  // Repeatable on purpose: the road stays worth walking. A harder trial pays
+  // more crystals and experience, so the grind has a dial.
   claimContract(id) {
-    const c = CONTRACTS.find((x) => x.id === id);
+    const c = this.contractOf(id);
     if (!c) return;
     const st = this.contractState(id);
     if (!st.done) {
@@ -3311,17 +3487,24 @@ export class Game {
       this.audio.deny();
       return;
     }
-    const r = c.reward;
-    this.state.crystals += r.crystals || 0;
-    if (r.xp) this.addXp(r.xp);
-    for (const m in (r.mats || {})) this.addMaterial(m, r.mats[m]);
+    const pay = this.contractPay(c);
+    this.state.crystals += pay.crystals;
+    if (pay.xp) this.addXp(pay.xp);
+    for (const m in pay.mats) this.addMaterial(m, pay.mats[m]);
     st.count = 0;
     st.done = false;
+    if (!this.state.trackedContract) this.state.trackedContract = id;
+    const matsText = Object.keys(pay.mats).length
+      ? `, ${Object.keys(pay.mats).map((m) => `${pay.mats[m]} ${MATERIALS[m].name}`).join(" and ")}`
+      : "";
+    const trialText = pay.trial.id > 1 ? ` · ${pay.trial.name} bonus included` : "";
     this.audio.levelUp();
     this.ui.flash("#ffe8a0", 0.16, 420);
-    this.ui.toast(`<b>Contract paid</b> · ${r.crystals} crystals${r.mats ? `, ${Object.keys(r.mats).map((m) => `${r.mats[m]} ${MATERIALS[m].name}`).join(" and ")}` : ""}. It is open again.`, "arcane");
+    this.ui.toast(`<b>Contract paid</b> · +${pay.crystals} crystals · +${pay.xp} XP${matsText}${trialText}. It is open again.`, "arcane");
     this.updateVitals();
     this.save();
+    this.refreshJourneyUi();
+    this.updateQuest();
     if (this.ui.currentScreen === "journal") this.ui.openJournal(this.uiState());
   }
 
@@ -3518,6 +3701,32 @@ export class Game {
   // Keep each region populated so an under-levelled mage can earn the levels
   // the next ward asks for instead of running out of enemies.
   updateRegionSpawns(dt) {
+    // The forest keeps a roaming pack too, so forest contracts (Cull 20
+    // blightlings) always have quarries to grind without emptying the wood.
+    this.regionSpawnT.forest = (this.regionSpawnT.forest ?? 10) - dt;
+    if (this.regionSpawnT.forest <= 0) {
+      const alive = this.enemies.filter((e) => !e.dead && !e.dying && e.region === "forest" && !e.elite).length;
+      const near = dist2(this.player.pos.x, this.player.pos.z, REGIONS.forest.center.x, REGIONS.forest.center.z) < REGIONS.forest.radius + 45;
+      if (near && alive < 8) {
+        this.regionSpawnT.forest = 6;
+        const roster = ["blightling", "blightling", "hound", "blightling", "wisp"];
+        const wanted = this.trackedKillTarget("forest");
+        const type = wanted && Math.random() < 0.65 ? wanted : roster[Math.floor(Math.random() * roster.length)];
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const a = Math.random() * Math.PI * 2;
+          const rad = 26 + Math.random() * 44;
+          const x = REGIONS.forest.center.x + Math.cos(a) * rad;
+          const z = REGIONS.forest.center.z + Math.sin(a) * rad;
+          if (dist2(x, z, this.player.pos.x, this.player.pos.z) < 24) continue;
+          if (dist2(x, z, PLACES.shrine.x, PLACES.shrine.z) < 24) continue;
+          if (regionAt(x, z) !== "forest") continue;
+          this.spawnEnemy(type, x, z, "forest");
+          break;
+        }
+      } else {
+        this.regionSpawnT.forest = 5;
+      }
+    }
     for (const id of OUTER_REGIONS) {
       const r = REGIONS[id];
       this.regionSpawnT[id] = (this.regionSpawnT[id] ?? 10) - dt;
@@ -3527,17 +3736,35 @@ export class Game {
       const dz = this.player.pos.z - r.center.z;
       const near = Math.hypot(dx, dz) < r.radius + 45;
       if (!near || alive >= r.pack) continue;
-      this.regionSpawnT[id] = 12;
+      this.regionSpawnT[id] = 8;
+      const wanted = this.trackedKillTarget(id);
       for (let attempt = 0; attempt < 6; attempt++) {
         const a = Math.random() * Math.PI * 2;
         const rad = 20 + Math.random() * 26;
         const x = r.center.x + Math.cos(a) * rad;
         const z = r.center.z + Math.sin(a) * rad;
         if (dist2(x, z, this.player.pos.x, this.player.pos.z) < 22) continue;
-        this.spawnEnemy(r.enemies[Math.floor(Math.random() * r.enemies.length)], x, z, id);
+        const base = r.enemies[Math.floor(Math.random() * r.enemies.length)];
+        const type = wanted && Math.random() < 0.6 ? wanted : base;
+        this.spawnEnemy(type, x, z, id);
         break;
       }
     }
+  }
+
+  // If a kill contract is tracked in this land, its quarry spawns more often,
+  // so a 20-kill grind never waits on a lucky dice roll.
+  trackedKillTarget(regionId) {
+    const id = this.state?.trackedContract;
+    const c = id ? this.contractOf(id) : null;
+    if (!c || c.region !== regionId || !this.contractOpen(c) || c.goal.type !== "kill") return null;
+    return this.contractState(c.id).done ? null : c.goal.enemy;
+  }
+
+  // Keeps the Journeys button lit while any contract waits to be claimed.
+  syncReadyBadge() {
+    if (!this.ui.setJourneyBadge) return;
+    this.ui.setJourneyBadge(CONTRACTS.filter((c) => this.contractOpen(c) && this.contractState(c.id).done).length);
   }
 
   rankOf(id) {
@@ -3559,8 +3786,8 @@ export class Game {
     const def = REGIONS[regionAt(this.player.pos.x, this.player.pos.z)] || REGIONS.forest;
     this.region = def.id;
     this.applyRegionLook(def, 1);
-    const walk = this.trialOf(def.id);
-    this.ui.setArea(def.name, `${def.subtitle} · ${walk.name}`);
+    this.ui.setArea(def.name, def.subtitle);
+    this.syncDifficultyBadge();
   }
 
   // Blend the palette toward a region. k = 1 snaps it.
@@ -3587,11 +3814,13 @@ export class Game {
     if (id !== this.region) {
       const def = REGIONS[id] || REGIONS.forest;
       this.region = def.id;
-      const walk = this.trialOf(def.id);
-      this.ui.setArea(def.name, `${def.subtitle} · ${walk.name}`);
-      this.ui.toast(`<b>${def.name}</b> · ${def.subtitle}`, "arcane");
+      this.ui.setArea(def.name, def.subtitle);
+      this.syncDifficultyBadge();
+      this.ensureTrackedContract(def.id);
+      this.ui.toast(`<b>${def.name}</b> · ${def.subtitle}${def.entry ? `<br><span class="toast-sub">${def.entry}</span>` : ""}`, "arcane");
       this.audio.ui();
       this.refreshJourneyUi();
+      this.updateQuest();
     }
     this.applyRegionLook(REGIONS[this.region] || REGIONS.forest, Math.min(1, dt * 1.6));
   }
@@ -4469,6 +4698,7 @@ export class Game {
       this.player.fusionCd = 0;
       this.recalcLevel();
       this.addBestiary("terragorn");
+      this.addLore("terragorn");
       this.world.setArenaBarrier(false);
       this.ui.boss(false);
       this.ui.letterbox(true);
@@ -5041,10 +5271,13 @@ export class Game {
     this.fx.nova(pos, 0x9fe8b0, 6, 0xfff0c0);
     this.fx.pillar(pos, 0xbfffd0, 8, 2);
     this.ui.flash("#e8fff0", 0.2, 500);
-    this.ui.toast(`<b>${def.name}</b> opens. ${def.blurb}`, "arcane");
+    this.ui.toast(`<b>${def.name}</b> opens. ${def.entry || def.blurb}`, "arcane");
     this.audio.restore();
+    if (def.lore) this.addLore(def.lore);
+    this.ensureTrackedContract(id);
     this.save();
     this.updateVitals();
+    this.updateQuest();
     this.refreshJourneyUi();
     this.spawnBounties();
     this.spawnKeepers();
@@ -5084,6 +5317,35 @@ export class Game {
       * (this.player.riposte > 0 ? 1.4 : 1);
   }
 
+  xpInfo() {
+    const lvl = this.state.level || 1;
+    const floor = XP_LEVELS[lvl - 1] || 0;
+    const next = XP_LEVELS[lvl] ?? null;
+    const span = next !== null ? Math.max(1, next - floor) : 1;
+    const xp = this.state.xp || 0;
+    return {
+      level: lvl,
+      xp,
+      floor,
+      next,
+      frac: next !== null ? clamp((xp - floor) / span, 0, 1) : 1,
+      toNext: next !== null ? Math.max(0, next - xp) : 0,
+      maxed: next === null,
+    };
+  }
+
+  // The next sealed ward in road order, and whether the mage can open it now.
+  nextUnlock() {
+    if (!this.state) return null;
+    const lvl = this.state.level || 1;
+    for (const id of OUTER_REGIONS) {
+      if (this.state.regions?.[id]) continue;
+      const def = REGIONS[id];
+      return { id, name: def.name, reqLevel: def.reqLevel, gap: Math.max(0, def.reqLevel - lvl), ready: lvl >= def.reqLevel };
+    }
+    return null;
+  }
+
   addXp(amount) {
     this.state.xp += amount;
     this.recalcLevel();
@@ -5103,6 +5365,8 @@ export class Game {
     if (leveled) {
       this.audio.levelUp();
       this.ui.toast(`<b>Level ${this.state.level}</b> — the Arcana makes room for you. Spells strike 10% harder.`, "arcane");
+      const ready = OUTER_REGIONS.filter((id) => !this.state.regions?.[id] && REGIONS[id].reqLevel === this.state.level);
+      for (const id of ready) this.ui.toast(`<b>New road open · ${REGIONS[id].name}</b>. Open its ward gate to walk it.`, "arcane");
       this.fx.heal(this.player.pos.clone().add(V(0, 0.4, 0)), 0xffe8a0, 3);
       this.ui.flash("#fff4c8", 0.22, 600);
       this.updateVitals();
@@ -5114,7 +5378,12 @@ export class Game {
   }
 
   addLore(id) {
-    if (id && !this.state.lore.includes(id)) this.state.lore.push(id);
+    if (!id || !LORE.some((l) => l.id === id)) return false;
+    if (this.state.lore.includes(id)) return false;
+    this.state.lore.push(id);
+    const l = LORE.find((x) => x.id === id);
+    this.ui.toast(`<b>Lore added · ${l.name}</b>. Read it in the Codex (C).`, "arcane");
+    return true;
   }
 
   setLoadout(loadout) {

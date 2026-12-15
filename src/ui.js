@@ -4,7 +4,7 @@ import {
   HAIR_COLORS, HAIR_STYLES, ROBES, TRIMS, SKIN_TONES, ORIGINS, lookColors, REGION,
   SPELL_RANKS, REGIONS, OUTER_REGIONS, JOURNEYS, SIGILS, SIGIL_ORDER,
   ITEMS, GEAR_SLOTS, BAG, itemSummary, SHOPS, CHESTS, DIFFICULTY,
-  MATERIALS, MATERIAL_ORDER, CONTRACTS, TRIALS,
+  MATERIALS, MATERIAL_ORDER, CONTRACTS, TRIALS, journeyReward, journeyBonus,
 } from "./data.js";
 
 const svg = (inner, w = 24) => `<svg viewBox="0 0 ${w} ${w}" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
@@ -93,17 +93,18 @@ export class UI {
           <div class="who"><span class="name" id="hud-name">Aster</span><span class="role" id="hud-origin">Shrine-Born</span></div>
           <div class="bar hp"><i id="hud-hp"></i><span id="hud-hp-text">100 / 100</span></div>
           <div class="bar mana"><i id="hud-mana"></i></div>
+          <div class="bar xp" id="hud-xp-wrap"><i id="hud-xp"></i></div>
         </div>
       </div>
       <div class="quest" id="hud-quest"></div>
       <div class="journeylog" id="hud-journey"></div>
-      <div class="area" id="hud-area"><span class="aname"></span><span class="asub"></span></div>
+      <div class="area" id="hud-area"><span class="aname"></span><span class="asub"></span><span class="adiff hidden" id="hud-diff"></span></div>
       <div class="hud-tools">
         <div class="crystals">${ICONS.crystal}<span id="hud-crystals">0</span></div>
         <button class="orb-btn bag-btn" data-act="bag" title="Bag (B)" aria-label="Open bag">${ICONS.bag}<span class="bag-count" id="hud-bag">0</span></button>
         <button class="orb-btn" data-act="codex" title="Codex (C)" aria-label="Open codex">${ICONS.book}</button>
         <button class="orb-btn" data-act="map" title="Map (M)" aria-label="Open map">${ICONS.map}</button>
-        <button class="orb-btn" data-act="journeys" title="Journeys (J)" aria-label="Open journeys">${ICONS.scroll}</button>
+        <button class="orb-btn" data-act="journeys" title="Journeys, goals & contracts (J)" aria-label="Open journeys and goals">${ICONS.scroll}</button>
         <button class="orb-btn" data-act="pause" title="Pause (Esc)" aria-label="Pause">${ICONS.pause}</button>
       </div>
       <div class="attune-frame">
@@ -133,6 +134,7 @@ export class UI {
       hp: this.hudEl.querySelector("#hud-hp"),
       hpText: this.hudEl.querySelector("#hud-hp-text"),
       mana: this.hudEl.querySelector("#hud-mana"),
+      xp: this.hudEl.querySelector("#hud-xp"),
       crystals: this.hudEl.querySelector("#hud-crystals"),
       bag: this.hudEl.querySelector("#hud-bag"),
       quest: this.hudEl.querySelector("#hud-quest"),
@@ -141,6 +143,7 @@ export class UI {
       area: this.hudEl.querySelector("#hud-area"),
       areaName: this.hudEl.querySelector("#hud-area .aname"),
       areaSub: this.hudEl.querySelector("#hud-area .asub"),
+      diff: this.hudEl.querySelector("#hud-diff"),
       runeA: this.hudEl.querySelector("#rune-a"),
       runeB: this.hudEl.querySelector("#rune-b"),
       quick: [3, 4, 5].map((k) => this.hudEl.querySelector(`#quick-${k}`)),
@@ -173,6 +176,16 @@ export class UI {
     c.stamina.style.width = `${Math.max(0, Math.min(100, s.stamina))}%`;
     // Show whether a dodge is in hand: it needs a quarter of the bar.
     if (c.stamina.parentElement) c.stamina.parentElement.classList.toggle("dodge-ready", s.stamina >= 24);
+    if (c.xp) {
+      const hasNext = s.xpNext !== null && s.xpNext !== undefined;
+      c.xp.style.width = `${(hasNext ? Math.max(0, Math.min(1, s.xpFrac || 0)) : 1) * 100}%`;
+      const next = s.nextUnlock
+        ? ` · Next road: ${s.nextUnlock.name} at level ${s.nextUnlock.reqLevel}`
+        : "";
+      c.xp.parentElement.title = hasNext
+        ? `Level ${s.level} · ${Math.floor(s.xp || 0)} / ${s.xpNext} XP · ${Math.ceil(s.xpToNext || 0)} XP to level ${s.level + 1}${next}`
+        : `Level ${s.level} · ${Math.floor(s.xp || 0)} XP · highest level${next}`;
+    }
     c.crystals.textContent = s.crystals;
     this.vignetteEl.classList.toggle("low", s.hp / s.maxHp < 0.3 && s.hp > 0);
   }
@@ -231,13 +244,24 @@ export class UI {
   setQuest(stageIndex, info = {}) {
     const stage = QUEST_STAGES[Math.min(stageIndex, QUEST_STAGES.length - 1)];
     let progress = "";
-    if (stageIndex === 1) progress = `${info.cleansed || 0} / 3 blooms cleansed`;
+    let bar = null;
+    if (stageIndex === 1) {
+      progress = `${info.cleansed || 0} / 3 blooms cleansed`;
+      bar = (info.cleansed || 0) / 3;
+    }
     if (stageIndex === 3 && info.bossHp !== undefined) progress = `Terragorn · ${Math.ceil(info.bossHp)}%`;
-    if (stageIndex >= 5) progress = info.restored ? "Terragorn restored" : "";
+    if (stageIndex >= 5 && info.restored) {
+      const opened = info.opened || 0;
+      const jd = info.journeysDone || 0;
+      const jt = info.totalJourneys || JOURNEYS.length;
+      progress = `${opened} / 9 wards open · ${jd} / ${jt} journeys complete`;
+      bar = (opened / 9) * 0.5 + (jd / Math.max(1, jt)) * 0.5;
+    }
     this.hudCache.quest.innerHTML = `
       <div class="chapter">${stage.chapter}</div>
       <div class="objective">${stage.objective}</div>
       ${progress ? `<div class="progress">${progress}</div>` : ""}
+      ${bar !== null ? `<div class="qbar"><i style="width:${(Math.max(0, Math.min(1, bar)) * 100).toFixed(0)}%"></i></div>` : ""}
       <div class="way hidden"><i class="arw">${svg('<circle cx="12" cy="12" r="10.2" fill="none" stroke="rgba(230,201,143,0.4)" stroke-width="1.1"/><path d="M12 2.8 19.4 11.6h-4.6v9.6H9.2v-9.6H4.6L12 2.8Z" fill="currentColor" stroke="none"/>')}</i><b class="dst">—</b><span class="wht"></span></div>
     `;
   }
@@ -280,6 +304,24 @@ export class UI {
     c.area.classList.remove("pulse");
     void c.area.offsetWidth;
     c.area.classList.add("pulse");
+  }
+
+  // A gold dot on the Journeys button while a contract waits to be claimed.
+  setJourneyBadge(count = 0) {
+    const btn = this.hudEl.querySelector('[data-act="journeys"]');
+    if (!btn) return;
+    btn.classList.toggle("alert", count > 0);
+    btn.title = count > 0
+      ? `Journeys, goals & contracts (J) · ${count} reward${count === 1 ? "" : "s"} ready to claim`
+      : "Journeys, goals & contracts (J)";
+  }
+
+  // The badge under the area name: world difficulty and the land's trial.
+  setAreaDiff(text, diffId = "balanced", trialId = 1) {
+    const c = this.hudCache;
+    if (!c || !c.diff) return;
+    c.diff.textContent = text || "";
+    c.diff.className = `adiff d-${diffId} t-${trialId}${text ? "" : " hidden"}`;
   }
 
   setLoadout(slotA, slotB, fusion) {
@@ -688,6 +730,13 @@ export class UI {
     const qHere = !!(q && (q.land || "forest") === "forest");
     const qLine = here && qHere ? { a: raw(me.x, me.z), b: raw(q.x, q.z) } : null;
     const qDist = q && me ? Math.round(Math.hypot(q.x - me.x, q.z - me.z)) : 0;
+    const diff = DIFFICULTY.find((d) => d.id === (st.difficulty || "balanced")) || DIFFICULTY[1];
+    const trialNow = TRIALS.find((t) => t.id === (st.trial || 1)) || TRIALS[0];
+    const allContracts = st.contracts || CONTRACTS.map((c) => ({ ...c, count: 0, done: false }));
+    const openedCount = OUTER_REGIONS.filter((id) => st.regions && st.regions[id]).length;
+    const li = st.levelInfo || { level: st.level || 1, xp: st.xp || 0, next: null };
+    const nu = st.nextUnlock || null;
+    const tc = st.trackedContract ? allContracts.find((c) => c.id === st.trackedContract) : null;
 
     const markers = [];
     const facing = me && Number.isFinite(me.rot)
@@ -730,7 +779,17 @@ export class UI {
     }).join("");
     const travelRows = [REGIONS.forest]
       .concat(OUTER_REGIONS.map((id) => REGIONS[id]))
-      .map((r) => travelRow(r, r.id === "forest" || !!(st.regions && st.regions[r.id]), `Level ${r.reqLevel} · ${r.id === "forest" ? "The old wood" : landMeta(r.id)}`, !!q && q.land === r.id))
+      .map((r) => {
+        const open = r.id === "forest" || !!(st.regions && st.regions[r.id]);
+        const meta = `Level ${r.reqLevel} · ${diff.name} · ${r.id === "forest" ? "The old wood" : landMeta(r.id)}`;
+        let tag = "";
+        if (open) {
+          const regionContracts = allContracts.filter((c) => c.region === r.id);
+          if (tc && tc.region === r.id && !tc.done) tag = "Tracked";
+          else if (regionContracts.some((c) => c.done)) tag = "Claim ready";
+        }
+        return travelRow(r, open, meta, !!q && q.land === r.id, st.level || 1, tag);
+      })
       .join("");
 
     el.innerHTML = `
@@ -785,7 +844,16 @@ export class UI {
             ${me ? `<p class="map-you">${here
               ? `<b>You are here.</b> Your mark stands where you do, so the map can point the way.`
               : `<b>This map shows the forest.</b> You stand in ${escapeHtml(st.area || "another land")}.`}</p>` : ""}
-            <div class="map-purse">Purse · <b>${st.crystals ?? 0} crystals</b></div>
+            <div class="map-purse">Purse · <b>${st.crystals ?? 0} crystals</b> · Level <b>${st.level || 1}</b></div>
+            <div class="map-diff"><b>Difficulty · ${diff.name}</b> — you take ×${diff.dmg} damage, foes carry ×${diff.hp} health. · <b>Here: ${escapeHtml(st.area || REGION.name)} · ${trialNow.name}</b> — foes ×${trialNow.hp} health, ×${trialNow.dmg} damage · drops ×${trialNow.loot} · XP ×${trialNow.xp}.</div>
+            <div class="jstats map-stats">
+              <div class="jstat"><span>Level</span><b>${st.level || 1}</b><em>${li.next ? `${Math.max(0, li.next - (li.xp || 0))} XP to next` : "Highest level"}</em></div>
+              <div class="jstat"><span>Wards open</span><b>${openedCount} / 9</b><em>outer roads</em></div>
+              <div class="jstat"><span>Journeys</span><b>${st.journeysDone || 0} / ${JOURNEYS.length}</b><em>roads finished</em></div>
+              <div class="jstat"><span>Contracts</span><b>${st.contractsReady || 0}</b><em>ready to claim</em></div>
+            </div>
+            <p class="map-hint">${nu ? (nu.ready ? `<b style="color:var(--gold)">${escapeHtml(nu.name)}</b> is ready — open its ward gate.` : `Next road: <b style="color:var(--gold)">${escapeHtml(nu.name)}</b> at level ${nu.reqLevel} (you are ${st.level || 1}, ${nu.gap} level${nu.gap === 1 ? "" : "s"} to go).`) : "Every ward is open."}</p>
+            ${tc ? `<p class="map-hint">Tracked contract: <b style="color:var(--gold)">${escapeHtml(tc.label)}</b> · ${tc.done ? "ready to claim in Journeys (J)" : `${Math.min(tc.count, tc.goal.count)} / ${tc.goal.count} · ${escapeHtml(REGIONS[tc.region].name)}`}</p>` : ""}
             <div class="field-label">What next</div>
             <p class="map-hint"><b style="color:var(--gold)">${escapeHtml(st.lead?.land || REGION.name)}</b> · ${escapeHtml(st.lead?.text || "Look around and see what the forest asks.")}</p>
             <div class="divider" style="margin:16px 0"></div>
@@ -802,7 +870,7 @@ export class UI {
             </div>
             <div class="divider" style="margin:20px 0"></div>
             <div class="field-label">Fast travel</div>
-            <p class="map-hint">Nine lands, each harder than the last. Choose one you have opened, then its ward or its shop. The name after each land is its trial.</p>
+            <p class="map-hint">Nine outer lands, each harder than the last. Choose one you have opened, then its ward or its shop. Each land shows its level, world difficulty, trial and journey.</p>
             <div class="map-list">${travelRows}</div>
           </div>
         </div>
@@ -828,43 +896,82 @@ export class UI {
       const n = mats[id] || 0;
       return `<span class="craft-mat ${n ? "on" : ""}" style="--c:${hex(m.color)}"><i></i>${escapeHtml(m.name)} <b>${n}</b></span>`;
     }).join("");
-    const liveContracts = (state.contracts || CONTRACTS.map((c) => ({ ...c, count: 0, done: false })))
-      .filter((c) => opened[c.region]);
-    const contractRows = liveContracts.map((c) => {
-      const reward = [`${c.reward.crystals} crystals`, `${c.reward.xp} xp`]
-        .concat(Object.entries(c.reward.mats || {}).map(([m, n]) => `${n} ${MATERIALS[m].name}`))
-        .join(" · ");
-      return `<div class="craft-row">
-        <span class="train-name">${escapeHtml(c.label)}<b>${REGIONS[c.region].name}</b></span>
-        <span class="train-desc">${escapeHtml(reward)} · ${c.count} / ${c.goal.count}</span>
-        <button class="btn small ${c.done ? "" : "ghost"}" data-act="claimContract" data-id="${c.id}" ${c.done ? "" : "disabled"}>${c.done ? "Claim" : "Working"}</button>
+    const levelNow = state.level || 1;
+    const li = state.levelInfo || { level: levelNow, xp: state.xp || 0, next: null, toNext: 0, frac: 0 };
+    const openedCount = OUTER_REGIONS.filter((id) => opened[id]).length;
+    const journeysDone = JOURNEYS.filter((j) => (journeys[j.id] || {}).done).length;
+    const allContracts = state.contracts || CONTRACTS.map((c) => ({ ...c, count: 0, done: false }));
+    const isOpen = (c) => c.region === "forest" || !!opened[c.region];
+    const trialFor = (region) => TRIALS.find((t) => t.id === ((state.trials || {})[region] || 1)) || TRIALS[0];
+    const trackedId = state.trackedContract || null;
+    const readyContracts = allContracts.filter((c) => isOpen(c) && c.done);
+    const activeContracts = allContracts.filter((c) => isOpen(c) && !c.done);
+    const lockedContracts = allContracts.filter((c) => !isOpen(c));
+    const contractRow = (c, locked = false) => {
+      const tr = trialFor(c.region);
+      const pay = Math.round(c.reward.crystals * tr.loot);
+      const payXp = Math.round(c.reward.xp * tr.xp);
+      const matText = Object.entries(c.reward.mats || {}).map(([m, n]) => `${n} ${MATERIALS[m].name}`).join(", ");
+      const bonus = tr.id > 1 ? ` · ${tr.name} bonus included (crystals ×${tr.loot} · XP ×${tr.xp})` : "";
+      const reward = `${pay} crystals · ${payXp} xp${matText ? ` · ${matText}` : ""}${bonus}`;
+      const tracked = trackedId === c.id;
+      const region = REGIONS[c.region];
+      const frac = locked ? 0 : c.done ? 1 : Math.min(1, c.count / c.goal.count);
+      const stateText = locked
+        ? `Opens in ${region.name} · level ${region.reqLevel}${levelNow >= region.reqLevel ? " · ward ready" : ` (you are ${levelNow})`}`
+        : `${escapeHtml(reward)} · ${c.done ? "Ready to claim" : `${Math.min(c.count, c.goal.count)} / ${c.goal.count}`}`;
+      const trackBtn = locked ? "" : `<button class="btn tiny ${tracked ? "" : "ghost"}" data-act="trackContract" data-id="${c.id}">${tracked ? "Tracking" : "Track"}</button>`;
+      const claimBtn = locked
+        ? `<button class="btn small ghost" disabled>Locked</button>`
+        : c.done
+          ? `<button class="btn small" data-act="claimContract" data-id="${c.id}">Claim</button>`
+          : `<button class="btn small ghost" data-act="claimContract" data-id="${c.id}" disabled>Working</button>`;
+      return `<div class="craft-row contract-row ${c.done && !locked ? "ready" : ""} ${locked ? "locked" : ""} ${tracked ? "tracked" : ""}">
+        <span class="train-name">${escapeHtml(c.label)}<b>${escapeHtml(region.name)} · ${locked ? `Level ${region.reqLevel}` : `${tr.name} mode`}${tracked ? " · Tracked" : ""}</b></span>
+        <span class="train-desc">${stateText}${locked ? "" : `<span class="goal-bar cbar"><i style="width:${(frac * 100).toFixed(0)}%"></i></span>`}</span>
+        <span class="c-actions">${trackBtn}${claimBtn}</span>
       </div>`;
-    }).join("");
+    };
+    const contractBlock = (list, locked = false) => list.map((c) => contractRow(c, locked)).join("");
     const cards = JOURNEYS.map((j) => {
       const js = journeys[j.id] || { step: 0, count: 0, done: false };
       const open = !!(state.regions && state.regions[j.id]);
-      const trialName = (TRIALS.find((t) => t.id === ((state.trials || {})[j.region] || 1)) || TRIALS[0]).name;
+      const tr = trialFor(j.region);
+      const step = !js.done ? j.steps[Math.min(js.step, j.steps.length - 1)] : null;
+      const rw = !js.done ? journeyReward(j, js.step) : null;
+      const bonus = journeyBonus(j);
       const steps = j.steps.map((s, i) => {
         const done = i < js.step;
         const active = !js.done && i === js.step;
-        const tally = s.goal.type === "bounty" ? (active ? "Bounty" : "—") : `${active ? js.count : done ? s.goal.count : 0} / ${s.goal.count}`;
+        const tally = s.goal.type === "bounty" ? (active ? "Bounty" : "—") : `${active ? Math.min(js.count, s.goal.count) : done ? s.goal.count : 0} / ${s.goal.count}`;
         return `<div class="jstep ${done ? "done" : active ? "on" : "locked"}">
           <span class="jmark"></span>
           <span class="jlabel">${escapeHtml(s.label)}</span>
           <span class="jtally">${done ? "Clear" : tally}</span>
         </div>`;
       }).join("");
+      const prog = !js.done && step && step.goal.type !== "bounty"
+        ? `<div class="jprog"><i style="width:${(Math.min(1, js.count / step.goal.count) * 100).toFixed(0)}%"></i></div>`
+        : "";
+      const rwBits = rw ? [`+${rw.xp} XP`, `+${rw.crystals} crystals`].concat(rw.sigil ? [`Sigil: ${SIGILS[rw.sigil].name} (${SIGILS[rw.sigil].note})`] : []) : [];
+      const rewardLine = js.done
+        ? `Journey complete · bonus paid: <b>+${bonus.xp} XP · +${bonus.crystals} crystals</b>.`
+        : open
+          ? `This step: <b>${rwBits.join(" · ")}</b><br>Road bonus: +${bonus.xp} XP · +${bonus.crystals} crystals${step && step.goal.type === "bounty" ? ' · <span style="color:var(--gold-bright)">Bounty waits</span>' : ""}`
+          : `Opens at level ${REGIONS[j.region].reqLevel}${levelNow >= REGIONS[j.region].reqLevel ? " — the ward is ready" : ` (you are ${levelNow})`}. Road bonus: +${bonus.xp} XP · +${bonus.crystals} crystals.`;
       const tags = j.sigils.map((id) => `<span class="sigil-tag ${sigils.includes(id) ? "on" : ""}" style="--c:${SIGILS[id].color}">${SIGILS[id].name}</span>`).join("");
       return `<article class="journey ${open ? "" : "locked"} ${js.done ? "done" : ""}">
         <div class="journey-head">
           <div>
-            <div class="kicker">${REGIONS[j.region].name}${open ? ` · ${escapeHtml(trialName)} trial` : ""}</div>
+            <div class="kicker">${REGIONS[j.region].name}${open ? ` · ${escapeHtml(tr.name)}` : " · sealed"}</div>
             <h3>${escapeHtml(j.name)}</h3>
           </div>
           <div class="journey-badge">${js.done ? "Complete" : open ? `Step ${Math.min(js.step + 1, j.steps.length)} / ${j.steps.length}` : `Level ${REGIONS[j.region].reqLevel}`}</div>
         </div>
         <p>${escapeHtml(j.blurb)}</p>
         <div class="jsteps">${steps}</div>
+        ${prog}
+        <div class="jreward">${rewardLine}</div>
         <div class="journey-sigils">${tags}</div>
       </article>`;
     }).join("");
@@ -874,19 +981,26 @@ export class UI {
           <div>
             <div class="kicker">What the road is asking</div>
             <h2 class="screen-title">Journeys</h2>
-            <p class="subtitle" style="margin-top:10px">${JOURNEYS.length} roads, three quarries each. Every step pays, and each road leaves two sigils in your hand.</p>
+            <p class="subtitle" style="margin-top:10px">${JOURNEYS.length} outer roads, three steps each. Every step prints its pay, every road leaves two sigils and a completion bonus, and every land has repeatable contracts to grind.</p>
           </div>
           <button class="close-x" data-act="close" aria-label="Close journeys">✕</button>
         </div>
-        <div class="journal-grid">${cards}</div>
-        <div class="field-label" style="margin-top:34px">Contracts · never finished</div>
-        <p class="subtitle" style="margin-top:8px">Small jobs in the deep lands. Finish one, claim it, and it opens again.</p>
-        <div class="craft-list" style="margin-top:14px">
-          ${contractRows || `<div class="cust-note">No contracts yet. Unseal Frostveil Pass or a deeper land and its work will appear here.</div>`}
+        <div class="jstats">
+          <div class="jstat"><span>Level</span><b>${levelNow}</b><em>${li.next ? `${Math.max(0, li.next - (li.xp || 0))} XP to next` : "Highest level"}</em></div>
+          <div class="jstat"><span>Wards open</span><b>${openedCount} / 9</b><em>outer roads</em></div>
+          <div class="jstat"><span>Journeys</span><b>${journeysDone} / ${JOURNEYS.length}</b><em>roads finished</em></div>
+          <div class="jstat"><span>Contracts ready</span><b>${readyContracts.length}</b><em>${activeContracts.length} in progress</em></div>
+          <div class="jstat"><span>Sigils</span><b>${sigils.length} / ${SIGIL_ORDER.length}</b><em>slot two in pause</em></div>
         </div>
+        <div class="journal-grid">${cards}</div>
+        <div class="field-label" style="margin-top:34px">Contracts · repeatable grind</div>
+        <p class="subtitle" style="margin-top:8px">Two jobs in every land, from the forest to the Zenith. Kill jobs ask for 20 of a foe in most lands; gather jobs fill the pouch. Claim one and it opens again. Track one to keep it on the HUD and compass; harder trials pay more crystals and XP.</p>
+        ${readyContracts.length ? `<div class="jgroup-label ready">Ready to claim · ${readyContracts.length}</div><div class="craft-list">${contractBlock(readyContracts)}</div>` : ""}
+        ${activeContracts.length ? `<div class="jgroup-label">In progress · ${activeContracts.length}</div><div class="craft-list">${contractBlock(activeContracts)}</div>` : ""}
+        ${lockedContracts.length ? `<div class="jgroup-label muted">Locked roads · ${lockedContracts.length}</div><div class="craft-list">${contractBlock(lockedContracts, true)}</div>` : ""}
         <div class="field-label" style="margin-top:26px">Pouch</div>
         <div class="craft-pouch" style="margin-top:10px">${pouchItems}</div>
-        <div class="codex-note">Sigils: <b>${sigils.length} / ${SIGIL_ORDER.length}</b> found. Slot two of them in the pause menu. <kbd>J</kbd> opens this page anywhere.</div>
+        <div class="codex-note">Sigils: <b>${sigils.length} / ${SIGIL_ORDER.length}</b> found. Slot two of them in the pause menu. <kbd>J</kbd> opens this page anywhere. Tracked contract: <b>${trackedId ? escapeHtml((allContracts.find((c) => c.id === trackedId) || {}).label || "none") : "none"}</b>.</div>
       </div>
     `;
     this.root.appendChild(el);
@@ -1129,16 +1243,27 @@ export class UI {
     const blessCost = (n) => 60 + n * 40;
     const fusion = fusionFor(loadout[0], loadout[1]);
     const ranks = state.ranks || {};
-    const trialRegion = state.areaId || state.region || null;
+    const trialRegion = state.areaId || state.region || "forest";
     const trialOpen = !!(trialRegion && state.regions && state.regions[trialRegion]);
     const trialNow = (state.trials && state.trials[trialRegion]) || 1;
+    const diffNow = DIFFICULTY.find((d) => d.id === (state.difficulty || "balanced")) || DIFFICULTY[1];
+    const trialDef = TRIALS.find((t) => t.id === trialNow) || TRIALS[0];
+    const regionDef = REGIONS[trialRegion] || REGIONS.forest;
+    const li = state.levelInfo || { level: state.level || 1, xp: state.xp || 0, next: null, toNext: 0, frac: 0 };
+    const nu = state.nextUnlock || null;
+    const allContracts = state.contracts || [];
+    const tracked = state.trackedContract ? allContracts.find((c) => c.id === state.trackedContract) : null;
+    const trackedRegion = tracked ? REGIONS[tracked.region] : null;
+    const curJourney = JOURNEYS.find((j) => j.id === trialRegion);
+    const curJs = curJourney ? (state.journeys || {})[curJourney.id] : null;
+    const curStep = curJourney && curJs && !curJs.done ? curJourney.steps[Math.min(curJs.step, curJourney.steps.length - 1)] : null;
     const trialBlock = trialOpen ? `
         <div class="field" style="margin-top:22px">
           <div class="field-label">Land trial · ${escapeHtml(state.area || REGIONS[trialRegion].name)}</div>
           <div class="chips" style="margin-top:8px">
             ${TRIALS.map((t) => `<button class="chip ${t.id === trialNow ? "on" : ""}" data-act="trial" data-region="${trialRegion}" data-level="${t.id}" title="${escapeHtml(t.note)}">${t.name}</button>`).join("")}
           </div>
-          <p class="cust-note" style="margin-top:8px">A harder trial pays more crystals, materials and experience. The story stays the same.</p>
+          <p class="cust-note" style="margin-top:8px">${escapeHtml(trialDef.note)} The story stays the same.</p>
         </div>` : "";
     const ownedSigils = [...new Set(state.sigils || [])];
     const sigilSlots = state.sigilSlots || [null, null];
@@ -1186,10 +1311,27 @@ export class UI {
           <p class="cust-note" style="margin-top:8px"><b style="color:var(--gold)">${escapeHtml(state.lead?.land || REGION.name)}</b> · ${escapeHtml(state.lead?.text || "Look around and see what the forest asks.")}</p>
         </div>
 
+        <div class="field" style="margin-top:18px">
+          <div class="field-label">At a glance</div>
+          <div class="pstat-row">
+            <div class="pstat"><span>Level ${state.level || 1}</span><b>${li.next ? `${Math.floor(li.xp || 0)} / ${li.next} XP` : `${Math.floor(li.xp || 0)} XP`}</b><em>${li.next ? `${Math.ceil(li.toNext || 0)} XP to level ${(state.level || 1) + 1}` : "Highest level"}</em></div>
+            <div class="pstat"><span>Next road</span><b>${nu ? escapeHtml(nu.name) : "All open"}</b><em>${nu ? (nu.ready ? "Ward ready to open" : `Level ${nu.reqLevel} · ${nu.gap} to go`) : "Every ward is open"}</em></div>
+          </div>
+          <div class="goal-bar pbar"><i style="width:${((li.frac || 0) * 100).toFixed(0)}%"></i></div>
+          <p class="cust-note" style="margin-top:10px">${curJourney && curStep && state.regions?.[curJourney.id] ? `Journey · <b style="color:var(--gold)">${escapeHtml(curJourney.name)}</b>: ${escapeHtml(curStep.label)}${curStep.goal.type === "bounty" ? "" : ` · ${Math.min(curJs.count, curStep.goal.count)} / ${curStep.goal.count}`}` : "Journey · no open step in this land."}<br>${tracked ? `Contract · <b style="color:var(--gold)">${escapeHtml(tracked.label)}</b> (${escapeHtml(trackedRegion.name)}) · ${tracked.done ? "ready to claim in Journeys (J)" : `${Math.min(tracked.count, tracked.goal.count)} / ${tracked.goal.count}`}` : "Contract · none tracked. Pick one in Journeys (J)."}</p>
+        </div>
+
         <div class="field" style="margin-top:22px">
           <div class="field-label">How the forest fights</div>
           <div class="chips" id="pause-diff">
             ${DIFFICULTY.map((d) => `<button class="chip ${d.id === (state.difficulty || "balanced") ? "on" : ""}" data-act="difficulty" data-id="${d.id}" title="${escapeHtml(d.note)}">${d.name}</button>`).join("")}
+          </div>
+          <p class="cust-note" style="margin-top:8px">${escapeHtml(diffNow.note)}</p>
+          <div class="diff-readout">
+            <div class="drow"><span>Difficulty · ${diffNow.name}</span><b>You take ×${diffNow.dmg} damage · foes carry ×${diffNow.hp} health</b></div>
+            <div class="drow"><span>Land · ${escapeHtml(state.area || REGION.name)}</span><b>Foes ×${regionDef.hp} health · hit ×${regionDef.dmg} · yield ×${regionDef.xp} XP</b></div>
+            <div class="drow"><span>Land trial</span><b>${trialRegion === "forest" ? "None in the forest — the wood keeps its own pace" : `${trialDef.name} — foes ×${trialDef.hp} health · ×${trialDef.dmg} damage · drops ×${trialDef.loot} · XP ×${trialDef.xp}`}</b></div>
+            <div class="drow total"><span>Together here</span><b>Foe health ×${(regionDef.hp * diffNow.hp * trialDef.hp).toFixed(2)} · damage taken ×${(regionDef.dmg * diffNow.dmg * trialDef.dmg).toFixed(2)} · drops ×${trialDef.loot} · XP ×${(regionDef.xp * trialDef.xp).toFixed(2)}</b></div>
           </div>
         </div>
         ${trialBlock}
@@ -1490,14 +1632,15 @@ function marker(label, pos, kind, extra = "", cls = "") {
   </div>`;
 }
 
-function travelRow(reg, open, meta, target = false) {
+function travelRow(reg, open, meta, target = false, meLevel = 1, tag = "") {
   const ward = reg.id === "forest" ? "Shrine" : "Ward";
   const shop = SHOPS.find((s) => s.region === reg.id);
   if (!open) {
-    return `<div class="map-item map-travel"><span class="dotmark"></span><span class="mitem">${escapeHtml(reg.name)}</span><span class="mstate">Locked · Level ${reg.reqLevel}</span></div>`;
+    const ready = meLevel >= reg.reqLevel;
+    return `<div class="map-item map-travel"><span class="dotmark"></span><span class="mitem">${escapeHtml(reg.name)}</span><span class="mstate">Locked · Level ${reg.reqLevel}${ready ? " · ward ready" : ` (you are ${meLevel})`}</span></div>`;
   }
   const jump = (spot, label) => `<button class="mjump-btn" data-act="travel" data-region="${reg.id}" data-spot="${spot}" aria-label="Travel to ${escapeHtml(reg.name)} ${label.toLowerCase()}">${label}</button>`;
-  return `<div class="map-item map-travel${target ? " target" : ""}"><span class="dotmark on"></span><span class="mitem">${escapeHtml(reg.name)}${meta ? `<em class="map-trial">${escapeHtml(meta)}</em>` : ""}${target ? `<em class="map-quest-tag">Quest</em>` : ""}</span><span class="mjump">${jump("ward", ward)}${shop ? jump("trader", "Shop") : ""}</span></div>`;
+  return `<div class="map-item map-travel${target ? " target" : ""}"><span class="dotmark on"></span><span class="mitem">${escapeHtml(reg.name)}${meta ? `<em class="map-trial">${escapeHtml(meta)}</em>` : ""}${target ? `<em class="map-quest-tag">Quest</em>` : ""}${tag ? `<em class="map-quest-tag">${escapeHtml(tag)}</em>` : ""}</span><span class="mjump">${jump("ward", ward)}${shop ? jump("trader", "Shop") : ""}</span></div>`;
 }
 
 function mapRow(label, done, state) {
