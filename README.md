@@ -34,7 +34,8 @@ bun build src/main.js --target browser --outdir dist
 | `Space` | Dodge |
 | `1` / `2` | Cast the element in that slot |
 | `F` | Cast the fusion of both slots |
-| `Tab` or middle mouse | Lock on |
+| Click a foe (LMB, RMB or middle mouse) | Lock on to that foe; click it again to release |
+| `Tab` | Lock on near the crosshair; press again for the next foe in view |
 | `E` | Interact |
 | `C` | Open the codex |
 | `M` | Open the map |
@@ -139,7 +140,7 @@ Thirty chests are hidden across the nine lands, three to a land. Walk close and 
 
 ### A dodge that answers back
 
-Dodge into an attack and the hit is cancelled. That is a **Riposte**: for three seconds your casts strike 40% harder, and a gold pip appears beside the HUD. Lock-on now shows the target's health under the bracket, and `Tab` walks your foes in view order.
+Dodge into an attack and the hit is cancelled. That is a **Riposte**: for three seconds your casts strike 40% harder, and a gold pip appears beside the HUD. Point the mouse at a foe to see a soft bracket, click it to lock on, and click it again to release. `Tab` walks your foes in view order. The lock bracket shows the target's health and stays through a tree or rock for a moment.
 
 Lock-on needs a clear view. A tree, boulder, trader stall or wall between you and a foe blocks the pick, and a held lock drops when the foe steps out of sight. Thin posts and reeds do not count.
 

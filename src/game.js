@@ -120,11 +120,17 @@ export class Game {
     this.mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
     this.hover = null;
     this.hoverNode = null;
+    this.hoverTarget = null;
     this.click = null;
     this.lookHold = 0;
     this.mouseBtn = { left: false, right: false };
     this.drag = { active: false, x: 0, y: 0 };
     this.lockHintShown = false;
+    this.lockBlockedAt = 0;
+    this.lockRetries = 0;
+    this.lockRetryT = null;
+    this.lockFailed = null;
+    this.lastMouseDownAt = 0;
     this.overlayReturn = null;
     this.shakeAmt = 0;
     this.shakeT = 0;
@@ -255,7 +261,11 @@ export class Game {
       if (this.mode === "play" || this.mode === "paused" || this.mode === "cinematic") this.save();
     };
     window.addEventListener("pagehide", keep);
-    document.addEventListener("visibilitychange", () => { if (document.hidden) keep(); });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) return;
+      if (this.mode === "play") this.pause();
+      else keep();
+    });
   }
 
   /* ---------------- how the world answers ---------------- */
@@ -945,7 +955,11 @@ export class Game {
     this.wadeSeen = false;
     this.hover = null;
     this.hoverNode = null;
+    this.hoverTarget = null;
     this.click = null;
+    this.lockBlockedAt = 0;
+    this.lockRetries = 0;
+    if (this.lockRetryT) { clearTimeout(this.lockRetryT); this.lockRetryT = null; }
     this.ventHint = false;
     this.bogHint = false;
     this.ashHint = false;
@@ -1077,17 +1091,39 @@ export class Game {
       this.keys.clear();
       this.mouseBtn.left = this.mouseBtn.right = false;
       this.drag.active = false;
+      this.click = null;
+      // Leaving the window is a real pause; losing the mouse alone is not.
+      if (this.mode === "play") this.pause();
     });
     document.addEventListener("pointerlockchange", () => {
+      const was = this.pointerLocked;
       this.pointerLocked = document.pointerLockElement === this.canvas;
       this.mouseBtn.left = this.mouseBtn.right = false;
       this.drag.active = false;
-      if (!this.pointerLocked) this.keys.clear();
-      if (!this.pointerLocked && this.mode === "play" && !document.hidden) this.pause();
+      if (this.pointerLocked) {
+        this.lockFailed = null;
+        this.lockRetries = 0;
+        this.lockHintShown = false;
+        return;
+      }
+      this.keys.clear();
+      this.click = null;
+      if (!was || this.mode !== "play") return;
+      // Chrome can swallow the Esc key press while the mouse is captured, so a
+      // release that is not part of a mouse press is the player pausing. A
+      // release during a mouse press only drops the capture: the game goes on
+      // with drag-look, and Esc, P or the pause button still pause.
+      const fromMouse = performance.now() - this.lastMouseDownAt < 250;
+      if (fromMouse) this.onLockLost();
+      else if (!document.hidden) this.pause();
     });
-    document.addEventListener("pointerlockerror", () => this.onLockError());
+    document.addEventListener("pointerlockerror", (e) => {
+      if (this.lockFailed) this.lockFailed(e);
+    });
     // Mouse: LMB looks with the camera alone, RMB turns the mage with the view,
     // and holding both walks the way the view is pointed. Spells live on 1 / 2.
+    // A quick click with LMB or RMB on a foe locks it; on anything else LMB
+    // uses it. Tab walks the targets in view.
     document.addEventListener("mousemove", (e) => {
       this.mouse.x = e.clientX;
       this.mouse.y = e.clientY;
@@ -1107,17 +1143,27 @@ export class Game {
     });
     this.canvas.addEventListener("mousedown", (e) => {
       if (this.mode !== "play") return;
+      this.lastMouseDownAt = performance.now();
       if (e.button === 1) {
         e.preventDefault();
-        if (this.lockTarget) this.releaseLock();
-        else this.toggleLock();
+        this.middleTarget();
+        if (!this.pointerLocked) this.requestLock();
         return;
       }
       if (e.button !== 0 && e.button !== 2) return;
       e.preventDefault();
+      const other = e.button === 0 ? this.mouseBtn.right : this.mouseBtn.left;
       if (e.button === 0) this.mouseBtn.left = true;
       else this.mouseBtn.right = true;
-      if (e.button === 0) this.click = { moved: 0, t: performance.now() };
+      if (other) {
+        // Both buttons together is the walk control, never a click on a foe.
+        if (this.click) this.click.chord = true;
+      } else if (!this.click) {
+        this.click = {
+          button: e.button, moved: 0, t: performance.now(), chord: false,
+          locked: this.pointerLocked, x: e.clientX, y: e.clientY,
+        };
+      }
       if (!this.pointerLocked) {
         this.drag = { active: true, x: e.clientX, y: e.clientY };
         this.requestLock();
@@ -1127,14 +1173,13 @@ export class Game {
       if (e.button === 0) this.mouseBtn.left = false;
       else if (e.button === 2) this.mouseBtn.right = false;
       if (!this.mouseBtn.left && !this.mouseBtn.right) this.drag.active = false;
-      // A click that did not drag is a pick: gather, open, talk or trade with
-      // whatever the cursor is resting on.
-      if (e.button === 0) {
-        const c = this.click;
-        this.click = null;
-        if (c && c.moved < 10 && performance.now() - c.t < 600 && this.mode === "play" && this.hover) {
-          this.interact(this.hover);
-        }
+      const c = this.click;
+      if (!c || c.button !== e.button) return;
+      this.click = null;
+      // A short press that did not drag is a click: lock the foe under the
+      // pointer, or use the thing under the cursor with LMB when no foe is there.
+      if (!c.chord && c.moved < 10 && performance.now() - c.t < 450 && this.mode === "play") {
+        this.onWorldClick(c);
       }
     });
     this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -1152,17 +1197,41 @@ export class Game {
     // that refuse the raw-input option reject its promise and use up the
     // click's user gesture doing it, so the plain retry behind it is refused
     // too and the pointer never locks. A plain lock is what actually works.
+    let reported = false;
+    this.lockFailed = (err) => {
+      if (reported) return;
+      reported = true;
+      this.onLockError(err);
+    };
     try {
       const q = this.canvas.requestPointerLock();
-      if (q && q.catch) q.catch(() => this.onLockError());
-    } catch { this.onLockError(); }
+      if (q && q.catch) q.catch((err) => { if (this.lockFailed) this.lockFailed(err); });
+    } catch (err) { this.lockFailed(err); }
   }
 
-  onLockError() {
+  onLockError(err) {
     this.pointerLocked = false;
-    if (this.mode !== "play" || this.lockHintShown) return;
+    if (this.mode !== "play") return;
+    // Chrome refuses mouse capture for 1.25 s after the player pressed Esc.
+    // Ask again when that wait is over, so Resume gets the mouse back on its own.
+    if (err && err.name === "SecurityError" && this.lockRetries < 3) {
+      this.lockRetries++;
+      if (!this.lockRetryT) {
+        this.lockRetryT = setTimeout(() => {
+          this.lockRetryT = null;
+          if (this.mode === "play" && !this.pointerLocked) this.requestLock();
+        }, 1350);
+      }
+      return;
+    }
+    if (this.lockHintShown) return;
     this.lockHintShown = true;
-    this.ui.toast("Mouse capture is off: hold <b>LMB</b> to look, <b>RMB</b> to turn, and <b>1</b> / <b>2</b> to cast.", "arcane");
+    this.ui.toast("Mouse capture is off. Click the game to capture it again, or drag with <b>LMB</b> / <b>RMB</b>.", "arcane");
+  }
+
+  onLockLost() {
+    // The mouse capture dropped with a click, not with Esc. Say how to get it back.
+    this.ui.toast("Mouse released. Click the game to capture it again, or press <b>Esc</b> to pause.", "arcane");
   }
 
   // Turn the view from the mouse and hold off lock-on for a moment, so a
@@ -1298,7 +1367,9 @@ export class Game {
   /* ---------------- screens ---------------- */
   pause() {
     if (this.mode !== "play") return;
+    if (this.lockRetryT) { clearTimeout(this.lockRetryT); this.lockRetryT = null; }
     this.mode = "paused";
+    this.hoverTarget = null;
     this.bufferedCast = null;
     this.ui.setPrompt(null);
     this.ui.showReticle(false);
@@ -1500,7 +1571,7 @@ export class Game {
     this.ui.showReticle(true);
     this.ui.letterbox(false);
     if (id === "intro") {
-      this.ui.toast("Find <b>Elder Maren</b> beside the shrine. Hold <b>LMB</b> to look, <b>RMB</b> to turn, and press <b>1</b> or <b>2</b> to cast.", "arcane");
+      this.ui.toast("Find <b>Elder Maren</b> beside the shrine. Aim the mouse at a foe and <b>click</b> to lock on, or press <b>Tab</b>. Hold <b>LMB</b> to look, <b>RMB</b> to turn, and press <b>1</b> or <b>2</b> to cast.", "arcane");
       this.save();
     } else if (id === "maren") {
       this.state.metMaren = true;
@@ -2345,32 +2416,38 @@ export class Game {
       this.heartT -= dt;
       if (this.heartT <= 0) { this.heartT = 0.9; this.audio.heartbeat(hpFrac < 0.16); }
     }
-    const lock = this.getLockTarget();
-    this.ui.reticleEl.classList.toggle("lock", !!lock);
-    // Warn on the reticle when a bolt would snap to someone, before locking.
-    this.ui.reticleEl.classList.toggle("hot", !lock && this.targetCandidates(0.965, 26).length > 0);
-    this.ui.reticleEl.classList.toggle("show", this.mode === "play");
     this.updateKeeperBar();
   }
 
-  // Draw the lock bracket over the held target every frame, not on the slow HUD tick.
+  // Draw the bracket over the locked foe, or a softer bracket over the foe the
+  // mouse points at before a click. Runs every frame, not on the slow HUD tick.
   updateLockOnUi() {
-    const lock = this.mode === "play" ? this.getLockTarget() : null;
-    if (!lock) { this.ui.setLockOn(null); return; }
-    const v = lock.pos.clone().project(this.camera);
+    const playing = this.mode === "play";
+    const lock = playing ? this.getLockTarget() : null;
+    this.hoverTarget = playing && !lock ? this.aimTarget() : null;
+    this.ui.reticleEl.classList.toggle("lock", !!lock);
+    this.ui.reticleEl.classList.toggle("hot", !lock && !!this.hoverTarget);
+    this.ui.reticleEl.classList.toggle("show", playing);
+    const shown = lock || this.hoverTarget;
+    if (!shown) { this.ui.setLockOn(null); return; }
+    const v = shown.pos.clone().project(this.camera);
     if (v.z > 1 || Math.abs(v.x) > 1.25 || Math.abs(v.y) > 1.3) { this.ui.setLockOn(null); return; }
-    const dist = lock.pos.distanceTo(this.player.pos);
+    const dist = shown.pos.distanceTo(this.player.pos);
     this.ui.setLockOn({
       x: (v.x * 0.5 + 0.5) * window.innerWidth,
       y: (-v.y * 0.5 + 0.5) * window.innerHeight,
       size: clamp(520 / Math.max(2, dist), 26, 104),
       dist,
-      name: lock.kind === "boss" ? "Terragorn" : (lock.ref.name || ENEMIES[lock.ref.type]?.name || "Foe"),
-      boss: lock.kind === "boss",
+      name: shown.kind === "boss" ? "Terragorn" : (shown.ref.name || ENEMIES[shown.ref.type]?.name || "Foe"),
+      boss: shown.kind === "boss",
+      soft: !lock,
+      hint: lock ? "" : (this.pointerLocked ? "Click or Tab to lock" : "Click to lock"),
       // The big bar already carries a keeper's health: one signal, not two.
-      frac: lock.kind === "enemy" && lock.ref.keeper && this.keeperBarShown
+      frac: !lock
         ? undefined
-        : lock.kind === "boss" ? this.bossHp / this.bossMaxHp : clamp(lock.ref.hp / Math.max(1, lock.ref.maxHp), 0, 1),
+        : shown.kind === "enemy" && shown.ref.keeper && this.keeperBarShown
+          ? undefined
+          : shown.kind === "boss" ? this.bossHp / this.bossMaxHp : clamp(shown.ref.hp / Math.max(1, shown.ref.maxHp), 0, 1),
     });
   }
 
@@ -2456,22 +2533,34 @@ export class Game {
     return out;
   }
 
+  dropLock() {
+    this.lockTarget = null;
+    this.lockBlockedAt = 0;
+  }
+
   getLockTarget() {
     if (!this.lockTarget) return null;
     if (this.lockTarget.kind === "enemy") {
       const e = this.lockTarget.ref;
-      if (!e || e.dead || e.dying) { this.lockTarget = null; return null; }
+      if (!e || e.dead || e.dying) { this.dropLock(); return null; }
       const pos = e.char.group.position.clone().add(V(0, e.char.height * 0.55, 0));
-      if (pos.distanceTo(this.player.pos) > this.lockRange()) { this.lockTarget = null; return null; }
-      if (this.sightBlocked(this.player.pos, pos)) { this.lockTarget = null; return null; }
+      if (pos.distanceTo(this.player.pos) > this.lockRange()) { this.dropLock(); return null; }
+      // A trunk or rock in the way for a moment does not throw the lock away;
+      // held out of sight for more than a second it lets go.
+      if (this.sightBlocked(this.player.pos, pos)) {
+        if (!this.lockBlockedAt) this.lockBlockedAt = this.time;
+        if (this.time - this.lockBlockedAt > 1.2) { this.dropLock(); return null; }
+      } else {
+        this.lockBlockedAt = 0;
+      }
       return { kind: "enemy", ref: e, pos, radius: e.radius };
     }
     if (this.lockTarget.kind === "boss" && this.bossActive) {
       const pos = this.terragorn.coreWorld(V());
-      if (pos.distanceTo(this.player.pos) > this.lockRange() - 2) { this.lockTarget = null; return null; }
+      if (pos.distanceTo(this.player.pos) > this.lockRange() - 2) { this.dropLock(); return null; }
       return { kind: "boss", ref: null, pos, radius: 2.6 };
     }
-    this.lockTarget = null;
+    this.dropLock();
     return null;
   }
 
@@ -2535,20 +2624,31 @@ export class Game {
 
   lockOnto(t, silent = false) {
     if (!t) return;
+    const same = this.isLockedTarget(t);
     this.lockTarget = { kind: t.kind, ref: t.ref };
+    this.lockBlockedAt = 0;
     this.lookHold = 0;
-    if (!silent) this.audio.ui();
+    if (!silent && !same) this.audio.ui();
   }
 
   releaseLock() {
     if (!this.lockTarget) return;
-    this.lockTarget = null;
+    this.dropLock();
     this.audio.deny();
+  }
+
+  // Clicking a locked foe lets it go; clicking any other foe locks it.
+  toggleTargetLock(t) {
+    if (!t) return;
+    if (this.isLockedTarget(t)) this.releaseLock();
+    else this.lockOnto(t);
   }
 
   // Tab takes the target nearest the crosshair, and moving it again walks the
   // pack in view order. A lone held target releases, so Tab stays a toggle.
   toggleLock() {
+    // With the cursor free, a foe under the pointer is the first pick.
+    if (!this.lockTarget && this.hoverTarget) { this.lockOnto(this.hoverTarget); return; }
     const cands = this.targetCandidates();
     if (!cands.length) {
       this.releaseLock();
@@ -2559,6 +2659,59 @@ export class Game {
     if (idx === -1) this.lockOnto(cands[0]);
     else if (cands.length === 1) this.releaseLock();
     else this.lockOnto(cands[(idx + 1) % cands.length]);
+  }
+
+  // Middle mouse: lock the foe under the pointer, switch to another foe, or
+  // release the held one. With nothing under the pointer it takes the nearest
+  // foe in view, the same as Tab.
+  middleTarget() {
+    const t = this.aimTarget();
+    if (t) { this.toggleTargetLock(t); return; }
+    if (this.lockTarget) { this.releaseLock(); return; }
+    this.toggleLock();
+  }
+
+  // The foe whose body is under a screen point. Big foes and keepers have a
+  // wider reach, so they are easy to click.
+  screenTargetAt(px, py, pad = 14) {
+    if (!this.camera) return null;
+    const v = V();
+    const w = window.innerWidth, h = window.innerHeight;
+    const range = this.lockRange();
+    const focal = h * 0.5 / Math.tan((this.camera.fov * Math.PI) / 360);
+    let best = null;
+    let bestD = Infinity;
+    for (const t of this.combatTargets()) {
+      const dist = t.pos.distanceTo(this.player.pos);
+      if (dist > range) continue;
+      if (this.sightBlocked(this.player.pos, t.pos)) continue;
+      v.copy(t.pos).project(this.camera);
+      if (v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) continue;
+      const sx = (v.x * 0.5 + 0.5) * w;
+      const sy = (-v.y * 0.5 + 0.5) * h;
+      const d = Math.hypot(sx - px, sy - py);
+      const reach = pad + (t.radius / Math.max(1, dist)) * focal;
+      if (d <= reach && d < bestD) { bestD = d; best = t; }
+    }
+    return best;
+  }
+
+  // The foe the mouse points at: under the cursor when the cursor is free, or
+  // nearest the crosshair when the mouse is captured.
+  aimTarget() {
+    if (this.mode !== "play") return null;
+    if (this.pointerLocked) {
+      return this.targetCandidates(0.985, 34)[0] || null;
+    }
+    return this.screenTargetAt(this.mouse.x, this.mouse.y);
+  }
+
+  // A quick click with LMB or RMB: lock the foe under the pointer, or use the
+  // thing under the cursor with LMB when there is no foe there.
+  onWorldClick(c) {
+    const t = c.locked ? this.aimTarget() : this.screenTargetAt(c.x, c.y);
+    if (t) { this.toggleTargetLock(t); return; }
+    if (c.button === 0 && this.hover) this.interact(this.hover);
   }
 
   aim() {
@@ -3144,9 +3297,9 @@ export class Game {
     enemy.dying = 0.55;
     // Carry the lock to the next foe in view so a pack keeps flowing.
     if (this.lockTarget && this.lockTarget.ref === enemy) {
-      this.lockTarget = null;
-      const next = this.targetCandidates(0.4, 22)[0];
-      if (next) this.lockTarget = { kind: next.kind, ref: next.ref };
+      this.dropLock();
+      const next = this.targetCandidates(0.55, 28)[0];
+      if (next) this.lockOnto(next, true);
     }
     const p = enemy.char.group.position.clone().add(V(0, 0.5, 0));
     if (!silent) {

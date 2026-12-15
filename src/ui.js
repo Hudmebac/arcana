@@ -376,18 +376,20 @@ export class UI {
     timers[slot] = setTimeout(() => el.classList.remove("firing"), 190);
   }
 
-  // Projected bracket over the locked foe: corners, name, distance.
+  // Projected bracket over the locked foe or the foe under the pointer:
+  // corners, name, distance, health and a short hint before locking.
   setLockOn(info) {
     const el = this.lockonEl;
     if (!el) return;
     if (!info) {
       if (el.classList.contains("show")) el.classList.remove("show");
-      el.classList.remove("no-hp");
+      el.classList.remove("no-hp", "soft", "boss");
       return;
     }
     const name = el.querySelector(".lname");
     const dist = el.querySelector(".ldist");
     el.classList.add("show");
+    el.classList.toggle("soft", !!info.soft);
     el.classList.toggle("boss", !!info.boss);
     el.style.left = `${info.x.toFixed(1)}px`;
     el.style.top = `${info.y.toFixed(1)}px`;
@@ -395,6 +397,12 @@ export class UI {
     if (name.textContent !== info.name) name.textContent = info.name;
     const range = `${Math.round(info.dist)} m`;
     if (dist.textContent !== range) dist.textContent = range;
+    const hint = el.querySelector(".lhint");
+    if (hint) {
+      const text = info.hint || "";
+      if (hint.textContent !== text) hint.textContent = text;
+      hint.style.display = text ? "" : "none";
+    }
     const fill = el.querySelector(".lbar i");
     // A keeper's health sits on the big bar, so the bracket drops its own.
     el.classList.toggle("no-hp", info.frac === undefined);
@@ -509,6 +517,7 @@ export class UI {
         <span><kbd>LMB</kbd> Look · <kbd>RMB</kbd> Turn</span>
         <span><kbd>1</kbd>/<kbd>2</kbd> Cast</span>
         <span><kbd>F</kbd> Fuse</span>
+        <span><kbd>Tab</kbd> / <kbd>Click foe</kbd> Target</span>
         <span><kbd>Esc</kbd> Pause</span>
       </div>
     `;
@@ -1348,8 +1357,9 @@ export class UI {
           <div class="control"><kbd>2</kbd> Cast ${ELEMENTS[loadout[1]].name}</div>
           <div class="control"><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd> Quick potions</div>
           <div class="control"><kbd>F</kbd> Fusion</div>
+          <div class="control"><kbd>Click foe</kbd> Lock target (LMB / RMB)</div>
           <div class="control"><kbd>Tab</kbd> Lock on / next target</div>
-          <div class="control"><kbd>MMB</kbd> Lock / release</div>
+          <div class="control"><kbd>MMB</kbd> Lock / release target</div>
           <div class="control"><kbd>E</kbd> Interact / cleanse</div>
           <div class="control"><kbd>B</kbd> Bag &nbsp; <kbd>R</kbd> Quick heal</div>
           <div class="control"><kbd>C</kbd> Codex &nbsp; <kbd>M</kbd> Map &nbsp; <kbd>J</kbd> Journeys</div>
