@@ -33,7 +33,10 @@ const blessingCost = (n) => 60 + n * 40;
 // and the secondary 50% slower. The global gate and the spell's own cooldown
 // both take the same factor, so the wait between casts is what grows.
 const CAST_TIME = [1.25, 1.5];
-const CAST_GATE = [0.34 * CAST_TIME[0], 0.34 * CAST_TIME[1]];
+// The shared gate between any two weapon casts is 50% longer again. It can
+// hold back a fast spell after its own cooldown ends.
+const GLOBAL_CAST_MULT = 1.5;
+const CAST_GATE = [0.34 * CAST_TIME[0] * GLOBAL_CAST_MULT, 0.34 * CAST_TIME[1] * GLOBAL_CAST_MULT];
 
 function segmentDistance(p, a, b) {
   const ab = b.clone().sub(a);
@@ -2918,7 +2921,8 @@ export class Game {
   // stretched by the slot's cast-time factor.
   slotCastTime(slot) {
     const e = ELEMENTS[this.state.loadout[slot]];
-    return Math.max(0.34, (e && e.spell.cd) || 0.34) * CAST_TIME[slot];
+    const spellWait = Math.max(0.34, (e && e.spell.cd) || 0.34) * CAST_TIME[slot];
+    return Math.max(spellWait, CAST_GATE[slot] ?? 0);
   }
 
   castSlot(slot) {
