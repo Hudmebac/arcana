@@ -33,9 +33,10 @@ const blessingCost = (n) => 60 + n * 40;
 // and the secondary 50% slower. The global gate and the spell's own cooldown
 // both take the same factor, so the wait between casts is what grows.
 const CAST_TIME = [1.25, 1.5];
-// The shared gate between any two weapon casts is 50% longer again. It can
-// hold back a fast spell after its own cooldown ends.
-const GLOBAL_CAST_MULT = 1.5;
+// The shared gate between any two weapon casts is 50% longer than the last
+// setting, so it now runs at 2.25 times the base wait. It can hold back a
+// fast spell after its own cooldown ends.
+const GLOBAL_CAST_MULT = 2.25;
 const CAST_GATE = [0.34 * CAST_TIME[0] * GLOBAL_CAST_MULT, 0.34 * CAST_TIME[1] * GLOBAL_CAST_MULT];
 
 function segmentDistance(p, a, b) {
