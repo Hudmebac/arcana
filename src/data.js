@@ -238,6 +238,12 @@ export const SPELL_RANKS = {
 // falls in the outer lands, but a dodging mage has room to answer.
 export const ENEMY_DAMAGE = 2.1;
 
+// An enemy notices the mage only inside this range and with a clear line of
+// sight. Once alerted it keeps chasing until the mage leaves the range or
+// reaches a safe place. The leash stops a chase from running across the world.
+export const ENEMY_AGGRO_RANGE = 20;
+export const ENEMY_LEASH_RANGE = 26;
+
 // One choice, made when the mage is made and changeable in the pause menu.
 // dmg is the damage you take, hp is the health foes carry. Nothing else moves.
 export const DIFFICULTY = [

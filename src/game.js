@@ -11,6 +11,7 @@ import {
   OUTER_REGIONS, regionSealRadius, JOURNEYS, SIGILS, ITEMS, GEAR_SLOTS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary, healScale, rarityOf, enhanceCost,
   journeyReward, journeyBonus,
   DIFFICULTY, TRIALS, MATERIALS, NODE_KINDS, RECIPES, CONTRACTS, SUBBOSSES, ENEMY_DROPS, ENEMY_DAMAGE,
+  ENEMY_AGGRO_RANGE, ENEMY_LEASH_RANGE,
 } from "./data.js";
 import {
   createMage, createElder, createTerragorn, createBlightling, createGloomHound,
@@ -3348,6 +3349,8 @@ export class Game {
 
   damageEnemy(enemy, dmg, opts = {}) {
     if (!enemy || enemy.dead || enemy.dying) return 0;
+    // A foe that is struck knows where the blow came from, even through cover.
+    enemy.aggro = true;
     // Weapons and armour add critical chance. A critical blow deals 50% more.
     if (!opts.crit && Math.random() < Math.min(0.5, this.gearMods?.crit || 0)) {
       dmg *= 1.5;
@@ -3965,7 +3968,7 @@ export class Game {
       xp: Math.round(base.xp * region.xp * trial.xp),
       starlight: Math.round(base.starlight * trial.loot), reach: base.reach,
       attackCd: 0.6 + Math.random() * 0.9, burn: 0, burnTick: 0, slow: 0, stun: 0,
-      root: 0, dead: false, dying: 0, flash: 0, home: V(x, 0, z), strafe: Math.random() < 0.5 ? 1 : -1,
+      root: 0, dead: false, dying: 0, flash: 0, aggro: false, home: V(x, 0, z), strafe: Math.random() < 0.5 ? 1 : -1,
     };
     // Bounty elites: a bigger body, a gold mark and a harder hit. Each bounty
     // carries its own health so the fight lands at about nine good casts on
@@ -4217,8 +4220,28 @@ export class Game {
     if (e.root > 0) { e.root -= dt; e.char.update(dt, false); return; }
     const homeDist = Math.hypot(pos.x - e.home.x, pos.z - e.home.z);
     const shrineDist = Math.hypot(this.player.pos.x - PLACES.shrine.x, this.player.pos.z - PLACES.shrine.z);
-    if (shrineDist < 12.5 || this.nearStall() || homeDist > 26 || dist > 20) {
+    const safeZone = shrineDist < 12.5 || this.nearStall();
+    const inAggroRange = dist <= ENEMY_AGGRO_RANGE;
+    // An enemy notices the mage only when the mage is close enough and in
+    // clear sight. Once aggro is set, it stays set until the mage leaves the
+    // aggro range or reaches a safe place.
+    if (!e.aggro && inAggroRange && !safeZone && !this.sightBlocked(pos, this.player.pos)) {
+      e.aggro = true;
+    }
+    if (safeZone || !inAggroRange || homeDist > ENEMY_LEASH_RANGE) {
+      e.aggro = false;
       // retreat to their patch instead of chasing the player through the safe glade
+      if (homeDist > 1.4) {
+        const step = Math.min(homeDist, e.speed * 0.55 * dt);
+        pos.x += ((e.home.x - pos.x) / homeDist) * step;
+        pos.z += ((e.home.z - pos.z) / homeDist) * step;
+        pos.y = heightAt(pos.x, pos.z);
+      }
+      e.char.update(dt, false);
+      return;
+    }
+    if (!e.aggro) {
+      // Out of sight and not yet alerted: stay near the patch and do not chase.
       if (homeDist > 1.4) {
         const step = Math.min(homeDist, e.speed * 0.55 * dt);
         pos.x += ((e.home.x - pos.x) / homeDist) * step;
