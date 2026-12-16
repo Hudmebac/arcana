@@ -1147,6 +1147,9 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
 .gear-body { min-width: 0; }
 .gear-body h4 { margin: 2px 0 4px; font-family: var(--serif); font-size: 17px; font-weight: 400; color: var(--cream); }
 .gear-body p { margin: 0 0 8px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+.gear-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.enhance-cost { margin: 0 0 8px; font-size: 10px; line-height: 1.45; color: rgba(230, 201, 143, 0.72); }
+.tier-max { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-bright); }
 .rarity-tag { color: var(--rc, var(--gold-bright)); }
 .rarity-key { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
 .rarity-key span {

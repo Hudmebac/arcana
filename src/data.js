@@ -865,6 +865,14 @@ export const GEAR_LOOK_PALETTES = {
   legendary: { cloth: 0xaa8738, accent: 0xfff2b8, metal: 0xffe08a, gem: 0xfff6d0 },
 };
 const RARITY_STAT = { common: 1, uncommon: 1.45, rare: 2.0, epic: 2.7, mythical: 3.6, legendary: 4.8 };
+// Every gear piece has a base version and five enhancement tiers: I to V.
+// Weapons and armour carry critical chance, and each tier raises it.
+export const MAX_TIER = 5;
+export const TIER_LABELS = ["Base", "I", "II", "III", "IV", "V"];
+const TIER_STAT = [1, 1.2, 1.45, 1.75, 2.1, 2.5];
+const TIER_PRICE = [1, 1.6, 2.5, 4, 6.5, 10];
+const ENHANCE_MATS = ["moonleaf", "stormiron", "rimecore", "relicshard", "ashsteel", "starforged"];
+const SLOT_CRIT = { weapon: 0.012, chest: 0.008 };
 const SLOT_BASE = {
   weapon: { power: 0.07 },
   back: { maxMana: 7, resist: 0.015 },
@@ -947,7 +955,9 @@ function scaleMods(base, factor) {
   const out = {};
   for (const k in base) {
     const v = base[k] * factor;
-    out[k] = k === "power" || k === "resist" ? Math.max(0.01, Math.round(v * 100) / 100) : Math.max(1, Math.round(v));
+    if (k === "crit") out[k] = Math.max(0.001, Math.round(v * 1000) / 1000);
+    else if (k === "power" || k === "resist") out[k] = Math.max(0.01, Math.round(v * 100) / 100);
+    else out[k] = Math.max(1, Math.round(v));
   }
   return out;
 }
@@ -956,15 +966,28 @@ function buildGear() {
   for (const slot of GEAR_SLOTS) {
     RARITIES.forEach((r, rank) => {
       const ex = GEAR_EXISTING[`${slot.id}:${r.id}`] || {};
-      const id = ex.id || `${slot.id}_${r.id}`;
-      const mods = ex.mods || scaleMods(SLOT_BASE[slot.id] || {}, RARITY_STAT[r.id]);
-      const price = ex.price !== undefined ? ex.price : Math.max(10, Math.round((SLOT_PRICE[slot.id] * r.price) / 5) * 5);
-      const look = ex.look || { ...GEAR_LOOK_PALETTES[r.id], variant: rank };
-      const desc = ex.desc || `${RARITY_LORE[r.id]} ${SLOT_LORE[slot.id]}`;
-      const extra = { slot: slot.id, rarity: r.id, mods, look };
-      if (ex.treasure) extra.treasure = true;
-      if (ex.forged) extra.forged = true;
-      out[id] = item(id, GEAR_NAMES[slot.id][rank], slot.id === "weapon" ? "weapon" : "armour", slot.glyph, price, desc, extra);
+      const baseId = ex.id || `${slot.id}_${r.id}`;
+      const baseMods = ex.mods || scaleMods(SLOT_BASE[slot.id] || {}, RARITY_STAT[r.id]);
+      const baseCrit = Math.max(0.001, Math.round((SLOT_CRIT[slot.id] || 0.002) * r.stat * 1000) / 1000);
+      const basePrice = ex.price !== undefined ? ex.price : Math.max(10, Math.round((SLOT_PRICE[slot.id] * r.price) / 5) * 5);
+      const baseLook = ex.look || { ...GEAR_LOOK_PALETTES[r.id], variant: rank };
+      const baseDesc = ex.desc || `${RARITY_LORE[r.id]} ${SLOT_LORE[slot.id]}`;
+      const baseName = GEAR_NAMES[slot.id][rank];
+      for (let tier = 0; tier <= MAX_TIER; tier++) {
+        const id = tier === 0 ? baseId : `${baseId}_t${tier}`;
+        const mods = tier === 0 ? { ...baseMods, crit: baseCrit } : scaleMods({ ...baseMods, crit: baseCrit }, TIER_STAT[tier]);
+        const price = tier === 0
+          ? basePrice
+          : Math.max(10, Math.round((basePrice > 0 ? basePrice : SLOT_PRICE[slot.id] * r.price) * TIER_PRICE[tier] / 5) * 5);
+        const look = { ...baseLook, tier };
+        const desc = tier === 0 ? baseDesc : `${baseDesc} Enhanced to Tier ${TIER_LABELS[tier]}.`;
+        const extra = { slot: slot.id, rarity: r.id, tier, tierLabel: tier ? TIER_LABELS[tier] : "", tierSet: tier ? TIER_LABELS[tier] : null, baseId, basePrice, mods, look };
+        if (tier < MAX_TIER) extra.enhanceTo = `${baseId}_t${tier + 1}`;
+        if (ex.treasure) extra.treasure = true;
+        if (ex.forged) extra.forged = true;
+        const name = tier === 0 ? baseName : `${baseName} · Tier ${TIER_LABELS[tier]}`;
+        out[id] = item(id, name, slot.id === "weapon" ? "weapon" : "armour", slot.glyph, price, desc, extra);
+      }
     });
   }
   // The satchel is a utility charm: it widens the bag once, then is gone.
@@ -972,6 +995,20 @@ function buildGear() {
     "Wider straps, deeper pockets. Your bag holds six more things.",
     { slot: "trinket", rarity: "uncommon", mods: {}, bagSlots: 6, forged: true });
   return out;
+}
+// Cost to raise a gear piece to its next tier. Weapons and armour use crystals
+// and the pouch material that matches their rarity.
+export function enhanceCost(it) {
+  if (!it || !it.slot || it.bagSlots) return null;
+  const tier = it.tier || 0;
+  if (tier >= MAX_TIER || !it.enhanceTo) return null;
+  const next = tier + 1;
+  const rarity = rarityOf(it);
+  const basePrice = it.basePrice > 0 ? it.basePrice : Math.round((SLOT_PRICE[it.slot] || 35) * rarity.price);
+  const crystals = Math.max(20, Math.round((basePrice * 0.3 * next) / 5) * 5);
+  const mat = ENHANCE_MATS[Math.min(ENHANCE_MATS.length - 1, rarity.order)];
+  const count = 2 + next * 2 + rarity.order;
+  return { crystals, mats: { [mat]: count }, nextId: it.enhanceTo, nextTier: next };
 }
 
 export const ITEMS = {
@@ -1156,6 +1193,7 @@ export function itemSummary(it, heal = 1) {
     if (m.maxMana) bits.push(`+${m.maxMana} mana`);
     if (m.resist) bits.push(`−${Math.round(m.resist * 100)}% damage taken`);
     if (m.manaRegen) bits.push(`+${m.manaRegen} mana a second`);
+    if (m.crit) bits.push(`+${(m.crit * 100).toFixed(1).replace(/\.0$/, "")}% critical chance`);
     return bits.join(" · ");
   }
   return "";
@@ -1167,52 +1205,52 @@ export const SHOPS = [
   {
     id: "pedlar", name: "Pell the Pedlar", region: "forest", x: 7.5, z: -0.5,
     blurb: "A cart that has been everywhere and complained about all of it.",
-    stock: ["bandage", "ration", "moonTea", "oakStave", "travelCoat", "moonCharm", "back_common", "hands_common"],
+    stock: ["bandage", "ration", "moonTea", "oakStave", "travelCoat", "moonCharm", "back_common", "hands_common", "oakStave_t1", "travelCoat_t1"],
   },
   {
     id: "reedmarket", name: "The Reed Market", region: "marsh", x: -138, z: 36,
     blurb: "Three planks over the water, and a woman who knows what a wet mage needs.",
-    stock: ["bandage", "ration", "moonTea", "brambleMail", "oakStave", "back_uncommon", "waist_uncommon"],
+    stock: ["bandage", "ration", "moonTea", "brambleMail", "oakStave", "back_uncommon", "waist_uncommon", "back_uncommon_t1", "waist_uncommon_t1"],
   },
   {
     id: "ashcamp", name: "Ash Camp", region: "ember", x: 142, z: -6,
     blurb: "A tent of stitched hide under the red sun. Everything here is warm.",
-    stock: ["bandage", "emberTonic", "emberRod", "emberLocket", "brambleMail", "finger_uncommon", "wrist_uncommon"],
+    stock: ["bandage", "emberTonic", "emberRod", "emberLocket", "brambleMail", "finger_uncommon", "wrist_uncommon", "emberRod_t1", "finger_uncommon_t1"],
   },
   {
     id: "factor", name: "The Crystal Factor", region: "caverns", x: 16, z: -252,
     blurb: "She weighs crystals by eye and never once looks at your face.",
-    stock: ["moonTea", "emberTonic", "crystalStave", "sentinelPlate", "moonCharm", "offhand_rare", "shoulder_rare", "back_rare"],
+    stock: ["moonTea", "emberTonic", "crystalStave", "sentinelPlate", "moonCharm", "offhand_rare", "shoulder_rare", "back_rare", "crystalStave_t1", "offhand_rare_t2"],
   },
   {
     id: "tidepost", name: "Tidefall Post", region: "shore", x: 8, z: 128,
     blurb: "Half a boat, turned upside down and called a shop. It works.",
-    stock: ["ration", "bandage", "moonTea", "tidePearl", "tideweave", "feet_rare", "neck_rare", "waist_rare"],
+    stock: ["ration", "bandage", "moonTea", "tidePearl", "tideweave", "feet_rare", "neck_rare", "waist_rare", "feet_rare_t1", "neck_rare_t1"],
   },
   {
     id: "starfallcamp", name: "Starfall Camp", region: "starfall", x: -150, z: -206,
     blurb: "A circle of stones and a trader who collects things that fell from the sky.",
-    stock: ["emberTonic", "moonTea", "crystalStave", "sentinelPlate", "tidePearl", "legs_epic", "hands_epic", "wrist_epic"],
+    stock: ["emberTonic", "moonTea", "crystalStave", "sentinelPlate", "tidePearl", "legs_epic", "hands_epic", "wrist_epic", "legs_epic_t1", "hands_epic_t2"],
   },
   {
     id: "rimepost", name: "Rime Post", region: "frost", x: 186, z: 168,
     blurb: "A hut of packed snow with a stove inside and a very serious cat.",
-    stock: ["bandage", "ration", "emberTonic", "rimeStave", "feet_epic", "offhand_epic", "shoulder_epic"],
+    stock: ["bandage", "ration", "emberTonic", "rimeStave", "feet_epic", "offhand_epic", "shoulder_epic", "rimeStave_t1", "rimeStave_t2"],
   },
   {
     id: "drownedstall", name: "The Drowned Stall", region: "sunken", x: -118, z: 96,
     blurb: "A marble counter, half sunk, still doing business.",
-    stock: ["moonTea", "bandage", "courtMail", "tidePearl", "moonCharm", "neck_mythical", "waist_mythical", "trinket_mythical"],
+    stock: ["moonTea", "bandage", "courtMail", "tidePearl", "moonCharm", "neck_mythical", "waist_mythical", "trinket_mythical", "courtMail_t1", "courtMail_t2"],
   },
   {
     id: "forgecamp", name: "Forge Camp", region: "citadel", x: 128, z: -152,
     blurb: "The only warm tent on the wall. The smith sells what the citadel drops.",
-    stock: ["emberTonic", "moonTea", "ashenPlate", "hands_mythical", "legs_mythical", "feet_mythical", "crystalStave"],
+    stock: ["emberTonic", "moonTea", "ashenPlate", "hands_mythical", "legs_mythical", "feet_mythical", "crystalStave", "ashenPlate_t1", "ashenPlate_t2"],
   },
   {
     id: "skycamp", name: "Sky Camp", region: "zenith", x: -168, z: 260,
     blurb: "Two climbers, one kettle, and a view that costs nothing.",
-    stock: ["moonTea", "emberTonic", "zenithCrown", "weapon_legendary", "back_legendary", "offhand_legendary", "neck_legendary", "wrist_legendary", "satchel"],
+    stock: ["moonTea", "emberTonic", "zenithCrown", "weapon_legendary", "back_legendary", "offhand_legendary", "neck_legendary", "wrist_legendary", "weapon_legendary_t1", "weapon_legendary_t2", "back_legendary_t1", "offhand_legendary_t1", "neck_legendary_t1", "wrist_legendary_t1", "satchel"],
   },
 ];
 
@@ -1250,15 +1288,15 @@ export const CHESTS = [
   { id: "ze3", region: "zenith", x: -218, z: 258, tier: 4 },
 ];
 
-// Every wardrobe piece can drop from a chest, in its own rarity band.
-const gearDrops = (...rarities) => Object.values(ITEMS)
-  .filter((it) => it.slot && !it.use && !it.bagSlots && rarities.includes(it.rarity))
+// Every wardrobe piece can drop from a chest, in its own rarity band and tier.
+const gearDrops = (rarities, maxTier) => Object.values(ITEMS)
+  .filter((it) => it.slot && !it.use && !it.bagSlots && rarities.includes(it.rarity) && (it.tier || 0) <= maxTier)
   .map((it) => it.id);
 export const CHEST_LOOT = {
-  1: { crystals: [18, 32], chance: 0.6, items: ["bandage", "ration", ...gearDrops("common", "uncommon")] },
-  2: { crystals: [34, 55], chance: 0.65, items: ["moonTea", "emberTonic", ...gearDrops("uncommon", "rare")] },
-  3: { crystals: [60, 95], chance: 0.68, items: ["emberTonic", "moonTea", ...gearDrops("rare", "epic")] },
-  4: { crystals: [95, 150], chance: 0.72, items: ["emberTonic", "moonTea", ...gearDrops("epic", "mythical", "legendary")] },
+  1: { crystals: [18, 32], chance: 0.6, items: ["bandage", "ration", ...gearDrops(["common", "uncommon"], 1)] },
+  2: { crystals: [34, 55], chance: 0.65, items: ["moonTea", "emberTonic", ...gearDrops(["uncommon", "rare"], 2)] },
+  3: { crystals: [60, 95], chance: 0.68, items: ["emberTonic", "moonTea", ...gearDrops(["rare", "epic"], 3)] },
+  4: { crystals: [95, 150], chance: 0.72, items: ["emberTonic", "moonTea", ...gearDrops(["epic", "mythical", "legendary"], 5)] },
 };
 
 // What a fallen foe leaves behind. Every enemy type names one material, so a

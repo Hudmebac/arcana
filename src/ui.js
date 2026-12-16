@@ -3,7 +3,7 @@ import {
   ELEMENTS, FUSIONS, fusionFor, QUEST_STAGES, BESTIARY, LORE, STORY,
   HAIR_COLORS, HAIR_STYLES, ROBES, TRIMS, SKIN_TONES, ORIGINS, lookColors, REGION,
   SPELL_RANKS, REGIONS, OUTER_REGIONS, JOURNEYS, SIGILS, SIGIL_ORDER,
-  ITEMS, GEAR_SLOTS, RARITIES, rarityOf, gearSlotName, BAG, itemSummary, SHOPS, CHESTS, DIFFICULTY,
+  ITEMS, GEAR_SLOTS, RARITIES, rarityOf, gearSlotName, BAG, itemSummary, SHOPS, CHESTS, DIFFICULTY, TIER_LABELS, enhanceCost,
   MATERIALS, MATERIAL_ORDER, CONTRACTS, TRIALS, journeyReward, journeyBonus,
 } from "./data.js";
 
@@ -1102,6 +1102,7 @@ export class UI {
           <div class="bag-stat"><span>Crystals</span><b>${state.crystals ?? 0}</b></div>
           <div class="bag-stat"><span>Space</span><b>${bag.length} / ${cap}</b></div>
           <div class="bag-stat"><span>Spell power</span><b>${total.power ? `+${Math.round(total.power * 100)}%` : "—"}</b></div>
+          <div class="bag-stat"><span>Critical</span><b>${total.crit ? `${(total.crit * 100).toFixed(1).replace(/\.0$/, "")}%` : "—"}</b></div>
           <div class="bag-stat"><span>Quick heal</span><b>R</b></div>
         </div>
         <div class="field-label" style="margin-top:26px">Quick keys</div>
@@ -1109,11 +1110,11 @@ export class UI {
         <p class="subtitle quick-hint">Drag a potion, food or bandage from the bag onto <b>3</b>, <b>4</b> or <b>5</b>. Drag one slot onto another to swap them. Click ✕ to clear a slot. In play, press the key to use it.</p>
         <div class="field-label">Character wardrobe</div>
         <div class="rarity-key">${RARITIES.map((r) => `<span style="--rc:${r.css}"><i></i>${r.name}</span>`).join("")}</div>
-        <p class="subtitle quick-hint wardrobe-hint">Thirteen slots. Equip a piece from the bag and your mage wears it at once. Rarity shows its strength: Common, Uncommon, Rare, Epic, Mythical and Legendary.</p>
-        <div class="gear-row wardrobe-grid">${GEAR_SLOTS.map((s) => gearCard(s, gear[s.id])).join("")}</div>
+        <p class="subtitle quick-hint wardrobe-hint">Thirteen slots. Equip a piece from the bag and your mage wears it at once. Rarity shows its strength: Common, Uncommon, Rare, Epic, Mythical and Legendary. Weapons and armour carry critical chance. Enhance gear from base to Tier I–V with crystals and pouch materials.</p>
+        <div class="gear-row wardrobe-grid">${GEAR_SLOTS.map((s) => gearCard(s, gear[s.id], state)).join("")}</div>
         <div class="field-label" style="margin-top:26px">Inside the bag</div>
         <div class="item-list">
-          ${bag.length ? bag.map((row) => bagRow(row, { heal })).join("") : `<div class="cust-note">The bag is empty. Bandages and food keep a mage standing; treasure chests and shops fill it quickly.</div>`}
+          ${bag.length ? bag.map((row) => bagRow(row, { heal, state })).join("") : `<div class="cust-note">The bag is empty. Bandages and food keep a mage standing; treasure chests and shops fill it quickly.</div>`}
         </div>
         <div class="field-label" style="margin-top:26px">Pouch</div>
         <div class="craft-pouch">${pouchItems}</div>
@@ -1722,25 +1723,38 @@ function mapRow(label, done, state) {
 }
 
 function gearTotals(gear) {
-  const t = { power: 0, maxHp: 0, maxMana: 0, resist: 0 };
+  const t = { power: 0, maxHp: 0, maxMana: 0, resist: 0, crit: 0 };
   for (const s of GEAR_SLOTS) {
     const it = ITEMS[gear && gear[s.id]];
     if (!it || !it.mods) continue;
     for (const k in t) if (it.mods[k]) t[k] += it.mods[k];
   }
+  t.resist = Math.min(0.75, t.resist);
+  t.crit = Math.min(0.5, t.crit);
   return t;
 }
 
-function gearCard(slot, id) {
+function enhanceInfo(it, state) {
+  const cost = enhanceCost(it);
+  if (!cost) return null;
+  const nextLabel = TIER_LABELS[(it.tier || 0) + 1];
+  const mats = Object.entries(cost.mats).map(([m, n]) => `${n} ${MATERIALS[m].name}`).join(" · ");
+  const can = !!state && (state.crystals ?? 0) >= cost.crystals && Object.entries(cost.mats).every(([m, n]) => (state.materials?.[m] || 0) >= n);
+  return { cost, nextLabel, mats, can, title: `Enhance to Tier ${nextLabel}: ${cost.crystals} crystals · ${mats}` };
+}
+
+function gearCard(slot, id, state) {
   const it = ITEMS[id];
   const r = it ? rarityOf(it) : null;
+  const enh = it && !it.bagSlots ? enhanceInfo(it, state) : null;
   return `<div class="gear-card ${it ? "on" : ""}"${r ? ` style="--rc:${r.css}"` : ""}>
     <div class="item-glyph">${ICONS[slot.glyph] || ICONS.spark}</div>
     <div class="gear-body">
-      <div class="item-meta">${slot.name}${r ? ` · <span class="rarity-tag">${r.name}</span>` : ""}</div>
+      <div class="item-meta">${slot.name}${r ? ` · <span class="rarity-tag">${r.name}</span>` : ""}${it && it.tier ? ` · Tier ${TIER_LABELS[it.tier]}` : ""}</div>
       <h4>${it ? escapeHtml(it.name) : "Empty"}</h4>
       <p>${it ? `${escapeHtml(itemSummary(it))} ${escapeHtml(it.desc)}` : escapeHtml(slot.note)}</p>
-      ${it ? `<button class="btn tiny ghost" data-act="unequipItem" data-slot="${slot.id}">Remove</button>` : ""}
+      ${enh ? `<div class="enhance-cost">Next: Tier ${enh.nextLabel} · ${enh.cost.crystals} crystals · ${enh.mats}</div>` : ""}
+      ${it ? `<div class="gear-actions"><button class="btn tiny ghost" data-act="unequipItem" data-slot="${slot.id}">Remove</button>${enh ? `<button class="btn tiny ${enh.can ? "" : "ghost"}" data-act="enhanceItem" data-item="${it.id}" ${enh.can ? "" : "disabled"} title="${escapeHtml(enh.title)}">Enhance · ${enh.cost.crystals} crystals</button>` : `<span class="tier-max">Tier V · Max</span>`}</div>` : ""}
     </div>
   </div>`;
 }
@@ -1761,13 +1775,16 @@ function quickChip(state, i) {
 function bagRow(row, opts = {}) {
   const it = ITEMS[row.id];
   if (!it) return "";
+  const enh = it.slot && !it.bagSlots && opts.state ? enhanceInfo(it, opts.state) : null;
   const actions = [];
   if (opts.sell) actions.push(`<button class="btn tiny" data-act="sellItem" data-item="${it.id}">Sell · ${it.sale}</button>`);
   if (it.use) actions.push(`<button class="btn tiny" data-act="useItem" data-item="${it.id}">Use</button>`);
   if (it.slot) actions.push(`<button class="btn tiny" data-act="equipItem" data-item="${it.id}">Equip</button>`);
+  if (enh) actions.push(`<button class="btn tiny ${enh.can ? "" : "ghost"}" data-act="enhanceItem" data-item="${it.id}" ${enh.can ? "" : "disabled"} title="${escapeHtml(enh.title)}">Enhance · ${enh.cost.crystals} crystals</button>`);
   if (!opts.sell) actions.push(`<button class="btn tiny ghost" data-act="dropItem" data-item="${it.id}">Drop</button>`);
   const r = it.slot ? rarityOf(it) : null;
-  const kind = it.slot ? `${r.name} · ${it.bagSlots ? "Bag upgrade" : gearSlotName(it.slot)}` : it.use ? "food & drink · drag to a quick key" : "food & drink";
+  const tierTxt = it.tier ? ` · Tier ${TIER_LABELS[it.tier]}` : "";
+  const kind = it.slot ? `${r.name} · ${it.bagSlots ? "Bag upgrade" : gearSlotName(it.slot)}${tierTxt}` : it.use ? "food & drink · drag to a quick key" : "food & drink";
   const drag = it.use ? ` draggable="true" data-drag="${it.id}"` : "";
   const tint = r ? ` style="--rc:${r.css}"` : "";
   return `<article class="item-row ${it.slot ? "gear" : ""}"${drag}${tint}>
@@ -1775,6 +1792,7 @@ function bagRow(row, opts = {}) {
     <div class="item-body">
       <h4>${escapeHtml(it.name)}${row.n > 1 ? `<span class="item-count">× ${row.n}</span>` : ""}</h4>
       <div class="item-meta">${kind}</div>
+      ${enh ? `<div class="enhance-cost">Next: Tier ${enh.nextLabel} · ${enh.cost.crystals} crystals · ${enh.mats}</div>` : ""}
       <p>${escapeHtml(itemSummary(it, opts.heal || 1))}. ${escapeHtml(it.desc)}</p>
     </div>
     <div class="item-actions">${actions.join("")}</div>
@@ -1788,7 +1806,8 @@ function stockRow(it, gold, bagFull, heal = 1, bag = []) {
   const owned = bag.find((b) => b.id === it.id)?.n || 0;
   const note = poor ? ` · short ${it.price - gold}` : owned ? ` · in bag ×${owned}` : "";
   const r = it.slot ? rarityOf(it) : null;
-  const kind = it.slot ? `${r.name} · ${it.bagSlots ? "Bag upgrade" : gearSlotName(it.slot)}` : "food & drink";
+  const tierTxt = it.tier ? ` · Tier ${TIER_LABELS[it.tier]}` : "";
+  const kind = it.slot ? `${r.name} · ${it.bagSlots ? "Bag upgrade" : gearSlotName(it.slot)}${tierTxt}` : "food & drink";
   const tint = r ? ` style="--rc:${r.css}"` : "";
   return `<article class="item-row shop-row${it.slot ? " gear" : ""}"${tint}>
     <div class="item-glyph">${ICONS[it.glyph] || ICONS.spark}</div>

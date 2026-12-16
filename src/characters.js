@@ -740,6 +740,7 @@ export function createMage(look) {
     const g = gearState || {};
     const itemOf = (slot) => (g[slot] ? ITEMS[g[slot]] : null);
     const rankOf = (it) => (it && it.rarity != null ? RARITY_RANK[it.rarity] || 0 : 0);
+    const tierOf = (it) => (it && it.tier) || 0;
     const lookOf = (slot) => { const it = itemOf(slot); return it && it.look ? it.look : null; };
     const darken = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
 
@@ -749,20 +750,21 @@ export function createMage(look) {
       if (lk) {
         const it = itemOf("chest");
         const r = rankOf(it);
+        const t = tierOf(it);
         robeMat.color.setHex(lk.cloth);
         robeDark.color.setHex(darken(lk.cloth, 0.56));
         trimMat.color.setHex(lk.accent);
         trimMat.emissive.setHex(lk.accent);
-        trimMat.emissiveIntensity = 0.12 + r * 0.03;
+        trimMat.emissiveIntensity = 0.12 + r * 0.03 + t * 0.025;
         robeMat.sheenColor.setHex(lk.accent);
         chestPlateMat.color.setHex(lk.metal);
         chestAccentMat.color.setHex(lk.accent);
         chestAccentMat.emissive.setHex(lk.accent);
-        chestAccentMat.emissiveIntensity = 0.35 + r * 0.12;
+        chestAccentMat.emissiveIntensity = 0.35 + r * 0.12 + t * 0.08;
         chestCollar.visible = true;
-        chestPlates.forEach((p) => { p.visible = true; p.scale.setScalar(0.92 + r * 0.05); });
+        chestPlates.forEach((p) => { p.visible = true; p.scale.setScalar(0.92 + r * 0.05 + t * 0.02); });
         chestGem.visible = true;
-        chestGem.scale.set(0.85 + r * 0.06, 1.15 + r * 0.08, 0.45);
+        chestGem.scale.set(0.85 + r * 0.06 + t * 0.03, 1.15 + r * 0.08 + t * 0.04, 0.45);
       } else {
         chestCollar.visible = false;
         chestPlates.forEach((p) => { p.visible = false; });
@@ -774,12 +776,14 @@ export function createMage(look) {
     {
       const lk = lookOf("back");
       if (lk) {
-        const r = rankOf(itemOf("back"));
+        const it = itemOf("back");
+        const r = rankOf(it);
+        const t = tierOf(it);
         cape.material.color.setHex(lk.cloth);
         cape.material.sheenColor.setHex(lk.accent);
         capeLining.material.color.setHex(lk.metal);
         capeTrimMat.color.setHex(lk.accent);
-        cape.scale.set(1.16 + r * 0.035, 1.04 + r * 0.022, 1);
+        cape.scale.set(1.16 + r * 0.035 + t * 0.012, 1.04 + r * 0.022 + t * 0.008, 1);
       }
     }
 
@@ -788,10 +792,12 @@ export function createMage(look) {
       const lk = lookOf("shoulder");
       shoulderExtras.forEach((sg) => { sg.visible = !!lk; });
       if (lk) {
-        const r = rankOf(itemOf("shoulder"));
+        const it = itemOf("shoulder");
+        const r = rankOf(it);
+        const t = tierOf(it);
         shoulderMat.color.setHex(lk.metal);
         shoulderTrimMat.color.setHex(lk.accent);
-        shoulderExtras.forEach((sg) => sg.scale.setScalar(0.94 + r * 0.045));
+        shoulderExtras.forEach((sg) => sg.scale.setScalar(0.94 + r * 0.045 + t * 0.02));
       }
     }
 
@@ -800,10 +806,12 @@ export function createMage(look) {
       const lk = lookOf("hands");
       handExtras.forEach((hg) => { hg.visible = !!lk; });
       if (lk) {
-        const r = rankOf(itemOf("hands"));
+        const it = itemOf("hands");
+        const r = rankOf(it);
+        const t = tierOf(it);
         gloveMat.color.setHex(darken(lk.cloth, 0.86));
         gloveTrimMat.color.setHex(lk.accent);
-        handExtras.forEach((hg) => hg.scale.setScalar(0.95 + r * 0.02));
+        handExtras.forEach((hg) => hg.scale.setScalar(0.95 + r * 0.02 + t * 0.01));
       }
     }
 
@@ -812,9 +820,11 @@ export function createMage(look) {
       const lk = lookOf("wrist");
       wristExtras.forEach((wg) => { wg.visible = !!lk; });
       if (lk) {
-        const r = rankOf(itemOf("wrist"));
+        const it = itemOf("wrist");
+        const r = rankOf(it);
+        const t = tierOf(it);
         bracerMat.color.setHex(lk.metal);
-        bracerMat.roughness = 0.5 - r * 0.04;
+        bracerMat.roughness = Math.max(0.18, 0.5 - r * 0.04 - t * 0.02);
         bracerTrimMat.color.setHex(lk.accent);
       }
     }
@@ -824,11 +834,13 @@ export function createMage(look) {
       const lk = lookOf("finger");
       fingerExtras.forEach((fg) => { fg.visible = !!lk; });
       if (lk) {
-        const r = rankOf(itemOf("finger"));
+        const it = itemOf("finger");
+        const r = rankOf(it);
+        const t = tierOf(it);
         ringMat.color.setHex(lk.metal);
         ringGemMat.color.setHex(lk.gem);
         ringGemMat.emissive.setHex(lk.gem);
-        ringGemMat.emissiveIntensity = 0.7 + r * 0.25;
+        ringGemMat.emissiveIntensity = 0.7 + r * 0.25 + t * 0.12;
       }
     }
 
@@ -837,10 +849,12 @@ export function createMage(look) {
       const lk = lookOf("neck");
       neckGroup.visible = !!lk;
       if (lk) {
-        const r = rankOf(itemOf("neck"));
+        const it = itemOf("neck");
+        const r = rankOf(it);
+        const t = tierOf(it);
         neckMat.color.setHex(lk.gem);
         neckMat.emissive.setHex(lk.gem);
-        neckMat.emissiveIntensity = 0.9 + r * 0.25;
+        neckMat.emissiveIntensity = 0.9 + r * 0.25 + t * 0.15;
         neckTrimMat.color.setHex(lk.accent);
         neckGlow.material.color.setHex(lk.gem);
       }
@@ -851,13 +865,15 @@ export function createMage(look) {
       const lk = lookOf("trinket");
       trinketGroup.visible = !!lk;
       if (lk) {
-        const r = rankOf(itemOf("trinket"));
+        const it = itemOf("trinket");
+        const r = rankOf(it);
+        const t = tierOf(it);
         trinketMat.color.setHex(lk.gem);
         trinketMat.emissive.setHex(lk.gem);
-        trinketMat.emissiveIntensity = 0.8 + r * 0.25;
+        trinketMat.emissiveIntensity = 0.8 + r * 0.25 + t * 0.15;
         trinketTrimMat.color.setHex(lk.metal);
         trinketGlow.material.color.setHex(lk.gem);
-        trinketGroup.scale.setScalar(0.94 + r * 0.055);
+        trinketGroup.scale.setScalar(0.94 + r * 0.055 + t * 0.02);
       }
     }
 
@@ -866,10 +882,12 @@ export function createMage(look) {
       const lk = lookOf("waist");
       waistGroup.visible = !!lk;
       if (lk) {
-        const r = rankOf(itemOf("waist"));
+        const it = itemOf("waist");
+        const r = rankOf(it);
+        const t = tierOf(it);
         waistMat.color.setHex(lk.cloth);
         waistTrimMat.color.setHex(lk.accent);
-        waistMat.roughness = 0.72 - r * 0.07;
+        waistMat.roughness = Math.max(0.2, 0.72 - r * 0.07 - t * 0.02);
         sashMat.color.setHex(lk.accent);
       }
     }
@@ -889,11 +907,13 @@ export function createMage(look) {
     {
       const lk = lookOf("feet");
       if (lk) {
-        const r = rankOf(itemOf("feet"));
+        const it = itemOf("feet");
+        const r = rankOf(it);
+        const t = tierOf(it);
         bootMat.color.setHex(lk.cloth);
-        bootMat.roughness = 0.9 - r * 0.08;
+        bootMat.roughness = Math.max(0.25, 0.9 - r * 0.08 - t * 0.02);
         bootCuffMat.color.setHex(lk.accent);
-        bootCuffs.forEach((cu) => { cu.visible = true; cu.scale.setScalar(0.95 + r * 0.03); });
+        bootCuffs.forEach((cu) => { cu.visible = true; cu.scale.setScalar(0.95 + r * 0.03 + t * 0.015); });
       }
     }
 
@@ -905,20 +925,22 @@ export function createMage(look) {
       const lk = lookOf("offhand");
       offhand.visible = !!lk;
       if (lk) {
-        const r = rankOf(itemOf("offhand"));
+        const it = itemOf("offhand");
+        const r = rankOf(it);
+        const t = tierOf(it);
         ohMetalMat.color.setHex(lk.metal);
         ohClothMat.color.setHex(lk.cloth);
         ohAccentMat.color.setHex(lk.accent);
         ohAccentMat.emissive.setHex(lk.accent);
-        ohAccentMat.emissiveIntensity = 0.25 + r * 0.12;
+        ohAccentMat.emissiveIntensity = 0.25 + r * 0.12 + t * 0.08;
         ohGemMat.color.setHex(lk.gem);
         ohGemMat.emissive.setHex(lk.gem);
-        ohGemMat.emissiveIntensity = 0.9 + r * 0.3;
+        ohGemMat.emissiveIntensity = 0.9 + r * 0.3 + t * 0.15;
         offhandGlow.material.color.setHex(lk.gem);
         const order = ["buckler", "tome", "orb", "tome", "buckler", "lantern"];
         const shape = order[r] || "buckler";
         for (const k in ohParts) ohParts[k].visible = k === shape;
-        offhand.scale.setScalar(0.9 + r * 0.045);
+        offhand.scale.setScalar(0.9 + r * 0.045 + t * 0.02);
       } else {
         for (const k in ohParts) ohParts[k].visible = false;
       }
@@ -976,9 +998,13 @@ export function createMage(look) {
     shaftMat.roughness = w.rough ?? 0.96;
     prongMat.color.setHex(w.prong ?? 0x8a6a3c);
     prongMat.metalness = w.metal ?? 0.42;
-    weaponEmissive = w.glow ?? 2.2;
-    weaponScale = w.scale ?? 1;
-    for (const k in weaponStyles) weaponStyles[k].visible = k === w.style;
+    const tier = (it && it.tier) || 0;
+    weaponEmissive = (w.glow ?? 2.2) + tier * 0.3;
+    weaponScale = (w.scale ?? 1) * (1 + tier * 0.02);
+    for (const k in weaponStyles) {
+      weaponStyles[k].visible = k === w.style;
+      weaponStyles[k].scale.setScalar(1 + tier * 0.03);
+    }
     setRankGlow(rank);
     syncFacets();
   }

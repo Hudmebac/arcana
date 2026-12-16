@@ -8,7 +8,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import {
   SAVE_KEY, SAVE_BACKUP_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
   ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
-  OUTER_REGIONS, regionSealRadius, JOURNEYS, SIGILS, ITEMS, GEAR_SLOTS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary, healScale, rarityOf,
+  OUTER_REGIONS, regionSealRadius, JOURNEYS, SIGILS, ITEMS, GEAR_SLOTS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary, healScale, rarityOf, enhanceCost,
   journeyReward, journeyBonus,
   DIFFICULTY, TRIALS, MATERIALS, NODE_KINDS, RECIPES, CONTRACTS, SUBBOSSES, ENEMY_DROPS, ENEMY_DAMAGE,
 } from "./data.js";
@@ -181,7 +181,7 @@ export class Game {
       slotCd: [0, 0], speedMult: 1, fusionMult: 1, sprinting: false, hurtT: 0,
       burn: 0, burnTick: 0, riposte: 0, emberBuff: 0, emberBuffPower: 0.25,
     };
-    this.gearMods = { power: 0, maxHp: 0, maxMana: 0, resist: 0, manaRegen: 0 };
+    this.gearMods = { power: 0, maxHp: 0, maxMana: 0, resist: 0, manaRegen: 0, crit: 0 };
     this.shopId = null;
     this.applyGear();
     this.cam = { yaw: 0, pitch: 0.17, dist: 7.2, pos: V(0, 3, 20), init: false };
@@ -959,6 +959,7 @@ export class Game {
     this.ui.on("swapQuick", ({ from, to }) => this.swapQuick(Number(from), Number(to)));
     this.ui.on("equipItem", ({ item }) => this.equipItem(item));
     this.ui.on("unequipItem", ({ slot }) => this.unequipItem(slot));
+    this.ui.on("enhanceItem", ({ item }) => this.enhanceItem(item));
     this.ui.on("dropItem", ({ item }) => this.dropItem(item));
     this.ui.on("buyItem", ({ item }) => this.buyItem(item));
     this.ui.on("sellItem", ({ item }) => this.sellItem(item));
@@ -3347,6 +3348,11 @@ export class Game {
 
   damageEnemy(enemy, dmg, opts = {}) {
     if (!enemy || enemy.dead || enemy.dying) return 0;
+    // Weapons and armour add critical chance. A critical blow deals 50% more.
+    if (!opts.crit && Math.random() < Math.min(0.5, this.gearMods?.crit || 0)) {
+      dmg *= 1.5;
+      opts = { ...opts, crit: true };
+    }
     // A clean run of hits pays: up to a third more damage at ten in a row.
     if (!opts.silent && !opts.reaction) dmg *= 1 + Math.min(0.3, (this.combo || 0) * 0.01);
     // Armour only yields to trained attunements — this is what forces ranks.
@@ -3886,6 +3892,10 @@ export class Game {
 
   hitBoss(dmg, opts = {}) {
     if (!this.bossActive || this.state.bossDefeated) return;
+    if (!opts.crit && Math.random() < Math.min(0.5, this.gearMods?.crit || 0)) {
+      dmg *= 1.5;
+      opts = { ...opts, crit: true };
+    }
     this.bossHp = Math.max(0, this.bossHp - dmg);
     const core = this.terragorn.coreWorld(V());
     this.fx.impact(core, opts.color ?? 0xffd0a0, 1.2, true);
@@ -5118,7 +5128,7 @@ export class Game {
   // Worn gear adds to the base stats the save keeps. Health and mana keep
   // their share, so equipping a coat never throws away progress.
   applyGear() {
-    const mods = { power: 0, maxHp: 0, maxMana: 0, resist: 0, manaRegen: 0 };
+    const mods = { power: 0, maxHp: 0, maxMana: 0, resist: 0, manaRegen: 0, crit: 0 };
     if (!this.state.gear || typeof this.state.gear !== "object") this.state.gear = {};
     const gear = this.state.gear;
     for (const slot of GEAR_SLOTS) {
@@ -5126,6 +5136,9 @@ export class Game {
       if (!it || !it.mods) continue;
       for (const k in it.mods) mods[k] = (mods[k] || 0) + it.mods[k];
     }
+    // High tiers stack hard. Keep damage reduction and critical chance bounded.
+    mods.resist = Math.min(0.75, mods.resist);
+    mods.crit = Math.min(0.5, mods.crit);
     if (this.mage && this.mage.setGear) this.mage.setGear(gear);
     else if (this.mage && this.mage.setWeapon) this.mage.setWeapon(gear.weapon || null);
     this.gearMods = mods;
@@ -5342,6 +5355,54 @@ export class Game {
     this.updateVitals();
     this.save();
     this.refreshBagScreen();
+  }
+
+  // Raise a weapon or armour piece one tier. Works on a worn piece or one in
+  // the bag. Each tier adds stats and critical chance.
+  enhanceItem(id) {
+    const it = ITEMS[id];
+    if (!it || !it.slot || it.bagSlots) return;
+    const cost = enhanceCost(it);
+    if (!cost) {
+      this.ui.toast("This piece is already at <b>Tier V</b>.", "warn");
+      this.audio.deny();
+      return;
+    }
+    const slot = it.slot;
+    const equipped = this.state.gear?.[slot] === id;
+    if (!equipped && !this.bagCount(id)) return;
+    if (this.state.crystals < cost.crystals) {
+      this.ui.toast(`Enhancement needs <b>${cost.crystals} crystals</b>.`, "warn");
+      this.audio.deny();
+      return;
+    }
+    for (const m in cost.mats) {
+      if (this.materialCount(m) < cost.mats[m]) {
+        this.ui.toast(`Enhancement needs <b>${cost.mats[m]} ${MATERIALS[m].name}</b>.`, "warn");
+        this.audio.deny();
+        return;
+      }
+    }
+    if (!equipped && this.bagCount(id) > 1 && !this.canAdd(cost.nextId)) {
+      this.ui.toast("Your bag is full. <b>Make room first.</b>", "warn");
+      this.audio.deny();
+      return;
+    }
+    this.state.crystals -= cost.crystals;
+    this.spendMaterials(cost.mats);
+    if (equipped) this.state.gear[slot] = cost.nextId;
+    else {
+      this.bagRemove(id, 1);
+      this.bagAdd(cost.nextId, 1);
+    }
+    this.applyGear();
+    this.audio.levelUp();
+    const next = ITEMS[cost.nextId];
+    this.ui.toast(`Enhanced <b>${next.name}</b>.`, "arcane");
+    this.updateVitals();
+    this.save();
+    this.refreshBagScreen();
+    this.refreshShopScreen();
   }
 
   dropItem(id) {
