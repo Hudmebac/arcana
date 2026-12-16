@@ -488,7 +488,7 @@ export class UI {
     this.showHUD(true);
   }
 
-  showScreen(name) {
+  showScreen(name, keepFocus = null) {
     for (const s of this.root.querySelectorAll(".screen")) s.classList.toggle("open", s.dataset.screen === name);
     this.currentScreen = name;
     this.showHUD(!(name === "dialogue" || name === "restore"));
@@ -497,7 +497,16 @@ export class UI {
     if (!name || name === "title" || name === "dialogue") return;
     const open = this.root.querySelector(`.screen[data-screen="${name}"]`);
     if (!open) return;
-    const focus = open.querySelector("[data-autofocus]") || open.querySelector(".btn.primary:not([disabled])") || open.querySelector("button:not([disabled]), input");
+    let focus = null;
+    if (keepFocus) {
+      const keys = Object.keys(keepFocus);
+      const matches = [...open.querySelectorAll("button, input, select, textarea, [tabindex]")].filter((el) => {
+        const data = el.dataset;
+        return Object.keys(data).length === keys.length && keys.every((key) => data[key] === keepFocus[key]);
+      });
+      if (matches.length === 1) focus = matches[0];
+    }
+    focus = focus || open.querySelector("[data-autofocus]") || open.querySelector(".btn.primary:not([disabled])") || open.querySelector("button:not([disabled]), input");
     if (focus) focus.focus({ preventScroll: true });
   }
 
@@ -1266,6 +1275,11 @@ export class UI {
 
   /* ---------------- pause ---------------- */
   openPause(state) {
+    // A setting change rebuilds this screen. Remember the control that had
+    // focus, so a keyboard user stays on it instead of jumping to Close.
+    const old = this.root.querySelector('.screen[data-screen="pause"]');
+    const active = document.activeElement;
+    const keepFocus = old && active && active !== old && old.contains(active) ? { ...active.dataset } : null;
     this.root.querySelectorAll('.screen[data-screen="pause"]').forEach((n) => n.remove());
     const el = document.createElement("section");
     el.className = "screen dim";
@@ -1450,7 +1464,7 @@ export class UI {
       </div>
     `;
     this.root.appendChild(el);
-    this.showScreen("pause");
+    this.showScreen("pause", keepFocus);
     el.addEventListener("click", (e) => {
       const sigil = e.target.closest("[data-sigil]");
       if (sigil) {

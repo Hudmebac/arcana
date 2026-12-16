@@ -154,6 +154,15 @@ export class Game {
     this.ambT = 6;
     this.heartT = 0;
     this.difficultyDraft = "balanced";
+    // Render scale starts at full and eases down if a frame takes longer than
+    // the 60 fps budget. The post-processing buffers follow the same scale.
+    this.renderScale = 1;
+    this.autoQuality = false;
+    this.bloomOffForSpeed = false;
+    this.qualityToastShown = false;
+    this.qualitySettle = 0;
+    this.frameAcc = 0;
+    this.frameCount = 0;
 
     this.saved = this.loadSave();
     this.look = this.saved?.look ? { ...this.saved.look } : defaultLook();
@@ -384,17 +393,34 @@ export class Game {
     if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
   }
 
-  // Soft mode turns off the bloom glow and drops the pixel ratio, for slow
-  // laptops and anyone who wants a calmer screen.
+  // Full glow renders at up to the pixel cap; Soft graphics starts lower and
+  // turns off bloom and motes. The automatic scale rides on top of both.
+  graphicsPixelRatio() {
+    const soft = this.comfort().soft;
+    const base = soft
+      ? Math.min(1, window.devicePixelRatio || 1) * 0.75
+      : Math.min(window.devicePixelRatio || 1, this.pixelCap || 1.35);
+    return Math.max(0.35, base * (this.renderScale || 1));
+  }
+
+  applyResolution() {
+    if (!this.renderer) return;
+    const ratio = this.graphicsPixelRatio();
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    if (this.composer) {
+      // The composer keeps its own copy of the ratio. Without this the scene
+      // and bloom buffers stay at full size while only the final blit shrinks.
+      this.composer.setPixelRatio(ratio);
+      this.composer.setSize(window.innerWidth, window.innerHeight);
+    }
+  }
+
   applyGraphics() {
     const c = this.comfort();
-    if (this.bloom) this.bloom.enabled = !c.soft;
+    if (this.bloom) this.bloom.enabled = !c.soft && !this.bloomOffForSpeed;
     if (this.motes) this.motes.pts.visible = !c.soft;
-    if (this.renderer) {
-      this.renderer.setPixelRatio(c.soft || this.autoQuality ? 1 : Math.min(window.devicePixelRatio || 1, this.pixelCap || 1.35));
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
-    }
-    if (this.composer) this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.applyResolution();
   }
 
   nearShrine() {
@@ -819,9 +845,8 @@ export class Game {
     const w = window.innerWidth, h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(this.comfort().soft || this.autoQuality ? 1 : Math.min(window.devicePixelRatio || 1, this.pixelCap || 1.35));
-    this.renderer.setSize(w, h);
-    this.composer.setSize(w, h);
+    this.applyResolution();
+    this.qualitySettle = Math.max(this.qualitySettle || 0, 0.25);
   }
 
   showTitleScene() {
@@ -1914,14 +1939,15 @@ export class Game {
     const loop = () => {
       requestAnimationFrame(loop);
       const now = performance.now();
-      const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+      const rawDt = (now - this.lastFrame) / 1000;
+      const dt = Math.min(0.05, rawDt);
       this.lastFrame = now;
-      this.tick(dt);
+      this.tick(dt, rawDt);
     };
     requestAnimationFrame(loop);
   }
 
-  tick(dt) {
+  tick(dt, rawDt = dt) {
     // Short hit pauses give heavy casts their weight.
     if (this.hitstop > 0) {
       this.hitstop = Math.max(0, this.hitstop - dt);
@@ -1949,31 +1975,58 @@ export class Game {
     this.updateSun();
     this.updateHUD(dt);
     this.composer.render();
-    this.watchFrameRate(dt);
+    this.watchFrameRate(rawDt);
   }
 
-  /* If the frames stay slow for three seconds, ease the settings once. Slow
-     laptops get a smooth game instead of a slideshow, and fast ones keep the
-     full look. */
-  watchFrameRate(dt) {
-    if (this.mode !== "play" || this.autoQuality || !this.renderer) return;
-    // A tab switch or a load hitch is not a slow machine. The loop caps dt at
-    // 0.05, so a frame at the cap is a stall, not a measure.
-    if (dt > 0.045) { this.frameAcc = 0; this.frameCount = 0; return; }
-    this.frameAcc = (this.frameAcc || 0) + dt;
-    this.frameCount = (this.frameCount || 0) + 1;
-    if (this.frameAcc < 3 || this.frameCount < 90) return;
+  /* Keep the frame budget under 60 fps. A slow window drops the render scale,
+     which is the cheapest big saving because it shrinks the scene, bloom and
+     grade buffers together. Bloom is turned off only if the floor is reached
+     and the frame is still slow. Fast machines stay at full quality. */
+  watchFrameRate(rawDt) {
+    if (!this.renderer || !this.composer || this.mode === "boot" || document.hidden) return;
+    if (this.qualitySettle > 0) {
+      this.qualitySettle = Math.max(0, this.qualitySettle - rawDt);
+      this.frameAcc = 0;
+      this.frameCount = 0;
+      return;
+    }
+    // A tab switch or a load hitch is a stall, not a measure. Slow but steady
+    // frames still count, so a machine below 20 fps can ease as well.
+    if (!(rawDt > 0) || rawDt > 0.12) { this.frameAcc = 0; this.frameCount = 0; return; }
+    this.frameAcc += rawDt;
+    this.frameCount += 1;
+    if (this.frameAcc < 1 || this.frameCount < 30) return;
     const avg = this.frameAcc / this.frameCount;
     this.frameAcc = 0;
     this.frameCount = 0;
-    if (avg <= 0.028) return;
+    // One isolated hitch in a second does not trigger an ease; a window with
+    // repeated missed steps (about 59 fps or lower) does.
+    if (avg <= 0.017) return;
+    const ratio = this.graphicsPixelRatio();
+    if (ratio <= 0.351) {
+      // The resolution floor is already in use. Drop bloom as the last ease.
+      if (!this.comfort().soft && this.bloom && this.bloom.enabled) {
+        this.bloomOffForSpeed = true;
+        this.autoQuality = true;
+        this.bloom.enabled = false;
+        if (!this.qualityToastShown) {
+          this.qualityToastShown = true;
+          this.ui.toast("The frame rate dipped. <b>Graphics eased a little</b> so the game stays smooth.", "arcane");
+        }
+      }
+      return;
+    }
+    // Scale by the square root of the frame-time gap: pixels are the main cost,
+    // and the margin keeps the next window from landing just under 60 fps.
+    const factor = clamp(Math.sqrt(0.015 / avg) * 0.9, 0.55, 0.94);
+    this.renderScale = Math.max(0.05, (this.renderScale || 1) * factor);
     this.autoQuality = true;
-    this.pixelCap = 1;
-    this.renderer.setPixelRatio(1);
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
-    if (this.bloom) this.bloom.enabled = false;
-    this.ui.toast("The frame rate dipped. <b>Graphics eased a little</b> so the game stays smooth.", "arcane");
+    this.applyResolution();
+    this.qualitySettle = 0.35;
+    if (!this.qualityToastShown) {
+      this.qualityToastShown = true;
+      this.ui.toast("The frame rate dipped. <b>Graphics eased a little</b> so the game stays smooth.", "arcane");
+    }
   }
 
   updateSun() {
@@ -2640,11 +2693,13 @@ export class Game {
     const out = [];
     for (const t of this.combatTargets()) {
       const to = t.pos.clone().sub(eye);
-      const dist = to.length();
+      const camDist = to.length();
+      // Range is measured from the mage, the same as the held lock and the cursor pick.
+      const dist = t.pos.distanceTo(this.player.pos);
       if (dist < 1 || dist > maxDist) continue;
       const dot = to.normalize().dot(fwd);
       // A wide foe counts when the crosshair rests on its flank, not only its centre.
-      const ratio = Math.min(0.85, t.radius / dist);
+      const ratio = Math.min(0.85, t.radius / Math.max(1, camDist));
       const slack = 1 - Math.sqrt(1 - ratio * ratio);
       if (dot < cone - slack) continue;
       // A solid object between the two of you hides the foe from the staff.
