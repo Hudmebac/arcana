@@ -88,23 +88,23 @@ class AudioEngine {
     const step = this.musicStep++;
     // A minor chords that sit well with the low forest drone.
     const chords = [
-      [110.0, 130.81, 164.81],   // A minor
-      [130.81, 164.81, 196.0],   // C major
-      [82.41, 98.0, 123.47],     // E minor
-      [110.0, 130.81, 164.81],   // A minor
+      [110.0, 220.0],   // A
+      [130.81, 261.63], // C
+      [82.41, 164.81],  // E
+      [110.0, 220.0],   // A
     ];
     if (step % 16 === 0) {
+      // Octave-only pad notes: no close low intervals, so no beating or buzz.
       const chord = chords[Math.floor(step / 16) % chords.length];
-      chord.forEach((f, i) => this.musicVoice(f, 7.6, 0.022 - i * 0.003));
+      chord.forEach((f, i) => this.musicVoice(f, 7.6, 0.03 - i * 0.01));
     }
     // Rest on a few steps so the melody stays light and unhurried.
     const inBar = step % 16;
     if (inBar === 4 || inBar === 12 || inBar === 15) return;
-    // A minor pentatonic in a low, gentle register.
+    // A minor pentatonic in a gentle register. Short notes do not overlap.
     const melody = [440.0, 523.25, 587.33, 523.25, 440.0, 392.0, 440.0, 523.25, 659.25, 587.33, 523.25, 440.0, 392.0, 440.0, 329.63, 440.0];
     const f = melody[inBar];
-    this.musicVoice(f, 1.8, 0.03);
-    if (inBar === 0 || inBar === 8) this.musicVoice(f / 2, 3.0, 0.018);
+    this.musicVoice(f, 0.42, 0.045);
   }
 
   now() { return this.ctx ? this.ctx.currentTime : 0; }
@@ -228,45 +228,52 @@ class AudioEngine {
     this.ambientKey = key;
     this.stopAmbience();
     const roots = {
-      forest: [110, 165, 220],
-      caverns: [98, 147, 196],
-      stormpeak: [123, 185, 246],
-      wastes: [87, 131, 174],
-      highlands: [131, 196, 262],
-      shadow: [82, 123, 164],
-      village: [131, 165, 196],
+      forest: 110,
+      caverns: 98,
+      stormpeak: 123,
+      wastes: 87,
+      highlands: 131,
+      shadow: 82,
+      village: 131,
     };
-    const freqs = roots[key] || roots.forest;
+    // One soft sine per region. A single tone has no beat, so it cannot buzz.
+    const f = roots[key] || roots.forest;
     const nodes = [];
-    freqs.forEach((f, i) => {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 700;
-      osc.type = i === 1 ? 'triangle' : 'sine';
-      osc.frequency.value = f;
-      osc.detune.value = (i - 1) * 4;
-      gain.gain.value = 0.012;
-      const lfo = this.ctx.createOscillator();
-      const lfoGain = this.ctx.createGain();
-      lfo.frequency.value = 0.05 + i * 0.017;
-      lfoGain.gain.value = 0.007;
-      lfo.connect(lfoGain);
-      lfoGain.connect(gain.gain);
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.sfxBus || this.master);
-      osc.start();
-      lfo.start();
-      nodes.push({ osc, gain, lfo });
-    });
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 600;
+    osc.type = 'sine';
+    osc.frequency.value = f;
+    gain.gain.value = 0.006;
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    lfo.frequency.value = 0.05;
+    lfoGain.gain.value = 0.003;
+    lfo.connect(lfoGain);
+    lfoGain.connect(gain.gain);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxBus || this.master);
+    osc.start();
+    lfo.start();
+    nodes.push({ osc, gain, lfo });
     this.amb = nodes;
 
     // A soft wind bed under the drone, so the forest never sounds empty.
-    const windBuf = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
+    const windLen = this.ctx.sampleRate * 2;
+    const windFade = Math.floor(this.ctx.sampleRate * 0.25);
+    const windBuf = this.ctx.createBuffer(1, windLen, this.ctx.sampleRate);
     const wd = windBuf.getChannelData(0);
-    for (let i = 0; i < wd.length; i++) wd[i] = (Math.random() * 2 - 1) * 0.5;
+    const raw = new Float32Array(windLen + windFade);
+    for (let i = 0; i < raw.length; i++) raw[i] = (Math.random() * 2 - 1) * 0.5;
+    // Crossfade the ends so the loop has no click.
+    for (let i = 0; i < windFade; i++) {
+      const k = i / windFade;
+      wd[i] = raw[i] * k + raw[windLen + i] * (1 - k);
+    }
+    for (let i = windFade; i < windLen; i++) wd[i] = raw[i];
     const wind = this.ctx.createBufferSource();
     wind.buffer = windBuf;
     wind.loop = true;
