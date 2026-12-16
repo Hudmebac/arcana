@@ -1449,22 +1449,60 @@ export class World {
     // barrier
     const barrierGroup = new THREE.Group();
     g.add(barrierGroup);
-    const barrier = new THREE.Mesh(
-      new THREE.PlaneGeometry(26, 9.4),
-      new THREE.MeshBasicMaterial({ color: 0x9a6cff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
-    );
+    const barrierMat = new THREE.MeshBasicMaterial({ color: 0x9a6cff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const barrier = new THREE.Mesh(new THREE.PlaneGeometry(26, 9.4), barrierMat);
     barrier.position.set(0, 4.9, 0);
     barrierGroup.add(barrier);
+    const strandMat = new THREE.MeshBasicMaterial({ color: 0xd0b0ff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
     for (let i = 0; i < 9; i++) {
-      const strand = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.03, 0.03, 9.2, 4),
-        new THREE.MeshBasicMaterial({ color: 0xd0b0ff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }),
-      );
+      const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 9.2, 4), strandMat);
       strand.position.set((i / 8 - 0.5) * 24.4, 4.8, 0.05);
       barrierGroup.add(strand);
     }
     const bg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xa070ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.35 }));
     bg.position.set(0, 5, 0); bg.scale.set(30, 11, 1); barrierGroup.add(bg);
+
+    // The seal is a ring, not just the arch. Wrap the same violet curtain and
+    // strands round the whole sanctum so the boundary is seen on every side.
+    const arenaPlace = PLACES.arena;
+    const sealRingR = Math.hypot(x - arenaPlace.x, z - arenaPlace.z);
+    const ringBaseY = heightAt(arenaPlace.x, arenaPlace.z);
+    const sealRing = new THREE.Group();
+    sealRing.position.set(arenaPlace.x - x, ringBaseY - y, arenaPlace.z - z);
+    barrierGroup.add(sealRing);
+    const SEGS = 96;
+    const wallH = 9.2;
+    const ringPos = new Float32Array(SEGS * 18);
+    for (let i = 0; i < SEGS; i++) {
+      const a0 = (i / SEGS) * TAU, a1 = ((i + 1) / SEGS) * TAU;
+      const x0 = Math.cos(a0) * sealRingR, z0 = Math.sin(a0) * sealRingR;
+      const x1 = Math.cos(a1) * sealRingR, z1 = Math.sin(a1) * sealRingR;
+      const b0 = heightAt(arenaPlace.x + x0, arenaPlace.z + z0) - ringBaseY;
+      const b1 = heightAt(arenaPlace.x + x1, arenaPlace.z + z1) - ringBaseY;
+      const t0 = b0 + wallH, t1 = b1 + wallH;
+      ringPos.set([
+        x0, b0, z0, x1, b1, z1, x1, t1, z1,
+        x0, b0, z0, x1, t1, z1, x0, t0, z0,
+      ], i * 18);
+    }
+    const ringGeo = new THREE.BufferGeometry();
+    ringGeo.setAttribute("position", new THREE.BufferAttribute(ringPos, 3));
+    sealRing.add(new THREE.Mesh(ringGeo, barrierMat));
+    const strandCount = Math.round((TAU * sealRingR) / 2.9);
+    const ringStrands = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 4), strandMat, strandCount);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < strandCount; i++) {
+      const a = (i / strandCount) * TAU;
+      const sx = Math.cos(a) * sealRingR, sz = Math.sin(a) * sealRingR;
+      const base = heightAt(arenaPlace.x + sx, arenaPlace.z + sz) - ringBaseY;
+      dummy.position.set(sx, base + (wallH - 0.2) / 2, sz);
+      dummy.scale.set(1, wallH - 0.2, 1);
+      dummy.updateMatrix();
+      ringStrands.setMatrixAt(i, dummy.matrix);
+    }
+    ringStrands.instanceMatrix.needsUpdate = true;
+    ringStrands.frustumCulled = false;
+    sealRing.add(ringStrands);
     this.gateGroup = g;
     this.gateBarrier = barrierGroup;
     this.gateBarrierPanel = barrier;
