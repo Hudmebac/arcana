@@ -92,6 +92,19 @@ export class UI {
       if (act === "close" || act === "closeScreens") { this.closeScreens(); this.emit("screenClose"); return; }
       this.emit(act, { ...el.dataset, el });
     });
+    document.addEventListener("input", (e) => {
+      const el = e.target && e.target.closest ? e.target.closest("[data-audio]") : null;
+      if (!el) return;
+      const value = Number(el.value) / 100;
+      const out = el.parentElement ? el.parentElement.querySelector(".volume-val") : null;
+      if (out) out.textContent = `${Math.round(value * 100)}%`;
+      this.emit("audioVolume", { kind: el.dataset.audio, value });
+    });
+    document.addEventListener("change", (e) => {
+      const el = e.target && e.target.closest ? e.target.closest("[data-audio]") : null;
+      if (!el) return;
+      this.emit("audioCommit", { kind: el.dataset.audio });
+    });
   }
 
   /* ---------------- HUD ---------------- */
@@ -1459,6 +1472,24 @@ export class UI {
             <button class="chip ${!state.comfort?.soft ? "on" : ""}" data-act="comfort" data-key="soft" data-value="0">Full glow</button>
           </div>
         </div>
+
+        <div class="field" style="margin-top:22px">
+          <div class="field-label">Sound</div>
+          <div class="chips" style="margin-top:8px">
+            <button class="chip ${!state.muted ? "on" : ""}" data-act="toggleMute">Sound on</button>
+            <button class="chip ${state.muted ? "on" : ""}" data-act="toggleMute">Sound off</button>
+          </div>
+          <div class="volume-row">
+            <label for="vol-music">Music</label>
+            <input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round((state.music ?? 0.55) * 100)}" data-audio="music" aria-label="Music volume" />
+            <span class="volume-val">${Math.round((state.music ?? 0.55) * 100)}%</span>
+          </div>
+          <div class="volume-row">
+            <label for="vol-sfx">Effects</label>
+            <input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round((state.sfx ?? 1) * 100)}" data-audio="sfx" aria-label="Effects volume" />
+            <span class="volume-val">${Math.round((state.sfx ?? 1) * 100)}%</span>
+          </div>
+        </div>
         </div>
         <div class="pause-col">
         <div class="field-label">Loadout</div>
@@ -1488,7 +1519,6 @@ export class UI {
           <button class="btn primary" data-act="resume">Resume</button>
           <button class="btn small" data-act="journeys">Journeys</button>
           <button class="btn small" data-act="saveGame">Save journey</button>
-          <button class="btn small" data-act="toggleMute">${state.muted ? "Sound off" : "Sound on"}</button>
           <button class="btn small ghost" data-act="quitToTitle" style="margin-left:auto">Return to title</button>
         </div>
       </div>

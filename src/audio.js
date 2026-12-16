@@ -4,10 +4,16 @@ class AudioEngine {
     this.ctx = null;
     this.master = null;
     this.muted = false;
+    this.musicVol = 0.55;
+    this.sfxVol = 1;
     this.amb = null;
     this.wind = null;
     this.ambientKey = null;
     this.last = {};
+    this.musicBus = null;
+    this.sfxBus = null;
+    this.musicTimer = null;
+    this.musicStep = 0;
   }
 
   ensure() {
@@ -21,12 +27,79 @@ class AudioEngine {
     this.master = this.ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 0.55;
     this.master.connect(this.ctx.destination);
+    // Effects and music have their own gain, so one can be turned down alone.
+    this.sfxBus = this.ctx.createGain();
+    this.sfxBus.gain.value = this.sfxVol;
+    this.sfxBus.connect(this.master);
+    this.musicBus = this.ctx.createGain();
+    this.musicBus.gain.value = this.musicVol;
+    this.musicBus.connect(this.master);
     return true;
   }
 
   setMuted(m) {
     this.muted = m;
     if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.55, this.ctx.currentTime, 0.05);
+  }
+
+  setMusicVolume(v) {
+    this.musicVol = Math.max(0, Math.min(1, Number(v) || 0));
+    if (this.musicBus) this.musicBus.gain.setTargetAtTime(this.musicVol, this.ctx.currentTime, 0.08);
+  }
+
+  setSfxVolume(v) {
+    this.sfxVol = Math.max(0, Math.min(1, Number(v) || 0));
+    if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.sfxVol, this.ctx.currentTime, 0.08);
+  }
+
+  /* A soft, slow music bed: a warm pad that changes chord every few seconds
+     with a sparse music-box line over it. All made from plain oscillators. */
+  startMusic() {
+    if (!this.ctx || this.musicTimer) return;
+    this.musicStep = 0;
+    this.musicTimer = setInterval(() => this.scheduleMusic(), 470);
+  }
+
+  musicVoice(freq, dur, vol, type = "sine", filterFreq = 1400) {
+    if (!this.ctx || !this.musicBus) return;
+    const t = this.ctx.currentTime + 0.02;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    filter.type = "lowpass";
+    filter.frequency.value = filterFreq;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(vol, t + Math.min(0.12, dur * 0.25));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.musicBus);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+
+  scheduleMusic() {
+    if (!this.ctx || this.ctx.state !== "running" || this.muted || this.musicVol <= 0) return;
+    const step = this.musicStep++;
+    const chords = [
+      [130.81, 164.81, 196.0],   // C major
+      [110.0, 130.81, 164.81],   // A minor
+      [87.31, 110.0, 130.81],    // F major
+      [98.0, 123.47, 146.83],    // G major
+    ];
+    if (step % 16 === 0) {
+      const chord = chords[Math.floor(step / 16) % chords.length];
+      chord.forEach((f, i) => this.musicVoice(f, 7.2, 0.03 - i * 0.004, "sine", 650));
+    }
+    // Rest on a few steps so the melody stays light and unhurried.
+    const inBar = step % 16;
+    if (inBar === 4 || inBar === 12 || inBar === 15) return;
+    const melody = [523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 880.0, 783.99, 523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 440.0];
+    const f = melody[inBar];
+    this.musicVoice(f, 1.5, 0.045, "triangle", 1500);
+    if (inBar === 0 || inBar === 8) this.musicVoice(f / 2, 2.6, 0.028, "sine", 900);
   }
 
   now() { return this.ctx ? this.ctx.currentTime : 0; }
@@ -58,7 +131,7 @@ class AudioEngine {
       node = f;
     }
     node.connect(gain);
-    gain.connect(this.master);
+    gain.connect(this.sfxBus || this.master);
     osc.start(t);
     osc.stop(t + dur + 0.03);
   }
@@ -79,7 +152,7 @@ class AudioEngine {
     gain.gain.value = vol;
     src.connect(f);
     f.connect(gain);
-    gain.connect(this.master);
+    gain.connect(this.sfxBus || this.master);
     src.start(t);
   }
 
@@ -145,6 +218,7 @@ class AudioEngine {
 
   ambience(key) {
     if (!this.ensure()) return;
+    this.startMusic();
     if (this.ambientKey === key) return;
     this.ambientKey = key;
     this.stopAmbience();
@@ -177,7 +251,7 @@ class AudioEngine {
       lfoGain.connect(gain.gain);
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(this.master);
+      gain.connect(this.sfxBus || this.master);
       osc.start();
       lfo.start();
       nodes.push({ osc, gain, lfo });
@@ -199,7 +273,7 @@ class AudioEngine {
     wg.gain.value = 0.018;
     wind.connect(wf);
     wf.connect(wg);
-    wg.connect(this.master);
+    wg.connect(this.sfxBus || this.master);
     wind.start();
     this.wind = { wind, wg };
   }

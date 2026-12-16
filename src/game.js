@@ -83,6 +83,8 @@ function freshState(look) {
     bestiary: ["blightling", "hound", "wisp"],
     lore: ["guardians", "arcana", "whispering", "corruption"],
     muted: false,
+    music: 0.55,
+    sfx: 1,
     bag: [{ id: "bandage", n: 2 }, { id: "ration", n: 1 }],
     bagSlots: BAG.base,
     bagUpgrades: 0,
@@ -950,6 +952,8 @@ export class Game {
     this.ui.on("comfort", ({ key, value }) => this.setComfort(key, key === "look" ? value : value === "1"));
     this.ui.on("bless", ({ kind }) => this.bless(kind));
     this.ui.on("toggleMute", () => this.toggleMute());
+    this.ui.on("audioVolume", ({ kind, value }) => this.setAudioVolume(kind, value));
+    this.ui.on("audioCommit", () => { this.save(); this.audio.ui(); });
     this.ui.on("quitToTitle", () => this.quitToTitle());
     this.ui.on("loadoutChange", (loadout) => this.setLoadout(loadout));
     this.ui.on("journeys", () => this.openJournal());
@@ -1043,6 +1047,8 @@ export class Game {
     this.updateQuest();
     this.updateVitals(true);
     this.audio.setMuted(!!this.state.muted);
+    this.audio.setMusicVolume(this.state.music ?? 0.55);
+    this.audio.setSfxVolume(this.state.sfx ?? 1);
     this.audio.ambience("forest");
     this.save();
     if (isNew) {
@@ -1638,6 +1644,17 @@ export class Game {
     if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
   }
 
+  setAudioVolume(kind, value) {
+    const v = Math.max(0, Math.min(1, Number(value) || 0));
+    if (kind === "music") {
+      this.state.music = v;
+      this.audio.setMusicVolume(v);
+    } else {
+      this.state.sfx = v;
+      this.audio.setSfxVolume(v);
+    }
+  }
+
   quitToTitle() {
     this.save();
     window.location.reload();
@@ -1673,6 +1690,8 @@ export class Game {
       regionsOpened: OUTER_REGIONS.filter((id) => this.state.regions?.[id]).length,
       journeysDone: JOURNEYS.filter((j) => this.state.journeys?.[j.id]?.done).length,
       muted: this.state.muted,
+      music: this.state.music ?? 0.55,
+      sfx: this.state.sfx ?? 1,
       flowers: this.state.blooms,
     };
   }
