@@ -184,6 +184,13 @@ export const REGIONS = {
 // The regions beyond the forest, in the order the story points to them.
 export const OUTER_REGIONS = ["marsh", "ember", "caverns", "shore", "starfall", "frost", "sunken", "citadel", "zenith"];
 
+// Radius of a locked land's seal ring. It sits a little behind its ward gate,
+// or on the land edge where the gate stands outside the land.
+export function regionSealRadius(def) {
+  const gateD = Math.hypot(def.ward.x - def.center.x, def.ward.z - def.center.z);
+  return Math.min(def.radius, gateD) - 0.9;
+}
+
 // Food and bandages rise with the land they are used in. A cloth that saves
 // you in the forest is a scratch in the Zenith, so the same bandage mends
 // more the deeper the road goes. The scale follows the level a land asks for:

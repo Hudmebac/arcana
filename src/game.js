@@ -8,7 +8,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import {
   SAVE_KEY, SAVE_BACKUP_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
   ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
-  OUTER_REGIONS, JOURNEYS, SIGILS, ITEMS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary, healScale,
+  OUTER_REGIONS, regionSealRadius, JOURNEYS, SIGILS, ITEMS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary, healScale,
   journeyReward, journeyBonus,
   DIFFICULTY, TRIALS, MATERIALS, NODE_KINDS, RECIPES, CONTRACTS, SUBBOSSES, ENEMY_DROPS, ENEMY_DAMAGE,
 } from "./data.js";
@@ -2344,8 +2344,7 @@ export class Game {
       if (s.regions[id]) continue;
       const def = REGIONS[id];
       if (!def || !def.ward) continue;
-      const gateD = dist2(def.ward.x, def.ward.z, def.center.x, def.center.z);
-      const sealR = Math.min(def.radius, gateD) - 0.9;
+      const sealR = regionSealRadius(def);
       const dx = p.pos.x - def.center.x;
       const dz = p.pos.z - def.center.z;
       const d = Math.hypot(dx, dz);

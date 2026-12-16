@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { glowTexture, createBrazier } from "./characters.js";
 import { groundTexture, groundBumpTexture, cloudTexture, stoneTexture, waterTexture, waterBumpTexture, waterfallTexture, foamTexture, ashTexture, marshTexture, crystalTexture, tiled } from "./textures.js";
-import { REGIONS, OUTER_REGIONS, SHOPS, CHESTS, GATHER, NODE_KINDS } from "./data.js";
+import { REGIONS, OUTER_REGIONS, regionSealRadius, SHOPS, CHESTS, GATHER, NODE_KINDS } from "./data.js";
 
 const TAU = Math.PI * 2;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -20,6 +20,47 @@ function put(parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 
   m.castShadow = true;
   parent.add(m);
   return m;
+}
+
+// A round energy wall that follows the ground all the way round. It marks
+// the sanctum seal and every locked outer land, so a wall that pushes the
+// player back is always something the player can see.
+function sealRingWall(center, radius, height, curtainMat, strandColor, segments = 96, radiusZ = radius, strandSpacing = 2.9) {
+  const baseY = heightAt(center.x, center.z);
+  const ring = new THREE.Group();
+  ring.position.set(center.x, baseY, center.z);
+  const pos = new Float32Array(segments * 18);
+  for (let i = 0; i < segments; i++) {
+    const a0 = (i / segments) * TAU, a1 = ((i + 1) / segments) * TAU;
+    const x0 = Math.cos(a0) * radius, z0 = Math.sin(a0) * radiusZ;
+    const x1 = Math.cos(a1) * radius, z1 = Math.sin(a1) * radiusZ;
+    const b0 = heightAt(center.x + x0, center.z + z0) - baseY - 0.5;
+    const b1 = heightAt(center.x + x1, center.z + z1) - baseY - 0.5;
+    const t0 = b0 + height + 0.5, t1 = b1 + height + 0.5;
+    pos.set([
+      x0, b0, z0, x1, b1, z1, x1, t1, z1,
+      x0, b0, z0, x1, t1, z1, x0, t0, z0,
+    ], i * 18);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  ring.add(new THREE.Mesh(geo, curtainMat));
+  const strandMat = new THREE.MeshBasicMaterial({ color: strandColor, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
+  const count = Math.max(1, Math.round((TAU * Math.sqrt((radius * radius + radiusZ * radiusZ) / 2)) / strandSpacing));
+  const strands = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 4), strandMat, count);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * TAU;
+    const sx = Math.cos(a) * radius, sz = Math.sin(a) * radiusZ;
+    const base = heightAt(center.x + sx, center.z + sz) - baseY;
+    dummy.position.set(sx, base + height / 2, sz);
+    dummy.scale.set(1, height - 0.2, 1);
+    dummy.updateMatrix();
+    strands.setMatrixAt(i, dummy.matrix);
+  }
+  strands.instanceMatrix.needsUpdate = true;
+  ring.add(strands);
+  return ring;
 }
 
 function segmentDistance3(p, a, b) {
@@ -345,6 +386,7 @@ export class World {
     this.buildRegionProps();
     this.buildRegionHazards();
     this.buildRegionGates();
+    this.buildWorldEdge();
     this.buildTradingPosts();
     this.buildChests();
     this.buildGatherNodes();
@@ -1466,43 +1508,9 @@ export class World {
     // strands round the whole sanctum so the boundary is seen on every side.
     const arenaPlace = PLACES.arena;
     const sealRingR = Math.hypot(x - arenaPlace.x, z - arenaPlace.z);
-    const ringBaseY = heightAt(arenaPlace.x, arenaPlace.z);
-    const sealRing = new THREE.Group();
-    sealRing.position.set(arenaPlace.x - x, ringBaseY - y, arenaPlace.z - z);
+    const sealRing = sealRingWall(arenaPlace, sealRingR, 9.2, barrierMat, 0xd0b0ff, 96);
+    sealRing.position.set(arenaPlace.x - x, heightAt(arenaPlace.x, arenaPlace.z) - y, arenaPlace.z - z);
     barrierGroup.add(sealRing);
-    const SEGS = 96;
-    const wallH = 9.2;
-    const ringPos = new Float32Array(SEGS * 18);
-    for (let i = 0; i < SEGS; i++) {
-      const a0 = (i / SEGS) * TAU, a1 = ((i + 1) / SEGS) * TAU;
-      const x0 = Math.cos(a0) * sealRingR, z0 = Math.sin(a0) * sealRingR;
-      const x1 = Math.cos(a1) * sealRingR, z1 = Math.sin(a1) * sealRingR;
-      const b0 = heightAt(arenaPlace.x + x0, arenaPlace.z + z0) - ringBaseY;
-      const b1 = heightAt(arenaPlace.x + x1, arenaPlace.z + z1) - ringBaseY;
-      const t0 = b0 + wallH, t1 = b1 + wallH;
-      ringPos.set([
-        x0, b0, z0, x1, b1, z1, x1, t1, z1,
-        x0, b0, z0, x1, t1, z1, x0, t0, z0,
-      ], i * 18);
-    }
-    const ringGeo = new THREE.BufferGeometry();
-    ringGeo.setAttribute("position", new THREE.BufferAttribute(ringPos, 3));
-    sealRing.add(new THREE.Mesh(ringGeo, barrierMat));
-    const strandCount = Math.round((TAU * sealRingR) / 2.9);
-    const ringStrands = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 4), strandMat, strandCount);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < strandCount; i++) {
-      const a = (i / strandCount) * TAU;
-      const sx = Math.cos(a) * sealRingR, sz = Math.sin(a) * sealRingR;
-      const base = heightAt(arenaPlace.x + sx, arenaPlace.z + sz) - ringBaseY;
-      dummy.position.set(sx, base + (wallH - 0.2) / 2, sz);
-      dummy.scale.set(1, wallH - 0.2, 1);
-      dummy.updateMatrix();
-      ringStrands.setMatrixAt(i, dummy.matrix);
-    }
-    ringStrands.instanceMatrix.needsUpdate = true;
-    ringStrands.frustumCulled = false;
-    sealRing.add(ringStrands);
     this.gateGroup = g;
     this.gateBarrier = barrierGroup;
     this.gateBarrierPanel = barrier;
@@ -2797,7 +2805,10 @@ export class World {
       rune.position.set(0, 7.3, 0.8);
       g.add(rune);
 
-      this.regionGates[id] = { id, group: g, barrier, barrierMat, rune, open: false, pos: { x, z } };
+      const sealR = regionSealRadius(def);
+      const sealRing = sealRingWall(def.center, sealR, 6.6, barrierMat, 0xd8fff0, Math.max(80, Math.ceil((TAU * sealR) / 3.0)));
+      this.group.add(sealRing);
+      this.regionGates[id] = { id, group: g, barrier, barrierMat, rune, sealRing, open: false, pos: { x, z } };
       for (const s of [-1, 1]) {
         this.addCollider(x + Math.cos(rot) * 3.2 * s, z - Math.sin(rot) * 3.2 * s, 1.0);
       }
@@ -2810,6 +2821,17 @@ export class World {
         });
       }
     }
+  }
+
+  buildWorldEdge() {
+    // The outer clamp is the last wall the player can meet. Give it a visible
+    // mist curtain so the edge of the map is not an invisible stop.
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0x9fe8d0, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const rx = 296 * 0.995, rz = 298 * 0.995;
+    const edge = sealRingWall({ x: 0, z: -80 }, rx, 10, edgeMat, 0xd8fff0, Math.max(120, Math.ceil((TAU * 295) / 3.2)), rz, 4.5);
+    this.group.add(edge);
+    this.worldEdge = edge;
+    this.worldEdgeMat = edgeMat;
   }
 
   /* ---------- runtime ---------- */
@@ -3054,6 +3076,7 @@ export class World {
     if (!gate || gate.open) return false;
     gate.open = true;
     gate.barrier.visible = false;
+    gate.sealRing.visible = false;
     gate.rune.material.emissive.setHex(0x9fe8b0);
     gate.rune.material.color.setHex(0xe8fff0);
     return true;
@@ -3134,6 +3157,7 @@ export class World {
       if (!gt.open) gt.barrierMat.opacity = 0.15 + Math.sin(time * 2.1 + gt.pos.x * 0.07) * 0.06;
       gt.rune.rotation.z += dt * 0.55;
     }
+    if (this.worldEdgeMat) this.worldEdgeMat.opacity = 0.12 + Math.sin(time * 0.7) * 0.025;
 
     // Ember vents breathe in a slow, readable cycle: warn, erupt, rest.
     for (const v of this.emberVents) {
