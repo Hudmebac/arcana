@@ -2573,6 +2573,9 @@ export class World {
       g.add(coin);
 
       const keeper = createShopkeeper(keeperKind[shop.id] || "fox");
+      this.batchModel(keeper.group);
+      // Keep the keeper out of the scenery merge, so its limbs still move.
+      keeper.group.traverse((o) => { if (o.isMesh) o.userData.keep = true; });
       keeper.group.position.set(0, 0, -1.15);
       keeper.group.rotation.y = 0;
       g.add(keeper.group);
@@ -2903,6 +2906,50 @@ export class World {
     return set;
   }
 
+  /* Wildlife and shopkeepers are built from many tiny pieces. Bake the still
+     pieces under each moving group into one mesh per material, so heads, wings
+     and arms still move but cost one draw call per material instead of one per
+     piece. The pieces stay inside their own group, so animation still works. */
+  batchModel(root) {
+    const buckets = new Map();
+    root.traverse((child) => {
+      if (!child.isMesh) return;
+      if (child.isInstancedMesh || child.isSkinnedMesh) return;
+      if (child.userData.keep || child.userData.noMerge) return;
+      // A mesh with children (antler tines, for example) stays as their holder.
+      if (child.children.length) return;
+      const mat = child.material;
+      const geo = child.geometry;
+      const parent = child.parent;
+      if (!mat || Array.isArray(mat) || !geo || !parent) return;
+      const key = `${parent.uuid}|${mat.uuid}|${geo.index ? "i" : "n"}|${Object.keys(geo.attributes).sort().join(",")}|${child.castShadow ? 1 : 0}|${child.receiveShadow ? 1 : 0}`;
+      if (!buckets.has(key)) buckets.set(key, { parent, list: [] });
+      buckets.get(key).list.push(child);
+    });
+    let merged = 0;
+    for (const { parent, list } of buckets.values()) {
+      if (list.length < 2) continue;
+      const pieces = [];
+      for (const mesh of list) {
+        mesh.updateMatrix();
+        const piece = mesh.geometry.clone();
+        piece.applyMatrix4(mesh.matrix);
+        pieces.push(piece);
+      }
+      const geometry = mergeGeometries(pieces, false);
+      for (const piece of pieces) piece.dispose();
+      if (!geometry) continue;
+      const mesh = new THREE.Mesh(geometry, list[0].material);
+      mesh.castShadow = list[0].castShadow;
+      mesh.receiveShadow = list[0].receiveShadow;
+      mesh.matrixAutoUpdate = false;
+      for (const old of list) old.removeFromParent();
+      parent.add(mesh);
+      merged++;
+    }
+    return merged;
+  }
+
   /* Props that used to be pure decoration became real obstacles: if a solid
      thing stands on the ground and is wide enough to see, it now stops a walk.
      Flat decals, hanging tops and glowing effects are skipped. */
@@ -3068,6 +3115,7 @@ export class World {
       return false;
     };
     const add = (model, x, z, y, face = rand() * TAU) => {
+      this.batchModel(model.group);
       model.group.position.set(x, y, z);
       model.group.rotation.y = face;
       model.group.traverse((o) => { if (o.isMesh) o.castShadow = false; });
@@ -3156,6 +3204,7 @@ export class World {
       const x = WATER.lake.x + Math.cos(a) * r;
       const z = WATER.lake.z + Math.sin(a) * r;
       const fish = createFish(pick([0x8fd8e8, 0xe8b060, 0x9ad8b0]), 0.7 + rand() * 0.6);
+      this.batchModel(fish.group);
       fish.group.position.set(x, 0.14 + rand() * 0.18, z);
       fish.group.rotation.y = rand() * TAU;
       fish.group.traverse((o) => { if (o.isMesh) o.castShadow = false; });
