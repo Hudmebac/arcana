@@ -1,6 +1,7 @@
 // Guardians of Arcana — content: elements, fusions, hero options, story, bestiary.
 
 export const SAVE_KEY = "guardians-of-arcana-v2";
+export const SAVE_BACKUP_KEY = "guardians-of-arcana-v2-backup";
 
 export const ELEMENT_ORDER = ["fire", "storm", "water", "earth", "light", "shadow"];
 

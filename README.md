@@ -31,7 +31,9 @@ bun build src/main.js --target browser --outdir dist
 | Right mouse drag | Turn |
 | Left + right mouse | Run |
 | `Shift` | Sprint |
+| `T` | Keep sprint on or off |
 | `Space` | Dodge |
+| `Q` | Put the view back behind the mage |
 | `1` / `2` | Cast the element in that slot |
 | `F` | Cast the fusion of both slots |
 | Click a foe (LMB, RMB or middle mouse) | Lock on to that foe; click it again to release |
@@ -43,7 +45,7 @@ bun build src/main.js --target browser --outdir dist
 | `B` | Open the bag |
 | `3` `4` `5` | Use the potion, food or bandage on that quick key |
 | `R` | Quick heal with a bandage or food |
-| `P` or `Esc` | Pause |
+| `P` or `Esc` | Pause or resume |
 
 ## What is in the game
 
@@ -142,7 +144,7 @@ Thirty chests are hidden across the nine lands, three to a land. Walk close and 
 
 Dodge into an attack and the hit is cancelled. That is a **Riposte**: for three seconds your casts strike 40% harder, and a gold pip appears beside the HUD. Point the mouse at a foe to see a soft bracket, click it to lock on, and click it again to release. `Tab` walks your foes in view order. The lock bracket shows the target's health and stays through a tree or rock for a moment.
 
-Lock-on needs a clear view. A tree, boulder, trader stall or wall between you and a foe blocks the pick, and a held lock drops when the foe steps out of sight. Thin posts and reeds do not count.
+Lock-on needs a clear view. A tree, boulder, trader stall or wall between you and a foe blocks the pick, and a held lock drops when the foe steps out of sight. Thin posts and reeds do not count. The Farsight sigil adds 15 m to the lock-on range for the mouse, the soft bracket and `Tab`.
 
 ### A Guardian, not a monster
 
@@ -155,6 +157,8 @@ Terragorn, Guardian of Earth, fights you from inside a bad dream. You break the 
 - Fast travel: open the map, then jump to the ward or the trader of any region you have opened.
 - The pause menu is two columns: the road and the controls on the left, the loadout, training, sigils, comfort and blessings on the right.
 - The save keeps your last spot, so **Continue** puts you back there, not at the shrine. It saves quietly while you walk, so closing the tab keeps your place.
+- A second copy of the save is kept. If the main copy cannot be read, the game restores it from the copy. **New Journey** asks before it replaces an old save, and the game warns you if the browser blocks saving.
+- Menus work from the keyboard: `Tab` moves through the controls, `Enter` or `Space` presses one, and `P` or `Esc` resumes from pause.
 - Shrines that heal you and clear burns, and take crystal offerings for +8 health or +8 mana, five times each.
 - Nine lands, ten trading posts and thirty treasure chests.
 - Nine regional quest lines: twenty-seven steps, nine bounty elites and four keepers.

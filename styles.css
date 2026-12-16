@@ -620,6 +620,7 @@ canvas { display: block; }
 }
 .btn:hover::after { left: 120%; }
 .btn:focus-visible { outline: 1px solid var(--gold-bright); outline-offset: 3px; }
+#screens button:focus-visible, #screens input:focus-visible { outline: 1px solid var(--gold-bright); outline-offset: 3px; }
 .btn:hover { border-color: var(--gold-bright); color: var(--gold-bright); box-shadow: 0 0 28px rgba(230, 201, 143, 0.2); }
 .btn.primary {
   background: linear-gradient(178deg, #f8ecc9, #dbbd83 62%, #c3a065);
@@ -1009,6 +1010,12 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
 .death-wrap h2 { font-family: var(--serif); font-size: 40px; font-weight: 400; margin: 16px 0 10px; }
 .death-wrap p { color: rgba(244, 236, 216, 0.5); font-size: 12px; line-height: 1.8; }
 
+/* start a new journey over an old save */
+.confirm-wrap { max-width: 580px; margin: 0 auto; padding: 26vh 5vw; text-align: center; }
+.confirm-wrap h2 { font-family: var(--serif); font-size: clamp(32px, 4vw, 44px); font-weight: 400; margin: 16px 0 12px; color: var(--cream); }
+.confirm-wrap p { color: rgba(244, 236, 216, 0.6); font-size: 12.5px; line-height: 1.8; }
+.confirm-wrap p b { color: var(--gold-bright); font-weight: 400; }
+
 /* scrollbars */
 .screen::-webkit-scrollbar { width: 6px; }
 .screen::-webkit-scrollbar-thumb { background: rgba(230, 201, 143, 0.2); border-radius: 6px; }
@@ -1088,6 +1095,7 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
   .title-actions { margin-top: 16px; }
   .title-foot { display: none; }
   .death-wrap { padding: 8vh 5vw 6vh; }
+  .confirm-wrap { padding: 12vh 5vw 6vh; }
 }
   .title-foot { display: none; }
 }

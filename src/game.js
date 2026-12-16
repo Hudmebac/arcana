@@ -6,7 +6,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import {
-  SAVE_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
+  SAVE_KEY, SAVE_BACKUP_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
   ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
   OUTER_REGIONS, JOURNEYS, SIGILS, ITEMS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary, healScale,
   journeyReward, journeyBonus,
@@ -117,7 +117,8 @@ export class Game {
     this.enemies = [];
     this.keys = new Set();
     this.pointerLocked = false;
-    this.mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    this.mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, overUi: false };
+    this.saveWarned = false;
     this.hover = null;
     this.hoverNode = null;
     this.hoverTarget = null;
@@ -207,10 +208,9 @@ export class Game {
   }
 
   /* ---------------- boot ---------------- */
-  loadSave() {
+  parseSave(raw) {
+    if (!raw) return null;
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return null;
       const data = JSON.parse(raw);
       if (!data || data.version !== 2 || !data.look) return null;
       const base = freshState({ ...defaultLook(), ...data.look });
@@ -220,8 +220,32 @@ export class Game {
     }
   }
 
-  save() {
-    if (!this.state) return;
+  loadSave() {
+    let raw = null;
+    try {
+      raw = localStorage.getItem(SAVE_KEY);
+    } catch {
+      return null;
+    }
+    const main = this.parseSave(raw);
+    if (main) return main;
+    // The main copy is missing or damaged. Fall back to the backup copy and
+    // put it back in the main slot so the next save is whole again.
+    let backupRaw = null;
+    try {
+      backupRaw = localStorage.getItem(SAVE_BACKUP_KEY);
+    } catch { /* storage blocked */ }
+    const backup = this.parseSave(backupRaw);
+    if (!backup) return null;
+    this.recoveredFromBackup = true;
+    try {
+      localStorage.setItem(SAVE_KEY, backupRaw);
+    } catch { /* the backup still works for this session */ }
+    return backup;
+  }
+
+  save(announceFailure = false) {
+    if (!this.state) return false;
     this.state.look = { ...this.look };
     // Remember the ground under the player's feet, so Continue puts you back
     // where you stopped. Only a live session counts: the title and customize
@@ -237,10 +261,24 @@ export class Game {
     // Gear adds to the max stats at runtime; the save keeps the base numbers.
     this.state.maxHp = this.player.maxHp - (this.gearMods?.maxHp || 0);
     this.state.maxMana = this.player.maxMana - (this.gearMods?.maxMana || 0);
+    const payload = JSON.stringify({ ...this.state, savedAt: Date.now() });
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ ...this.state, savedAt: Date.now() }));
-      this.saved = { ...this.state };
-    } catch { /* storage full or blocked */ }
+      localStorage.setItem(SAVE_KEY, payload);
+    } catch {
+      // Never pretend a failed write worked. Say so once, or on every manual try.
+      if (announceFailure || !this.saveWarned) {
+        this.saveWarned = true;
+        this.ui.toast("Your journey could not be saved. This browser is blocking site storage.", "warn");
+      }
+      return false;
+    }
+    this.saved = { ...this.state };
+    this.saveWarned = false;
+    // Keep a second copy, so one damaged entry does not lose the journey.
+    try {
+      localStorage.setItem(SAVE_BACKUP_KEY, payload);
+    } catch { /* the main copy is safe */ }
+    return true;
   }
 
   // A quiet autosave while you walk. No toast, no sound. It only writes when
@@ -823,7 +861,8 @@ export class Game {
 
   /* ---------------- interface wiring ---------------- */
   bindUI() {
-    this.ui.on("newGame", () => this.newGame());
+    this.ui.on("newGame", () => this.requestNewGame());
+    this.ui.on("confirmNewGame", () => this.newGame());
     this.ui.on("backToTitle", () => this.showTitleScene());
     this.ui.on("continueGame", () => this.continueGame());
     this.ui.on("beginGame", () => this.beginGame());
@@ -839,7 +878,9 @@ export class Game {
     this.ui.on("pause", () => { if (this.mode === "play") this.pause(); });
     this.ui.on("resume", () => this.resume());
     this.ui.on("screenClose", () => this.closeOverlay());
-    this.ui.on("saveGame", () => { this.save(); this.ui.toast("Journey saved."); });
+    this.ui.on("saveGame", () => {
+      if (this.save(true)) this.ui.toast("Journey saved.");
+    });
     this.ui.on("difficulty", ({ id }) => {
       if (this.mode === "customize") this.difficultyDraft = id;
       else this.setDifficulty(id);
@@ -872,6 +913,15 @@ export class Game {
     this.ui.on("craftOpen", () => this.openCraft());
     this.ui.on("claimContract", ({ id }) => this.claimContract(id));
     this.ui.on("trackContract", ({ id }) => this.trackContract(id));
+  }
+
+  // Starting over replaces the saved journey, so ask first when one exists.
+  requestNewGame() {
+    if (this.saved && this.mode === "title") {
+      this.ui.showNewGameConfirm(this.saved.look?.name || "Aster", this.savedPlaceName());
+      return;
+    }
+    this.newGame();
   }
 
   newGame() {
@@ -908,6 +958,8 @@ export class Game {
   }
 
   startJourney(isNew) {
+    const recovered = this.recoveredFromBackup;
+    this.recoveredFromBackup = false;
     this.ui.hideTitle();
     this.ui.closeScreens();
     this.mode = "play";
@@ -936,6 +988,7 @@ export class Game {
       this.ui.toast(this.resumed
         ? `Welcome back, <b>${this.look.name}</b>. You stand where you left off.`
         : `Welcome back, <b>${this.look.name}</b>. The forest kept your place.`, "arcane");
+      if (recovered) this.ui.toast("The main save could not be read. <b>Your backup copy was restored.</b>", "warn");
       this.requestLock();
     }
   }
@@ -1104,10 +1157,12 @@ export class Game {
         this.lockFailed = null;
         this.lockRetries = 0;
         this.lockHintShown = false;
+        this.mouse.overUi = false;
         return;
       }
       this.keys.clear();
       this.click = null;
+      this.mouse.overUi = true;
       if (!was || this.mode !== "play") return;
       // Chrome can swallow the Esc key press while the mouse is captured, so a
       // release that is not part of a mouse press is the player pausing. A
@@ -1127,6 +1182,7 @@ export class Game {
     document.addEventListener("mousemove", (e) => {
       this.mouse.x = e.clientX;
       this.mouse.y = e.clientY;
+      if (!this.pointerLocked) this.mouse.overUi = e.target !== this.canvas;
       if (this.click) this.click.moved += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0);
       if (this.mode !== "play") return;
       if (this.pointerLocked) {
@@ -1181,6 +1237,9 @@ export class Game {
       if (!c.chord && c.moved < 10 && performance.now() - c.t < 450 && this.mode === "play") {
         this.onWorldClick(c);
       }
+    });
+    this.canvas.addEventListener("mouseleave", () => {
+      if (!this.pointerLocked) this.mouse.overUi = true;
     });
     this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     this.canvas.addEventListener("wheel", (e) => {
@@ -1270,7 +1329,6 @@ export class Game {
   }
 
   onKeyDown(e) {
-    if (e.code === "Tab") e.preventDefault();
     if (this.ui.dialogueOpen) {
       // One press, one sentence. A held key repeats many times a second and
       // would otherwise race through the whole conversation.
@@ -1284,14 +1342,21 @@ export class Game {
       }
       return;
     }
-    if (e.code === "Escape") {
-      if (this.ui.currentScreen === "pause") { this.resume(); return; }
-      if (["codex", "map", "journal", "bag", "shop"].includes(this.ui.currentScreen)) { this.closeOverlay(); return; }
-      if (!this.ui.currentScreen && this.mode === "play") this.pause();
+    if (this.ui.currentScreen) {
+      const screen = this.ui.currentScreen;
+      if (e.repeat && (e.code === "Escape" || e.code === "KeyP")) return;
+      if (e.code === "Escape") {
+        if (screen === "pause") { this.resume(); return; }
+        if (screen === "confirm-new") { this.showTitleScene(); return; }
+        if (["codex", "map", "journal", "bag", "shop", "craft"].includes(screen)) { this.closeOverlay(); return; }
+        return;
+      }
+      if (e.code === "KeyP" && !e.repeat && screen === "pause") { this.resume(); return; }
+      // Tab, Space and Enter belong to the open menu, not to the game.
       return;
     }
-    if (this.ui.currentScreen) return;
     if (this.mode !== "play") return;
+    if (e.code === "Tab") e.preventDefault();
 
     if (["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "ShiftRight"].includes(e.code)) this.keys.add(e.code);
     // A held key must not fire, dodge or eat a bandage again and again: each
@@ -2424,9 +2489,11 @@ export class Game {
   updateLockOnUi() {
     const playing = this.mode === "play";
     const lock = playing ? this.getLockTarget() : null;
-    this.hoverTarget = playing && !lock ? this.aimTarget() : null;
+    // The centre reticle answers to the crosshair, not to a free cursor far away.
+    const center = playing && !lock ? this.targetCandidates(0.985)[0] || null : null;
+    this.hoverTarget = playing && !lock ? (this.pointerLocked ? center : this.aimTarget()) : null;
     this.ui.reticleEl.classList.toggle("lock", !!lock);
-    this.ui.reticleEl.classList.toggle("hot", !lock && !!this.hoverTarget);
+    this.ui.reticleEl.classList.toggle("hot", !lock && !!center);
     this.ui.reticleEl.classList.toggle("show", playing);
     const shown = lock || this.hoverTarget;
     if (!shown) { this.ui.setLockOn(null); return; }
@@ -2566,7 +2633,7 @@ export class Game {
 
   // Foes in front of the staff, ranked by how near they sit to the crosshair
   // rather than by raw distance — you lock what you are looking at.
-  targetCandidates(cone = 0.55, maxDist = 34) {
+  targetCandidates(cone = 0.55, maxDist = this.lockRange()) {
     // Measured from the camera's view ray, so the crosshair, not the horizon, is the centre.
     const fwd = this.camera.getWorldDirection(V());
     const eye = this.camera.position;
@@ -2701,8 +2768,10 @@ export class Game {
   aimTarget() {
     if (this.mode !== "play") return null;
     if (this.pointerLocked) {
-      return this.targetCandidates(0.985, 34)[0] || null;
+      // Same range as a click and Tab, including the Farsight sigil.
+      return this.targetCandidates(0.985)[0] || null;
     }
+    if (this.mouse.overUi) return null;
     return this.screenTargetAt(this.mouse.x, this.mouse.y);
   }
 
@@ -4396,6 +4465,7 @@ export class Game {
   // mouse is captured. Only points close enough to use are offered.
   pickHover(options) {
     if (!options.length || !this.camera) return null;
+    if (!this.pointerLocked && this.mouse.overUi) return null;
     const mx = this.pointerLocked ? window.innerWidth / 2 : this.mouse.x;
     const my = this.pointerLocked ? window.innerHeight / 2 : this.mouse.y;
     const v = V();

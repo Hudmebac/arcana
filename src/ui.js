@@ -161,7 +161,11 @@ export class UI {
     };
   }
 
-  showHUD(on = true) { this.hudEl.classList.toggle("show", on); }
+  showHUD(on = true) {
+    this.hudEl.classList.toggle("show", on);
+    // Hidden HUD buttons must stay out of the tab order.
+    this.hudEl.inert = !on;
+  }
   showReticle(on) { this.reticleEl.classList.toggle("show", on); }
 
   setVitals(s) {
@@ -475,6 +479,8 @@ export class UI {
   }
 
   closeScreens() {
+    const active = document.activeElement;
+    if (active && this.root.contains(active)) active.blur();
     for (const s of this.root.querySelectorAll(".screen")) s.classList.remove("open");
     this.currentScreen = null;
     this.stopDialogue();
@@ -485,7 +491,14 @@ export class UI {
   showScreen(name) {
     for (const s of this.root.querySelectorAll(".screen")) s.classList.toggle("open", s.dataset.screen === name);
     this.currentScreen = name;
-    this.showHUD(name === "dialogue" || name === "restore" ? false : true);
+    this.showHUD(!(name === "dialogue" || name === "restore"));
+    // The HUD sits behind a menu. Keep its buttons out of the menu's tab order.
+    if (name) this.hudEl.inert = true;
+    if (!name || name === "title" || name === "dialogue") return;
+    const open = this.root.querySelector(`.screen[data-screen="${name}"]`);
+    if (!open) return;
+    const focus = open.querySelector("[data-autofocus]") || open.querySelector(".btn.primary:not([disabled])") || open.querySelector("button:not([disabled]), input");
+    if (focus) focus.focus({ preventScroll: true });
   }
 
   screen(name) { this.showScreen(name); }
@@ -533,6 +546,28 @@ export class UI {
     this.currentScreen = null;
   }
 
+  // Replacing an old journey is a choice, not an accident.
+  showNewGameConfirm(savedName, savedPlace) {
+    this.root.querySelectorAll('.screen[data-screen="confirm-new"]').forEach((n) => n.remove());
+    const el = document.createElement("section");
+    el.className = "screen dim";
+    el.dataset.screen = "confirm-new";
+    el.innerHTML = `
+      <div class="confirm-wrap">
+        <div class="kicker">Your saved journey</div>
+        <h2>Start a new journey?</h2>
+        <p><b>${escapeHtml(savedName || "Aster")}</b>'s journey waits in ${escapeHtml(savedPlace || "the shrine glade")}. A new journey replaces it. This cannot be undone.</p>
+        <div class="cinematic-actions">
+          <button class="btn primary" data-act="backToTitle" data-autofocus>Keep my journey</button>
+          <button class="btn ghost" data-act="confirmNewGame">Start a new journey</button>
+        </div>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("confirm-new");
+    this.showHUD(false);
+  }
+
   /* ---------------- customize ---------------- */
   showCustomize(look) {
     this.lookDraft = { ...look };
@@ -548,7 +583,7 @@ export class UI {
 
         <div class="field">
           <div class="field-label">Your name</div>
-          <input class="name-input" id="cust-name" maxlength="16" value="${escapeHtml(look.name)}" autocomplete="off" spellcheck="false" />
+          <input class="name-input" id="cust-name" maxlength="16" value="${escapeHtml(look.name)}" autocomplete="off" spellcheck="false" data-autofocus />
         </div>
 
         <div class="field">
@@ -1309,7 +1344,7 @@ export class UI {
             <div class="kicker">A moment to breathe</div>
             <h2 class="pause-title">Paused</h2>
           </div>
-          <button class="close-x" data-act="resume" aria-label="Resume">✕</button>
+          <button class="close-x" data-act="resume" aria-label="Resume" data-autofocus>✕</button>
         </div>
         <p class="pause-sub">${state.area || REGION.name} · ${state.name || "Aster"}, ${state.origin || "Shrine-Born"}.<br>Take your time. The forest is patient.</p>
 
@@ -1349,7 +1384,9 @@ export class UI {
         <div class="controls">
           <div class="control"><kbd>WASD</kbd> Walk</div>
           <div class="control"><kbd>Shift</kbd> Sprint</div>
+          <div class="control"><kbd>T</kbd> Keep sprint on / off</div>
           <div class="control"><kbd>Space</kbd> Dodge</div>
+          <div class="control"><kbd>Q</kbd> Recentre the view</div>
           <div class="control"><kbd>LMB</kbd> Look around</div>
           <div class="control"><kbd>RMB</kbd> Turn the mage</div>
           <div class="control"><kbd>LMB</kbd> + <kbd>RMB</kbd> Walk where you look</div>
@@ -1363,6 +1400,7 @@ export class UI {
           <div class="control"><kbd>E</kbd> Interact / cleanse</div>
           <div class="control"><kbd>B</kbd> Bag &nbsp; <kbd>R</kbd> Quick heal</div>
           <div class="control"><kbd>C</kbd> Codex &nbsp; <kbd>M</kbd> Map &nbsp; <kbd>J</kbd> Journeys</div>
+          <div class="control"><kbd>P</kbd> or <kbd>Esc</kbd> Pause / resume</div>
         </div>
 
         <div class="field" style="margin-top:22px">
