@@ -154,9 +154,12 @@ export class Game {
     this.ambT = 6;
     this.heartT = 0;
     this.difficultyDraft = "balanced";
-    // Render scale starts at full and eases down if a frame takes longer than
-    // the 60 fps budget. The post-processing buffers follow the same scale.
+    // Quality starts at full. If a frame takes longer than the 60 fps budget,
+    // the guard turns off MSAA, then sun shadows, then eases resolution to no
+    // less than 80%. Bloom is the last thing to go. Blur is never the first cut.
     this.renderScale = 1;
+    this.msaaOn = true;
+    this.shadowsOn = true;
     this.autoQuality = false;
     this.bloomOffForSpeed = false;
     this.qualityToastShown = false;
@@ -393,14 +396,28 @@ export class Game {
     if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
   }
 
-  // Full glow renders at up to the pixel cap; Soft graphics starts lower and
-  // turns off bloom and motes. The automatic scale rides on top of both.
+  // Full glow renders up to the pixel cap; Soft graphics stays at CSS pixels
+  // and turns off bloom, motes, MSAA and sun shadows. The automatic scale
+  // rides on top of both, never below 80% of the chosen base.
   graphicsPixelRatio() {
     const soft = this.comfort().soft;
     const base = soft
-      ? Math.min(1, window.devicePixelRatio || 1) * 0.75
+      ? Math.min(1, window.devicePixelRatio || 1)
       : Math.min(window.devicePixelRatio || 1, this.pixelCap || 1.35);
-    return Math.max(0.35, base * (this.renderScale || 1));
+    return base * Math.max(0.8, this.renderScale || 1);
+  }
+
+  setMsaa(on) {
+    const rt1 = this.composer && this.composer.renderTarget1;
+    const rt2 = this.composer && this.composer.renderTarget2;
+    if (!rt1 || !("samples" in rt1)) return;
+    const n = on ? 2 : 0;
+    if (rt1.samples === n && rt2.samples === n) return;
+    rt1.samples = n;
+    rt2.samples = n;
+    rt1.dispose();
+    rt2.dispose();
+    this.composer.setSize(window.innerWidth, window.innerHeight);
   }
 
   applyResolution() {
@@ -418,6 +435,8 @@ export class Game {
 
   applyGraphics() {
     const c = this.comfort();
+    this.setMsaa(this.msaaOn && !c.soft);
+    if (this.sun) this.sun.castShadow = this.shadowsOn && !c.soft;
     if (this.bloom) this.bloom.enabled = !c.soft && !this.bloomOffForSpeed;
     if (this.motes) this.motes.pts.visible = !c.soft;
     this.applyResolution();
@@ -1978,10 +1997,9 @@ export class Game {
     this.watchFrameRate(rawDt);
   }
 
-  /* Keep the frame budget under 60 fps. A slow window drops the render scale,
-     which is the cheapest big saving because it shrinks the scene, bloom and
-     grade buffers together. Bloom is turned off only if the floor is reached
-     and the frame is still slow. Fast machines stay at full quality. */
+  /* Keep the frame budget under 60 fps by easing the costly effects first and
+     the render scale last, with an 80% floor so the picture stays sharp. Fast
+     machines keep full quality. */
   watchFrameRate(rawDt) {
     if (!this.renderer || !this.composer || this.mode === "boot" || document.hidden) return;
     if (this.qualitySettle > 0) {
@@ -2002,31 +2020,49 @@ export class Game {
     // One isolated hitch in a second does not trigger an ease; a window with
     // repeated missed steps (about 59 fps or lower) does.
     if (avg <= 0.017) return;
-    const ratio = this.graphicsPixelRatio();
-    if (ratio <= 0.351) {
-      // The resolution floor is already in use. Drop bloom as the last ease.
-      if (!this.comfort().soft && this.bloom && this.bloom.enabled) {
-        this.bloomOffForSpeed = true;
-        this.autoQuality = true;
-        this.bloom.enabled = false;
-        if (!this.qualityToastShown) {
-          this.qualityToastShown = true;
-          this.ui.toast("The frame rate dipped. <b>Graphics eased a little</b> so the game stays smooth.", "arcane");
-        }
-      }
-      return;
-    }
-    // Scale by the square root of the frame-time gap: pixels are the main cost,
-    // and the margin keeps the next window from landing just under 60 fps.
-    const factor = clamp(Math.sqrt(0.015 / avg) * 0.9, 0.55, 0.94);
-    this.renderScale = Math.max(0.05, (this.renderScale || 1) * factor);
+    if (!this.easeGraphics(avg)) return;
     this.autoQuality = true;
-    this.applyResolution();
-    this.qualitySettle = 0.35;
     if (!this.qualityToastShown) {
       this.qualityToastShown = true;
       this.ui.toast("The frame rate dipped. <b>Graphics eased a little</b> so the game stays smooth.", "arcane");
     }
+  }
+
+  // Make the cheapest visible cut first. MSAA and shadow passes cost far more
+  // than their share, so they go before the picture loses any sharpness. The
+  // render scale stops at 80%, and bloom is dropped only after that floor.
+  easeGraphics(avg) {
+    const soft = this.comfort().soft;
+    if (this.msaaOn && !soft) {
+      this.msaaOn = false;
+      this.applyGraphics();
+      this.qualitySettle = 0.7;
+      return true;
+    }
+    if (this.shadowsOn && !soft) {
+      this.shadowsOn = false;
+      this.applyGraphics();
+      this.qualitySettle = 1;
+      return true;
+    }
+    const scale = this.renderScale || 1;
+    if (scale > 0.8001) {
+      // Scale by the square root of the frame-time gap, then clamp at 80%.
+      const factor = clamp(Math.sqrt(0.015 / avg) * 0.9, 0.55, 0.94);
+      this.renderScale = Math.max(0.8, scale * factor);
+      this.applyResolution();
+      this.qualitySettle = 0.5;
+      return true;
+    }
+    // Only drop bloom for a clearly slow window at the floor (~54 fps or
+    // lower), not for a window with a couple of stray missed frames.
+    if (!soft && avg > 0.0185 && this.bloom && this.bloom.enabled) {
+      this.bloomOffForSpeed = true;
+      this.bloom.enabled = false;
+      this.qualitySettle = 0.5;
+      return true;
+    }
+    return false;
   }
 
   updateSun() {

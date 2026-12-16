@@ -167,7 +167,7 @@ Terragorn, Guardian of Earth, fights you from inside a bad dream. You break the 
 - Ten sigils with two slots, and a riposte reward for a well-timed dodge.
 - Three difficulties, chosen when you make a mage and changeable in the pause menu: Story, Balanced and Brave.
 - A road ahead: the pause screen and the map name the next thing to do and the land it waits in.
-- Comfort settings in the pause menu: look speed, screen shake on or off, and soft graphics for slower laptops. If a frame takes longer than the 60 fps budget, the render scale eases down on its own, and bloom is turned off only if the floor is still slow.
+- Comfort settings in the pause menu: look speed, screen shake on or off, and soft graphics for slower laptops. If frames dip below 60 fps, the game turns off edge smoothing and sun shadows first, then lowers the render scale to a floor of 80%, and turns off bloom last.
 - Saves in `localStorage` under the key `guardians-of-arcana-v2`.
 - Procedural music and sound effects. No audio files.
 
