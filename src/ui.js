@@ -1473,7 +1473,9 @@ export class UI {
           </div>
         </div>
 
-        <div class="field" style="margin-top:22px">
+        </div>
+        <div class="pause-col">
+        <div class="field" style="margin-top:0">
           <div class="field-label">Sound</div>
           <div class="chips" style="margin-top:8px">
             <button class="chip ${!state.muted ? "on" : ""}" data-act="toggleMute">Sound on</button>
@@ -1490,8 +1492,6 @@ export class UI {
             <span class="volume-val">${Math.round((state.sfx ?? 1) * 100)}%</span>
           </div>
         </div>
-        </div>
-        <div class="pause-col">
         <div class="field-label">Loadout</div>
         ${rows}
         <div class="field-label" style="margin-top:22px">Attunement training</div>
