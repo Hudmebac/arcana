@@ -2,6 +2,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { glowTexture, createBrazier } from "./characters.js";
+import { createShopkeeper } from "./creatures.js";
+import { createButterfly, createFish, createBird, createRabbit, createDeer, createCrab, createFrog, createBat } from "./wildlife.js";
 import { groundTexture, groundBumpTexture, cloudTexture, stoneTexture, waterTexture, waterBumpTexture, waterfallTexture, foamTexture, ashTexture, marshTexture, crystalTexture, tiled } from "./textures.js";
 import { REGIONS, OUTER_REGIONS, regionSealRadius, WORLD_EDGE, worldEdgeRadius, SHOPS, CHESTS, GATHER, NODE_KINDS } from "./data.js";
 
@@ -364,6 +366,7 @@ export class World {
     this.shopPosts = {};
     this.nodes = [];
     this.zenithMotes = [];
+    this.wildlife = [];
     this.time = 0;
     // One clock shared by the grass and fern shaders, so the wind moves as one.
     this.windTime = { value: 0 };
@@ -398,6 +401,7 @@ export class World {
     this.buildGatherNodes();
     this.smoothScenery();
     this.finishScenery();
+    this.buildWildlife();
   }
 
   /* ---------- sky & ground ---------- */
@@ -2513,7 +2517,7 @@ export class World {
   buildTradingPostsReal() {
     const wood = new THREE.MeshStandardMaterial({ color: 0x5a4432, roughness: 0.95, flatShading: true });
     const dark = new THREE.MeshStandardMaterial({ color: 0x3b2d22, roughness: 1, flatShading: true });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xb08a68, roughness: 1, flatShading: true });
+    const keeperKind = { pedlar: "fox", reedmarket: "heron", ashcamp: "salamander", factor: "mole", tidepost: "crab", starfallcamp: "owl", rimepost: "cat", drownedstall: "turtle", forgecamp: "boar", skycamp: "goat" };
     for (const shop of SHOPS) {
       const { x, z } = shop;
       const y = heightAt(x, z);
@@ -2568,16 +2572,14 @@ export class World {
       coin.position.set(-1.5, 3.15, 0.56);
       g.add(coin);
 
-      const body = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 7), new THREE.MeshStandardMaterial({ color: region.fog, roughness: 0.95, flatShading: true }));
-      body.position.set(0, 0.75, -1.05);
-      g.add(body);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), skin);
-      head.position.set(0, 1.62, -1.05);
-      g.add(head);
+      const keeper = createShopkeeper(keeperKind[shop.id] || "fox");
+      keeper.group.position.set(0, 0, -1.15);
+      keeper.group.rotation.y = 0;
+      g.add(keeper.group);
 
       this.group.add(g);
       this.addCollider(x, z, 1.4);
-      this.shopPosts[shop.id] = { group: g, x, z, glow };
+      this.shopPosts[shop.id] = { group: g, x, z, glow, keeper };
     }
   }
 
@@ -3051,6 +3053,117 @@ export class World {
     this.group.updateMatrixWorld(true);
   }
 
+  // Small animals that make each land feel alive. They are visual only: no
+  // colliders and no effect on saves or combat.
+  buildWildlife() {
+    const rand = this.rand;
+    const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+    const blocked = (x, z) => {
+      if (this.nearShop(x, z, 6)) return true;
+      for (const shop of SHOPS) if (Math.hypot(x - shop.x, z - shop.z) < 7) return true;
+      for (const id of OUTER_REGIONS) {
+        const w = REGIONS[id].ward;
+        if (w && Math.hypot(x - w.x, z - w.z) < 10) return true;
+      }
+      return false;
+    };
+    const add = (model, x, z, y, face = rand() * TAU) => {
+      model.group.position.set(x, y, z);
+      model.group.rotation.y = face;
+      model.group.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+      this.group.add(model.group);
+      this.wildlife.push(model);
+    };
+    const scatter = (make, count, regionId, opts = {}) => {
+      const r = REGIONS[regionId] || REGIONS.forest;
+      const min = opts.min ?? 8;
+      const max = opts.max ?? r.radius * 0.82;
+      for (let i = 0; i < count; i++) {
+        for (let tries = 0; tries < 30; tries++) {
+          const a = rand() * TAU;
+          const dist = min + Math.sqrt(rand()) * Math.max(0, max - min);
+          const x = r.center.x + Math.cos(a) * dist;
+          const z = r.center.z + Math.sin(a) * dist;
+          if (blocked(x, z)) continue;
+          if (opts.ground && pathDistance(x, z) < 4.5) continue;
+          if (opts.ground && opts.places !== false && this.nearPlace(x, z)) continue;
+          if (waterClearance(x, z) < (opts.water ?? 2.4)) continue;
+          const lift = typeof opts.lift === "function" ? opts.lift() : (opts.lift ?? 0);
+          add(make(), x, z, heightAt(x, z) + lift, rand() * TAU);
+          break;
+        }
+      }
+    };
+
+    // Whispering Forest: butterflies, songbirds, rabbits and a pair of deer.
+    scatter(() => createButterfly(pick([0xf0b84a, 0xe890b8, 0x7ec8f0, 0xf0e0b0]), 0.7 + rand() * 0.5), 9, "forest", { lift: () => 0.5 + rand() * 0.7, water: 1.2, min: 4, max: 58 });
+    scatter(() => createBird({ body: 0x6a5a48, wing: 0x3a3028, belly: 0xd8c8a8, peck: true, size: 0.8 + rand() * 0.25 }), 4, "forest", { ground: true, lift: 0 });
+    scatter(() => createRabbit({ color: pick([0xc8a882, 0xb09070, 0xd8c0a0]), size: 0.9 + rand() * 0.2 }), 5, "forest", { ground: true });
+    scatter(() => createDeer({ color: 0x9a7a5a, antlers: rand() < 0.6, graze: true, size: 0.95 + rand() * 0.1 }), 2, "forest", { ground: true, min: 16, max: 62 });
+
+    // Gloomroot Marsh: herons at the water edge, frogs and marsh butterflies.
+    scatter(() => createBird({ body: 0x9aa8b0, wing: 0x4a5a64, belly: 0xd0d8d8, beak: 0xd8c070, longNeck: true, longBeak: true, legs: 0x4a5048, peck: true, size: 1.0 }), 3, "marsh", { water: 0.6, places: false, lift: 0 });
+    scatter(() => createFrog({ color: pick([0x6a9a4a, 0x7aa858, 0x5a8a5a]), size: 0.8 + rand() * 0.3 }), 5, "marsh", { ground: true, places: false, water: -1.6 });
+    scatter(() => createButterfly(pick([0x9fd8b0, 0xe8d080]), 0.65 + rand() * 0.4), 4, "marsh", { lift: () => 0.45 + rand() * 0.6, water: 1.0, min: 4, max: 48 });
+
+    // Emberfall Wastes: a few soot-dark crows.
+    scatter(() => createBird({ body: 0x3a3030, wing: 0x1a1616, beak: 0x8a7a68, flying: true, size: 0.85 }), 4, "ember", { lift: () => 5 + rand() * 4, water: -99, min: 5, max: 52 });
+
+    // Crystal Caverns: pale bats circling the stone.
+    scatter(() => createBat({ color: 0x4a4660, size: 0.9 + rand() * 0.3 }), 6, "caverns", { lift: () => 2.5 + rand() * 3.5, water: -99, min: 4, max: 52 });
+
+    // Tidefall Shore: gulls overhead, crabs on the sand.
+    scatter(() => createBird({ body: 0xf0f0e8, wing: 0x9aa4ac, beak: 0xe8b040, flying: true, size: 0.9 }), 5, "shore", { lift: () => 5 + rand() * 5, water: -99, min: 5, max: 50 });
+    scatter(() => createCrab({ color: pick([0xd86a3a, 0xe08a50, 0xc85a40]), size: 0.8 + rand() * 0.35 }), 7, "shore", { ground: true, places: false, water: -1.2, min: 5, max: 50 });
+    scatter(() => createButterfly(pick([0xf0d070, 0xf0e0c0]), 0.7 + rand() * 0.4), 5, "shore", { lift: () => 0.5 + rand() * 0.7, water: 1.2, min: 4, max: 50 });
+
+    // Starfall Hollow: night bats and pale glowing butterflies.
+    scatter(() => createBat({ color: 0x3a3660, size: 0.85 + rand() * 0.3 }), 6, "starfall", { lift: () => 2.5 + rand() * 3.5, water: -99, min: 4, max: 48 });
+    scatter(() => createButterfly(0x8ab8f0, 0.7 + rand() * 0.4), 4, "starfall", { lift: () => 0.5 + rand() * 0.6, water: 1.2, min: 4, max: 46 });
+    scatter(() => createRabbit({ color: 0xb8b0c8, size: 0.85, still: true }), 2, "starfall", { ground: true });
+
+    // Frostveil Pass: white hares and snow birds on the wing.
+    scatter(() => createRabbit({ color: 0xf0f4f8, belly: 0xffffff, size: 0.9 + rand() * 0.15 }), 4, "frost", { ground: true });
+    scatter(() => createBird({ body: 0xf0f4f8, wing: 0xc8d4e0, beak: 0xd8b050, flying: true, size: 0.8 }), 3, "frost", { lift: () => 5 + rand() * 5, water: -99, min: 5, max: 50 });
+
+    // The Sunken Court: a few bats and frogs by the still water.
+    scatter(() => createBat({ color: 0x3a4a48, size: 0.85 + rand() * 0.25 }), 4, "sunken", { lift: () => 2.5 + rand() * 3, water: -99, min: 4, max: 48 });
+    scatter(() => createFrog({ color: 0x4a8a6a, size: 0.8 + rand() * 0.25 }), 3, "sunken", { ground: true, places: false, water: -1.4 });
+
+    // Ashen Citadel: dark crows above the forge walls.
+    scatter(() => createBird({ body: 0x2a2428, wing: 0x181418, beak: 0x5a5048, flying: true, size: 0.9 }), 4, "citadel", { lift: () => 5 + rand() * 5, water: -99, min: 5, max: 50 });
+
+    // Radiant Zenith: gold butterflies, white birds and a pale stag.
+    scatter(() => createButterfly(pick([0xf0ca70, 0xf0dca0]), 0.75 + rand() * 0.4), 6, "zenith", { lift: () => 0.5 + rand() * 0.7, water: 1.2, min: 4, max: 46 });
+    scatter(() => createBird({ body: 0xf8f4e8, wing: 0xd8d0c0, beak: 0xe8c060, flying: true, size: 0.85 }), 3, "zenith", { lift: () => 5 + rand() * 5, water: -99, min: 5, max: 48 });
+    scatter(() => createDeer({ color: 0xe8dcc0, antlers: true, graze: true, size: 1.0 }), 1, "zenith", { ground: true, min: 10, max: 42 });
+
+    // A few frogs around the forest pond, and fish in the lake.
+    for (let i = 0; i < 6; i++) {
+      for (let tries = 0; tries < 12; tries++) {
+        const a = rand() * TAU;
+        const r = 4.4 + rand() * 2.0;
+        const x = PLACES.pond.x + Math.cos(a) * r;
+        const z = PLACES.pond.z + Math.sin(a) * r;
+        if (blocked(x, z) || pathDistance(x, z) < 2.5) continue;
+        add(createFrog({ color: pick([0x6a9a4a, 0x7aa858]), size: 0.8 + rand() * 0.3 }), x, z, heightAt(x, z) + 0.02, rand() * TAU);
+        break;
+      }
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = rand() * TAU;
+      const r = Math.sqrt(rand()) * WATER.lake.r * 0.6;
+      const x = WATER.lake.x + Math.cos(a) * r;
+      const z = WATER.lake.z + Math.sin(a) * r;
+      const fish = createFish(pick([0x8fd8e8, 0xe8b060, 0x9ad8b0]), 0.7 + rand() * 0.6);
+      fish.group.position.set(x, 0.14 + rand() * 0.18, z);
+      fish.group.rotation.y = rand() * TAU;
+      fish.group.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+      this.group.add(fish.group);
+      this.wildlife.push(fish);
+    }
+  }
+
   resolveCollisions(pos, radius) {
     const all = this.colliders.concat(this.blockers);
     for (const c of all) {
@@ -3226,7 +3339,9 @@ export class World {
     for (const id in this.shopPosts) {
       const s = this.shopPosts[id];
       if (s.glow) s.glow.material.opacity = 0.36 + Math.sin(time * 2.6 + s.x * 0.3) * 0.08;
+      if (s.keeper) s.keeper.update(dt, time);
     }
+    for (const w of this.wildlife) w.update(dt, time);
     // Gathering nodes breathe while they are there, and come back on their own.
     for (const n of this.nodes) {
       if (n.alive) {

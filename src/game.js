@@ -14,11 +14,13 @@ import {
   ENEMY_AGGRO_RANGE, ENEMY_LEASH_RANGE,
 } from "./data.js";
 import {
-  createMage, createElder, createTerragorn, createBlightling, createGloomHound,
-  createThornWisp, createSpiritWolf, createFenCrawler, createAshWraith,
-  createShardSentry, createEliteMark, glowTexture,
-  createFrostling, createRevenant, createIronWarden, createZenithGuard,
+  createMage, createElder, createTerragorn, createEliteMark, glowTexture,
 } from "./characters.js";
+import {
+  createBlightling, createGloomHound, createThornWisp, createSpiritWolf,
+  createFenCrawler, createAshWraith, createShardSentry, createFrostling,
+  createRevenant, createIronWarden, createZenithGuard,
+} from "./creatures.js";
 import { World, PLACES, heightAt, regionAt } from "./world.js";
 import { FX } from "./spells.js";
 import { UI } from "./ui.js";

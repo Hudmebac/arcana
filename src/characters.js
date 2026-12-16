@@ -21,7 +21,7 @@ export function glowTexture() {
   return _glowTex;
 }
 
-function M(color, opts = {}) {
+export function M(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
     // Smooth by default, with a softer sheen than raw facets gave. Stone,
     // crystal and thorns keep their edges, and low-poly round forms (an
@@ -29,16 +29,29 @@ function M(color, opts = {}) {
     color, roughness: 0.48, metalness: 0.02, flatShading: false, ...opts,
   });
 }
-function basic(color, opts = {}) {
+export function basic(color, opts = {}) {
   return new THREE.MeshBasicMaterial({ color, ...opts });
 }
-function put(parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) {
+export function put(parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) {
   const m = new THREE.Mesh(geo, mat);
       m.position.set(pos[0], pos[1], pos[2]);
   m.rotation.set(rot[0], rot[1], rot[2]);
   m.scale.set(scale[0], scale[1], scale[2]);
   m.geometry = roundGeo(geo);
   m.material = facetMat(mat, geo);
+  m.castShadow = true;
+  m.receiveShadow = false;
+  parent.add(m);
+  return m;
+}
+
+// A mesh that keeps its own hard edges: rocks, crystals, armour plates and
+// other things that should not be smoothed into balls.
+export function rawPut(parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(pos[0], pos[1], pos[2]);
+  m.rotation.set(rot[0], rot[1], rot[2]);
+  m.scale.set(scale[0], scale[1], scale[2]);
   m.castShadow = true;
   m.receiveShadow = false;
   parent.add(m);
@@ -97,7 +110,7 @@ function roundGeo(geo) {
   } else if (t === "CapsuleGeometry") {
     const rs = p.radialSegments || 8;
     if (rs >= 16) return geo;
-    g = new THREE.CapsuleGeometry(p.radius || 0.5, p.length || 1, Math.max(8, p.capSegments || 4), 18);
+    g = new THREE.CapsuleGeometry(p.radius || 0.5, p.height ?? p.length ?? 1, Math.max(8, p.capSegments || 4), 18, p.heightSegments || 1);
   } else {
     return geo;
   }
@@ -167,7 +180,7 @@ export function createEliteMark(height = 1.2) {
   };
 }
 
-function glowSprite(color, scale = 1, parent) {
+export function glowSprite(color, scale = 1, parent) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTexture(), color, transparent: true, blending: THREE.AdditiveBlending,
     depthWrite: false, opacity: 0.85,
@@ -246,6 +259,7 @@ export function createMage(look) {
   const robeDark = M(new THREE.Color(colors.robe.color).multiplyScalar(0.62).getHex(), { roughness: 1 });
   const trimMat = M(colors.trim.color, { roughness: 0.6, metalness: 0.35 });
   const skinMat = M(colors.skin.color, { roughness: 0.95 });
+  const lipMat = M(0xb86a5a, { roughness: 0.7 });
   const hairMat = M(colors.hair.color, { roughness: 0.98, flatShading: true });
   const leather = M(0x3a2b1e, { roughness: 1 });
   const dark = M(0x1b1712, { roughness: 1 });
@@ -283,6 +297,18 @@ export function createMage(look) {
   put(body, new THREE.CylinderGeometry(0.308, 0.311, 0.02, 14, 1, true), trimMat, [0, 1.16, 0]);
   put(body, new THREE.CylinderGeometry(0.37, 0.6, 0.34, 12, 1, true), skirtMat, [0, 0.34, 0]);
   put(body, new THREE.CylinderGeometry(0.598, 0.602, 0.024, 18, 1, true), trimMat, [0, 0.18, 0]);
+  // Soft vertical folds give the skirt weight, and small hem stitches catch the light.
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.2;
+    const fold = put(body, new THREE.CapsuleGeometry(0.026, 0.42, 3, 6), robeDark,
+      [Math.cos(a) * 0.47, 0.35, Math.sin(a) * 0.47], [0, Math.PI / 2 - a, 0]);
+    fold.scale.set(0.75, 1, 0.55);
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.4;
+    put(body, new THREE.BoxGeometry(0.035, 0.035, 0.012), trimMat,
+      [Math.cos(a) * 0.595, 0.18, Math.sin(a) * 0.595], [0, Math.PI / 2 - a, 0]);
+  }
 
   // cape
   const capeGeo = new THREE.PlaneGeometry(0.66, 1.12, 5, 6);
@@ -324,6 +350,13 @@ export function createMage(look) {
   beltBuckle.castShadow = false;
   put(body, new THREE.BoxGeometry(0.16, 0.17, 0.1), leather, [0.29, 0.55, 0.11], [0, 0.42, 0]);
   put(body, new THREE.BoxGeometry(0.165, 0.05, 0.105), trimMat, [0.29, 0.63, 0.11], [0, 0.42, 0]);
+  // A small field journal and a bundle of herbs hang on the other hip.
+  put(body, new THREE.BoxGeometry(0.13, 0.18, 0.06), M(0x5a3a2a, { roughness: 0.9 }), [-0.29, 0.56, 0.1], [0, -0.35, -0.08]);
+  put(body, new THREE.BoxGeometry(0.14, 0.03, 0.07), trimMat, [-0.29, 0.65, 0.1], [0, -0.35, -0.08]);
+  for (let i = 0; i < 3; i++) {
+    put(body, new THREE.ConeGeometry(0.02, 0.18, 4), M(0x5a8a44, { roughness: 0.8 }),
+      [-0.24 + i * 0.025, 0.7, -0.18], [0.2, 0, -0.2 + i * 0.2]);
+  }
 
   // a lowered cowl sits behind the head: an open collar with a bright rim, so
   // the hood reads without hiding the face or the hair
@@ -336,6 +369,12 @@ export function createMage(look) {
   cowlRimGeo.rotateX(Math.PI / 2);
   const cowlRim = put(body, cowlRimGeo, trimMat, [0, 1.385, 0], [0.05, 0, 0]);
   cowlRim.castShadow = false;
+  // A fine chain and brooch hold the cowl at the collarbone.
+  for (const s of [-1, 1]) {
+    put(body, new THREE.CylinderGeometry(0.007, 0.007, 0.26, 5), trimMat, [s * 0.14, 1.19, 0.285], [0, 0, s * 1.05]);
+  }
+  const brooch = put(body, new THREE.OctahedronGeometry(0.045, 0), trimMat, [0, 1.17, 0.315], [0, 0, 0], [0.9, 1.1, 0.45]);
+  brooch.castShadow = false;
 
   // chest sigil: a small gem in the element colour, with a gold ring around it
   const sigilMat = new THREE.MeshStandardMaterial({
@@ -366,14 +405,24 @@ export function createMage(look) {
     put(head, new THREE.SphereGeometry(0.05, 6, 5), M(0xf0a08a, { transparent: true, opacity: 0.22, roughness: 1 }), [s * 0.15, -0.05, 0.2], [0, 0, 0], [1, 0.6, 0.5]).castShadow = false;
   }
   put(head, new THREE.TorusGeometry(0.052, 0.008, 4, 10, Math.PI * 0.85), dark, [0, -0.1, 0.225], [0, 0, Math.PI], [1, 0.8, 1]);
-  // ears
-  for (const s of [-1, 1]) put(head, new THREE.SphereGeometry(0.05, 6, 5), skinMat, [s * 0.255, 0, 0], [0, 0, 0], [0.5, 1, 0.8]);
+  // neck, ears and the small planes of the face
+  put(body, new THREE.CylinderGeometry(0.095, 0.115, 0.2, 12), skinMat, [0, 1.34, 0]);
+  for (const s of [-1, 1]) {
+    put(head, new THREE.SphereGeometry(0.05, 8, 6), skinMat, [s * 0.255, 0, 0], [0, 0, 0], [0.5, 1, 0.8]);
+    put(head, new THREE.SphereGeometry(0.032, 6, 5), M(0xc98f76, { roughness: 0.9 }), [s * 0.265, 0, 0.012], [0, 0, 0], [0.35, 0.7, 0.45]);
+    put(head, new THREE.SphereGeometry(0.045, 7, 6), skinMat, [s * 0.135, -0.025, 0.195], [0, 0, 0], [0.7, 0.55, 0.5]);
+  }
+  put(head, new THREE.CapsuleGeometry(0.022, 0.07, 3, 6), skinMat, [0, 0.015, 0.255], [0.15, 0, 0]);
+  put(head, new THREE.SphereGeometry(0.05, 8, 6), lipMat, [0, -0.088, 0.235], [0, 0, 0], [1.0, 0.3, 0.5]);
+  put(head, new THREE.SphereGeometry(0.055, 8, 6), lipMat, [0, -0.118, 0.228], [0, 0, 0], [0.95, 0.35, 0.5]);
+  put(head, new THREE.SphereGeometry(0.055, 8, 6), skinMat, [0, -0.175, 0.185], [0, 0, 0], [0.85, 0.6, 0.7]);
 
   const hairGroup = new THREE.Group();
   head.add(hairGroup);
   const cap = (mat) => {
-    const c = put(hairGroup, new THREE.SphereGeometry(0.283, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), mat, [0, 0.02, -0.01]);
-    c.scale.set(1.02, 1, 1.02);
+    // A hairline cap that sits behind the brow, so the face stays readable.
+    const c = put(hairGroup, new THREE.SphereGeometry(0.283, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.44), mat, [0, 0.03, -0.035]);
+    c.scale.set(1.03, 1.02, 1.02);
   };
   buildHair(look.style, hairMat, robeMat, head, hairGroup, cap);
 
@@ -396,7 +445,13 @@ export function createMage(look) {
     const hand = new THREE.Group();
     hand.position.set(0, -0.35, 0);
     elbow.add(hand);
-    put(hand, new THREE.SphereGeometry(0.075, 7, 6), skinMat, [0, 0, 0]);
+    put(hand, new THREE.SphereGeometry(0.075, 9, 7), skinMat, [0, 0, 0]);
+    for (let f = 0; f < 4; f++) {
+      put(hand, new THREE.CapsuleGeometry(0.016, 0.05, 3, 6), skinMat,
+        [-0.045 + f * 0.03, -0.075, 0.012], [0.18, 0, (f - 1.5) * 0.08]);
+    }
+    put(hand, new THREE.CapsuleGeometry(0.018, 0.045, 3, 6), skinMat,
+      [side * 0.065, -0.025, 0.03], [0.2, 0, side * 0.75]);
     return { shoulder, elbow, hand };
   }
   const armL = arm(1);
@@ -418,6 +473,12 @@ export function createMage(look) {
   for (const y of [0.1, 0.34, 1.2]) {
     put(staff, new THREE.TorusGeometry(0.038, 0.011, 4, 9), leather, [0, y, 0], [Math.PI / 2, 0, 0]);
   }
+  for (const y of [0.55, 0.82, 1.02]) {
+    put(staff, new THREE.TorusGeometry(0.034, 0.006, 4, 10), prongMat, [0, y, 0], [Math.PI / 2, 0, 0]);
+  }
+  put(staff, new THREE.CylinderGeometry(0.004, 0.004, 0.16, 4), leather, [0.1, 1.25, 0], [0, 0, -0.5]);
+  const charm = put(staff, new THREE.OctahedronGeometry(0.032, 0), trimMat, [0.16, 1.16, 0], [0, 0, 0], [0.8, 1.2, 0.5]);
+  charm.castShadow = false;
 
   // Crystal head: a cut gem, an additive core and small shards that circle it.
   const crystal = new THREE.Mesh(new THREE.IcosahedronGeometry(0.085, 0), new THREE.MeshStandardMaterial({
@@ -480,12 +541,21 @@ export function createMage(look) {
   }
   put(staff, new THREE.TorusGeometry(0.118, 0.02, 4, 14, Math.PI * 1.25), leather, [0, 1.42, 0], [0, 0, -Math.PI * 0.35]);
 
-  // boots peeking from robe
+  // boots peeking from the robe: toe, shaft, sole and laces
   const boots = [];
   const bootCuffs = [];
   for (const s of [-1, 1]) {
-    const b = put(body, new THREE.SphereGeometry(0.1, 6, 5), bootMat, [s * 0.15, 0.05, 0.31], [0, 0, 0], [0.9, 0.7, 1.5]);
-    const cuff = put(b, new THREE.TorusGeometry(0.078, 0.022, 4, 10), bootCuffMat, [0, 0.07, -0.05], [Math.PI / 2, 0, 0]);
+    const b = new THREE.Group();
+    b.position.set(s * 0.15, 0.05, 0.31);
+    body.add(b);
+    put(b, new THREE.SphereGeometry(0.1, 12, 9), bootMat, [0, 0, 0], [0, 0, 0], [0.9, 0.7, 1.5]);
+    put(b, new THREE.CylinderGeometry(0.085, 0.1, 0.18, 10), bootMat, [0, 0.1, -0.06]);
+    put(b, new THREE.SphereGeometry(0.075, 10, 8), bootMat, [0, -0.01, 0.09], [0, 0, 0], [0.95, 0.55, 0.75]);
+    put(b, new THREE.BoxGeometry(0.18, 0.025, 0.3), dark, [0, -0.065, 0.01]);
+    for (let k = 0; k < 3; k++) {
+      put(b, new THREE.TorusGeometry(0.055, 0.008, 4, 10, Math.PI), leather, [0, 0.04 + k * 0.035, 0.075], [0.25, 0, 0]);
+    }
+    const cuff = put(b, new THREE.TorusGeometry(0.078, 0.022, 4, 10), bootCuffMat, [0, 0.18, -0.06], [Math.PI / 2, 0, 0]);
     cuff.visible = false;
     bootCuffs.push(cuff);
     boots.push(b);
@@ -1095,7 +1165,7 @@ export function createMage(look) {
 
     for (let i = 0; i < boots.length; i++) {
       const s = i === 0 ? 1 : -1;
-      boots[i].position.z = 0.06 + (moving ? Math.sin(anim.phase + (s > 0 ? 0 : Math.PI)) * 0.13 : 0);
+      boots[i].position.z = 0.31 + (moving ? Math.sin(anim.phase + (s > 0 ? 0 : Math.PI)) * 0.13 : 0);
       boots[i].position.y = 0.05 + (moving ? Math.max(0, Math.sin(anim.phase + (s > 0 ? 0 : Math.PI))) * 0.07 : 0);
     }
   }
@@ -1112,61 +1182,172 @@ export function createMage(look) {
 export function createElder() {
   const group = new THREE.Group();
   const robe = M(0x4d5a3a, { roughness: 1 });
+  const robeDark = M(0x35402a, { roughness: 1 });
   const shawl = M(0x8f7c54, { roughness: 1 });
+  const shawlDark = M(0x6a5a3c, { roughness: 1 });
   const skin = M(0xd8b28e, { roughness: 1 });
+  const skinShade = M(0xc49a78, { roughness: 1 });
   const hair = M(0xd8d4c6, { roughness: 1 });
+  const hairDark = M(0xb8b4a6, { roughness: 1 });
   const wood = M(0x4a3524, { roughness: 1 });
+  const woodLight = M(0x6a4a2c, { roughness: 0.9 });
+  const leather = M(0x5a3f2a, { roughness: 0.95 });
+  const metal = M(0xc9a86a, { roughness: 0.4, metalness: 0.45 });
+  const leaf = M(0x5a8a44, { roughness: 0.8, side: THREE.DoubleSide });
+  const lip = M(0x9a5a4a, { roughness: 0.8 });
+  const eyeWhite = M(0xf0ece0, { roughness: 0.4 });
+  const iris = M(0x4a6a4a, { roughness: 0.3 });
+  const pupil = basic(0x1a1410);
+  const flameMat = new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xffb060, emissiveIntensity: 2.6, roughness: 0.3 });
 
-  const blob = new THREE.Mesh(new THREE.CircleGeometry(0.5, 16), basic(0x04120c, { transparent: true, opacity: 0.25, depthWrite: false }));
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(0.52, 20), basic(0x04120c, { transparent: true, opacity: 0.26, depthWrite: false }));
   blob.rotation.x = -Math.PI / 2; blob.position.y = 0.02; group.add(blob);
 
-  put(group, new THREE.CylinderGeometry(0.24, 0.44, 1.05, 9), robe, [0, 0.55, 0]);
-  put(group, new THREE.CylinderGeometry(0.3, 0.34, 0.4, 9), robe, [0, 1.08, 0.02]);
-  put(group, new THREE.SphereGeometry(0.26, 9, 7), shawl, [0, 1.2, -0.02], [0.1, 0, 0], [1.15, 0.6, 1.05]);
-  const head = new THREE.Group(); head.position.set(0, 1.48, 0.05); head.rotation.x = 0.1; group.add(head);
-  put(head, new THREE.SphereGeometry(0.22, 12, 10), skin, [0, 0, 0], [0, 0, 0], [1, 1.05, 0.95]);
-  put(head, new THREE.SphereGeometry(0.05, 6, 5), skin, [0, -0.03, 0.21]);
+  const body = new THREE.Group();
+  group.add(body);
+
+  // boots under the hem
   for (const s of [-1, 1]) {
-    put(head, new THREE.SphereGeometry(0.02, 5, 4), basic(0x2a221a), [s * 0.075, 0.02, 0.195]);
-    put(head, new THREE.BoxGeometry(0.06, 0.012, 0.012), hair, [s * 0.075, 0.06, 0.19], [0, 0, s * 0.1]);
+    put(body, new THREE.SphereGeometry(0.1, 10, 8), leather, [s * 0.15, 0.06, 0.22], [0, 0, 0], [0.9, 0.65, 1.45]);
+    put(body, new THREE.CylinderGeometry(0.085, 0.095, 0.16, 10), leather, [s * 0.15, 0.14, 0.12]);
   }
-  put(head, new THREE.TorusGeometry(0.034, 0.006, 4, 8, Math.PI * 0.8), M(0x6b4436), [0, -0.11, 0.185], [0, 0, Math.PI]);
-  // hair bun + strands
-  put(head, new THREE.SphereGeometry(0.235, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, [0, 0.02, -0.01]);
-  put(head, new THREE.SphereGeometry(0.1, 8, 7), hair, [0, 0.19, -0.12]);
-  for (const s of [-1, 1]) put(head, new THREE.ConeGeometry(0.04, 0.28, 5), hair, [s * 0.17, -0.12, -0.05], [0, 0, s * 0.18]);
-  put(head, new THREE.TorusGeometry(0.06, 0.012, 4, 10), M(0xe6c98f, { metalness: 0.5 }), [0, 0.23, -0.12], [0.4, 0, 0]);
+
+  // layered robe and skirt
+  put(body, new THREE.CylinderGeometry(0.25, 0.46, 1.0, 20, 1), robe, [0, 0.56, 0]);
+  put(body, new THREE.CylinderGeometry(0.32, 0.52, 0.5, 18, 1, true), robeDark, [0, 0.36, 0]);
+  put(body, new THREE.CylinderGeometry(0.515, 0.52, 0.028, 20, 1, true), shawlDark, [0, 0.13, 0]);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.3;
+    const fold = put(body, new THREE.CapsuleGeometry(0.025, 0.42, 3, 6), robeDark,
+      [Math.cos(a) * 0.42, 0.38, Math.sin(a) * 0.42], [0, Math.PI / 2 - a, 0]);
+    fold.scale.set(0.8, 1, 0.55);
+  }
+  // front apron with a stitched border
+  put(body, new THREE.BoxGeometry(0.3, 0.62, 0.025), shawlDark, [0, 0.48, 0.4], [0.08, 0, 0]);
+  put(body, new THREE.BoxGeometry(0.035, 0.58, 0.015), metal, [0, 0.48, 0.415], [0.08, 0, 0]);
+  for (const s of [-1, 1]) put(body, new THREE.BoxGeometry(0.035, 0.58, 0.015), metal, [s * 0.13, 0.48, 0.405], [0.08, 0, 0]);
+
+  // torso and shawl
+  put(body, new THREE.SphereGeometry(0.3, 16, 12), robe, [0, 1.08, 0], [0, 0, 0], [1.02, 0.95, 0.88]);
+  put(body, new THREE.CylinderGeometry(0.27, 0.31, 0.16, 14), robeDark, [0, 0.95, 0]);
+  put(body, new THREE.TorusGeometry(0.3, 0.035, 6, 18), shawl, [0, 1.24, 0], [Math.PI / 2, 0, 0]);
+  put(body, new THREE.SphereGeometry(0.3, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), shawl, [0, 1.28, -0.02], [0.08, 0, 0], [1.22, 0.62, 1.08]);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.2;
+    put(body, new THREE.ConeGeometry(0.03, 0.16, 4), shawlDark, [Math.cos(a) * 0.34, 1.14, Math.sin(a) * 0.3], [Math.PI, 0, 0]);
+  }
+  const brooch = put(body, new THREE.OctahedronGeometry(0.055, 0), metal, [0, 1.2, 0.31], [0, 0, 0], [0.9, 1.15, 0.45]);
+  brooch.castShadow = false;
+
+  // satchel and strap
+  put(body, new THREE.BoxGeometry(0.22, 0.24, 0.13), leather, [0.3, 0.62, -0.08], [0, 0.25, 0.08]);
+  put(body, new THREE.BoxGeometry(0.23, 0.06, 0.14), shawlDark, [0.3, 0.74, -0.08], [0, 0.25, 0.08]);
+  put(body, new THREE.CylinderGeometry(0.018, 0.018, 0.62, 6), leather, [0.18, 1.02, 0.2], [0.25, 0, -0.55]);
+  for (let i = 0; i < 3; i++) put(body, new THREE.ConeGeometry(0.022, 0.2, 4), leaf, [0.36 + i * 0.025, 0.8, -0.16], [0.2, 0, -0.2 + i * 0.2]);
 
   // arms
-  const armL = new THREE.Group(); armL.position.set(0.26, 1.16, 0); group.add(armL);
-  put(armL, new THREE.CylinderGeometry(0.06, 0.075, 0.5, 6), robe, [0, -0.25, 0]);
-  const handL = put(armL, new THREE.SphereGeometry(0.065, 6, 5), skin, [0, -0.52, 0.02]);
-  const armR = new THREE.Group(); armR.position.set(-0.26, 1.16, 0); group.add(armR);
-  put(armR, new THREE.CylinderGeometry(0.06, 0.075, 0.5, 6), robe, [0, -0.25, 0]);
+  function arm(side) {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.29, 1.2, 0);
+    body.add(shoulder);
+    put(shoulder, new THREE.SphereGeometry(0.115, 12, 9), robe, [0, 0, 0], [0, 0, 0], [1.05, 0.95, 1]);
+    put(shoulder, new THREE.CylinderGeometry(0.085, 0.105, 0.34, 10), robe, [0, -0.17, 0]);
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.34, 0);
+    shoulder.add(elbow);
+    put(elbow, new THREE.CylinderGeometry(0.075, 0.095, 0.3, 10), robe, [0, -0.15, 0]);
+    put(elbow, new THREE.CylinderGeometry(0.115, 0.08, 0.14, 10, 1, true), robeDark, [0, -0.27, 0]);
+    put(elbow, new THREE.TorusGeometry(0.085, 0.016, 5, 12), shawl, [0, -0.31, 0], [Math.PI / 2, 0, 0]);
+    const hand = new THREE.Group();
+    hand.position.set(0, -0.36, 0);
+    elbow.add(hand);
+    put(hand, new THREE.SphereGeometry(0.07, 10, 8), skin, [0, 0, 0], [0, 0, 0], [0.9, 1, 0.85]);
+    for (let f = 0; f < 4; f++) put(hand, new THREE.CapsuleGeometry(0.015, 0.045, 3, 6), skin, [-0.04 + f * 0.027, -0.07, 0.012], [0.2, 0, (f - 1.5) * 0.08]);
+    put(hand, new THREE.CapsuleGeometry(0.017, 0.04, 3, 6), skin, [side * 0.06, -0.02, 0.03], [0.2, 0, side * 0.7]);
+    return { shoulder, elbow, hand };
+  }
+  const armL = arm(1);
+  const armR = arm(-1);
 
-  // staff + lantern
-  const staff = new THREE.Group(); staff.position.set(-0.02, -0.5, 0.04); armR.add(staff);
-  put(staff, new THREE.CylinderGeometry(0.028, 0.032, 1.9, 6), wood, [0, 0.4, 0]);
-  put(staff, new THREE.TorusGeometry(0.09, 0.016, 4, 10), M(0xc9a86a, { metalness: 0.4 }), [0, 1.3, 0], [Math.PI / 2, 0, 0]);
-  const lantern = new THREE.Group(); lantern.position.set(0, 1.44, 0); staff.add(lantern);
-  put(lantern, new THREE.CylinderGeometry(0.09, 0.11, 0.2, 6), M(0x2e3a2a), [0, 0, 0]);
-  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.06, 7, 6), new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xffb060, emissiveIntensity: 2.6 }));
-  lantern.add(flame);
-  const lg = glowSprite(0xffc27a, 0.9, lantern);
-  put(lantern, new THREE.ConeGeometry(0.11, 0.08, 6), M(0x2e3a2a), [0, 0.14, 0]);
+  // head
+  put(body, new THREE.CylinderGeometry(0.085, 0.105, 0.18, 12), skinShade, [0, 1.43, 0.02]);
+  const head = new THREE.Group();
+  head.position.set(0, 1.62, 0.05);
+  head.rotation.x = 0.06;
+  body.add(head);
+  put(head, new THREE.SphereGeometry(0.22, 18, 14), skin, [0, 0, 0], [0, 0, 0], [0.95, 1.06, 0.92]);
+  put(head, new THREE.SphereGeometry(0.14, 12, 9), skin, [0, -0.12, 0.08], [0, 0, 0], [0.95, 0.7, 0.85]);
+  put(head, new THREE.SphereGeometry(0.05, 8, 6), skin, [0, -0.03, 0.22], [0, 0, 0], [0.85, 0.8, 1]);
+  put(head, new THREE.CapsuleGeometry(0.02, 0.06, 3, 6), skin, [0, 0.03, 0.215], [0.15, 0, 0]);
+  put(head, new THREE.SphereGeometry(0.045, 8, 6), lip, [0, -0.105, 0.2], [0, 0, 0], [1, 0.3, 0.5]);
+  put(head, new THREE.SphereGeometry(0.05, 8, 6), lip, [0, -0.13, 0.195], [0, 0, 0], [0.95, 0.32, 0.5]);
+  for (const s of [-1, 1]) {
+    put(head, new THREE.SphereGeometry(0.05, 8, 6), skinShade, [s * 0.13, -0.02, 0.17], [0, 0, 0], [0.7, 0.55, 0.5]);
+    put(head, new THREE.SphereGeometry(0.045, 8, 6), skin, [s * 0.215, 0, 0], [0, 0, 0], [0.45, 1, 0.75]);
+    put(head, new THREE.SphereGeometry(0.028, 6, 5), skinShade, [s * 0.225, 0, 0.012], [0, 0, 0], [0.35, 0.7, 0.45]);
+    put(head, new THREE.SphereGeometry(0.042, 10, 8), eyeWhite, [s * 0.075, 0.02, 0.19], [0, 0, 0], [1, 0.85, 0.55]);
+    put(head, new THREE.SphereGeometry(0.022, 8, 6), iris, [s * 0.075, 0.02, 0.225], [0, 0, 0], [1, 1, 0.45]);
+    put(head, new THREE.SphereGeometry(0.011, 6, 5), pupil, [s * 0.075, 0.02, 0.24], [0, 0, 0], [1, 1, 0.4]);
+    put(head, new THREE.SphereGeometry(0.006, 5, 4), basic(0xffffff), [s * 0.08, 0.03, 0.247]);
+    put(head, new THREE.SphereGeometry(0.048, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), skinShade, [s * 0.075, 0.04, 0.185], [0.25, 0, 0], [1, 0.5, 0.6]);
+    put(head, new THREE.BoxGeometry(0.075, 0.014, 0.018), hair, [s * 0.075, 0.085, 0.185], [0, 0, s * 0.12]);
+    put(head, new THREE.TorusGeometry(0.035, 0.005, 4, 8, Math.PI * 0.7), skinShade, [s * 0.11, -0.075, 0.175], [0, 0, s * 0.5]);
+  }
+  // silver hair, bun and loose strands
+  put(head, new THREE.SphereGeometry(0.235, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hair, [0, 0.02, -0.015], [0, 0, 0], [1.02, 1, 1.02]);
+  put(head, new THREE.SphereGeometry(0.11, 12, 9), hair, [0, 0.2, -0.13], [0, 0, 0], [1, 0.95, 1]);
+  put(head, new THREE.TorusGeometry(0.065, 0.012, 5, 12), metal, [0, 0.25, -0.13], [0.4, 0, 0]);
+  for (const s of [-1, 1]) {
+    put(head, new THREE.ConeGeometry(0.045, 0.3, 6), hair, [s * 0.17, -0.13, -0.04], [0, 0, s * 0.18]);
+    put(head, new THREE.ConeGeometry(0.025, 0.2, 5), hairDark, [s * 0.2, -0.02, 0.06], [0, 0, s * 0.25]);
+  }
+  put(head, new THREE.ConeGeometry(0.05, 0.26, 6), hair, [0.04, -0.16, -0.16], [0.2, 0, 0.1]);
 
-  // satchel
-  put(group, new THREE.BoxGeometry(0.2, 0.22, 0.12), M(0x6b5434), [0.28, 0.62, -0.1], [0, 0.2, 0.1]);
+  // staff with a hanging lantern
+  const staff = new THREE.Group();
+  staff.position.set(0, -0.02, 0.04);
+  staff.rotation.set(0.08, 0, 0.1);
+  armR.hand.add(staff);
+  put(staff, new THREE.CylinderGeometry(0.028, 0.036, 1.9, 10), wood, [0, 0.55, 0]);
+  for (const y of [0.1, 0.35, 0.8, 1.15]) put(staff, new THREE.TorusGeometry(0.036, 0.01, 5, 10), woodLight, [0, y, 0], [Math.PI / 2, 0, 0]);
+  put(staff, new THREE.CylinderGeometry(0.04, 0.04, 0.1, 8), metal, [0, 1.48, 0]);
+  put(staff, new THREE.TorusGeometry(0.1, 0.018, 6, 14, Math.PI * 1.25), woodLight, [0.08, 1.48, 0], [0, 0, -0.3]);
+  const lantern = new THREE.Group();
+  lantern.position.set(0.18, 1.34, 0);
+  staff.add(lantern);
+  put(lantern, new THREE.CylinderGeometry(0.008, 0.008, 0.16, 5), metal, [0, 0.15, 0]);
+  put(lantern, new THREE.CylinderGeometry(0.09, 0.11, 0.05, 8), metal, [0, 0.05, 0]);
+  put(lantern, new THREE.CylinderGeometry(0.085, 0.1, 0.05, 8), metal, [0, -0.2, 0]);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    put(lantern, new THREE.CylinderGeometry(0.008, 0.008, 0.22, 5), metal, [Math.cos(a) * 0.085, -0.075, Math.sin(a) * 0.085]);
+  }
+  const glass = put(lantern, new THREE.CylinderGeometry(0.075, 0.085, 0.2, 10, 1, true), new THREE.MeshStandardMaterial({ color: 0xffe8b8, transparent: true, opacity: 0.28, roughness: 0.15, side: THREE.DoubleSide }), [0, -0.075, 0]);
+  glass.castShadow = false;
+  const flame = put(lantern, new THREE.SphereGeometry(0.05, 10, 8), flameMat, [0, -0.08, 0], [0, 0, 0], [0.8, 1.25, 0.8]);
+  flame.castShadow = false;
+  const lg = glowSprite(0xffc27a, 0.95, lantern);
+  lg.position.set(0, -0.07, 0);
+  put(lantern, new THREE.ConeGeometry(0.11, 0.08, 8), metal, [0, 0.11, 0]);
 
   let t = 0;
   function update(dt) {
     t += dt;
-    group.rotation.z = Math.sin(t * 0.6) * 0.012;
+    body.position.y = Math.sin(t * 1.1) * 0.008;
+    body.rotation.z = Math.sin(t * 0.6) * 0.012;
     head.rotation.y = Math.sin(t * 0.33) * 0.18;
-    head.position.y = 1.48 + Math.sin(t * 1.1) * 0.008;
+    head.rotation.x = 0.06 + Math.sin(t * 0.8) * 0.02;
+    head.position.y = 1.62 + Math.sin(t * 1.1) * 0.008;
+    armL.shoulder.rotation.x = Math.sin(t * 0.7) * 0.04;
+    armL.elbow.rotation.x = -0.18 + Math.sin(t * 0.8) * 0.03;
+    armR.shoulder.rotation.x = -0.08 + Math.sin(t * 0.7 + 1) * 0.03;
+    armR.elbow.rotation.x = -0.22;
+    staff.rotation.z = 0.1 + Math.sin(t * 0.6) * 0.015;
+    lantern.rotation.z = Math.sin(t * 1.2) * 0.08;
+    lantern.rotation.x = Math.sin(t * 0.9 + 0.5) * 0.05;
     flame.scale.setScalar(1 + Math.sin(t * 5.3) * 0.12);
-    lg.scale.setScalar(0.9 + Math.sin(t * 3.2) * 0.06);
-    flame.material.emissiveIntensity = 2.4 + Math.sin(t * 4.1) * 0.5;
+    lg.scale.setScalar(0.95 + Math.sin(t * 3.2) * 0.06);
+    flameMat.emissiveIntensity = 2.4 + Math.sin(t * 4.1) * 0.5;
   }
   return { group, update, radius: 0.5, height: 1.7 };
 }
@@ -1175,106 +1356,152 @@ export function createElder() {
 
 export function createTerragorn() {
   const root = new THREE.Group();
-  const rock = M(0x7c7462, { roughness: 1 });
-  const rockDark = M(0x555448, { roughness: 1 });
-  const rockLight = M(0x968d74, { roughness: 1 });
+  const rock = new THREE.MeshStandardMaterial({ color: 0x7c7462, roughness: 1, flatShading: true });
+  const rockDark = new THREE.MeshStandardMaterial({ color: 0x555448, roughness: 1, flatShading: true });
+  const rockLight = new THREE.MeshStandardMaterial({ color: 0x968d74, roughness: 1, flatShading: true });
+  const rockWarm = new THREE.MeshStandardMaterial({ color: 0x8a7a62, roughness: 1, flatShading: true });
   const moss = M(0x506b39, { roughness: 1 });
   const mossLight = M(0x718f4c, { roughness: 1 });
+  const mossBright = M(0x8fae5a, { roughness: 1 });
+  const rootMat = M(0x4a3a2a, { roughness: 1 });
+  const leafMat = M(0x5a8a44, { roughness: 0.8, side: THREE.DoubleSide });
+  const flowerMat = M(0xffe0a0, { roughness: 0.7, emissive: 0x6a5524, emissiveIntensity: 0.2 });
   const coreMat = new THREE.MeshStandardMaterial({ color: 0x6f9a55, emissive: 0x4f8a48, emissiveIntensity: 1.0, roughness: 0.55, flatShading: true });
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x9fffa8 });
+  const crackMat = new THREE.MeshBasicMaterial({ color: 0x9fffa8, transparent: true, opacity: 0.55, depthWrite: false });
 
-  const hips = put(root, new THREE.DodecahedronGeometry(1.15, 0), rockDark, [0, 2.55, 0], [0, 0.4, 0], [1.35, 0.9, 1.0]);
-  put(hips, new THREE.DodecahedronGeometry(0.6, 0), moss, [0.3, 0.5, 0.4], [0, 0, 0], [1.4, 0.5, 1.2]);
+  // hips: a group so moss and vines do not inherit the boulder's squash
+  const hips = new THREE.Group();
+  hips.position.set(0, 2.55, 0);
+  root.add(hips);
+  rawPut(hips, new THREE.IcosahedronGeometry(1.15, 1), rockDark, [0, 0, 0], [0, 0.4, 0], [1.35, 0.9, 1.0]);
+  rawPut(hips, new THREE.IcosahedronGeometry(0.6, 1), rockWarm, [0.3, 0.5, 0.4], [0, 0, 0], [1.4, 0.5, 1.2]);
+  put(hips, new THREE.SphereGeometry(0.55, 12, 8), moss, [0.2, 0.55, 0.35], [0, 0, 0], [1.5, 0.35, 1.2]);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.4;
+    put(hips, new THREE.TorusGeometry(1.15, 0.06, 5, 14, Math.PI * 0.7), rootMat, [0, 0.1 + i * 0.18, 0], [0.2, a, 1.2]);
+  }
 
   // legs
   function leg(side) {
     const hip = new THREE.Group(); hip.position.set(side * 0.85, 2.3, 0); root.add(hip);
-    put(hip, new THREE.CylinderGeometry(0.42, 0.5, 1.15, 6), rock, [0, -0.55, 0], [0, 0, side * 0.05]);
+    rawPut(hip, new THREE.IcosahedronGeometry(0.55, 1), rock, [0, -0.55, 0], [0, 0, side * 0.05], [0.85, 1.2, 0.85]);
+    put(hip, new THREE.SphereGeometry(0.34, 10, 7), moss, [side * 0.12, -0.35, 0.28], [0, 0, 0], [1.2, 0.4, 0.9]);
     const knee = new THREE.Group(); knee.position.set(0, -1.12, 0); hip.add(knee);
-    put(knee, new THREE.DodecahedronGeometry(0.42, 0), rockLight, [0, 0, 0]);
-    put(knee, new THREE.CylinderGeometry(0.36, 0.52, 1.15, 6), rock, [0, -0.55, 0.02]);
-    put(knee, new THREE.DodecahedronGeometry(0.62, 0), rockDark, [0, -1.15, 0.2], [0, 0, 0], [1.1, 0.55, 1.5]);
-    put(knee, new THREE.DodecahedronGeometry(0.4, 0), moss, [side * 0.25, -1.05, 0.3], [0, 0, 0], [1, 0.4, 1.2]);
+    rawPut(knee, new THREE.IcosahedronGeometry(0.42, 1), rockLight, [0, 0, 0], [0.2, 0, 0], [1, 0.9, 1]);
+    rawPut(knee, new THREE.IcosahedronGeometry(0.5, 1), rock, [0, -0.55, 0.02], [0, 0, 0], [0.8, 1.25, 0.8]);
+    rawPut(knee, new THREE.IcosahedronGeometry(0.62, 1), rockDark, [0, -1.15, 0.2], [0, 0, 0], [1.1, 0.55, 1.5]);
+    put(knee, new THREE.SphereGeometry(0.4, 10, 7), moss, [side * 0.25, -1.05, 0.3], [0, 0, 0], [1, 0.4, 1.2]);
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2;
-      const root = put(knee, new THREE.CylinderGeometry(0.045, 0.11, 1.0, 4), moss,
-        [Math.cos(a) * 0.3, -1.55, Math.sin(a) * 0.32], [Math.cos(a) * 0.9, 0, -Math.sin(a) * 0.9]);
-      root.castShadow = false;
+      rawPut(knee, new THREE.ConeGeometry(0.09, 0.75, 5), rootMat, [Math.cos(a) * 0.32, -1.45, 0.42 + Math.sin(a) * 0.28], [Math.cos(a) * 0.9, 0, -Math.sin(a) * 0.9]);
     }
     return { hip, knee };
   }
   const legL = leg(1), legR = leg(-1);
 
-  // torso pivot
+  // torso
   const torso = new THREE.Group(); torso.position.set(0, 2.75, 0); root.add(torso);
-  put(torso, new THREE.DodecahedronGeometry(1.45, 0), rock, [0, 0.95, 0], [0.05, 0.5, 0], [1.25, 1.15, 0.95]);
-  put(torso, new THREE.DodecahedronGeometry(1.0, 0), rockLight, [0.2, 1.8, -0.1], [0.2, 0, 0], [1.3, 0.7, 1.0]);
-  // moss shoulders / chest
-  put(torso, new THREE.DodecahedronGeometry(0.9, 0), moss, [-0.5, 1.55, 0.6], [0, 0, 0], [1.2, 0.4, 1]);
-  put(torso, new THREE.DodecahedronGeometry(0.75, 0), mossLight, [0.6, 0.4, 0.6], [0, 0, 0], [1.3, 0.35, 1]);
-  // chest hollow + core
-  const socket = put(torso, new THREE.TorusGeometry(0.56, 0.17, 5, 9), rockDark, [0, 1.0, 0.92], [0, 0, 0]);
-  const hollow = put(torso, new THREE.CircleGeometry(0.66, 12), M(0x1c2118, { roughness: 1 }), [0, 1.0, 0.89]);
+  rawPut(torso, new THREE.IcosahedronGeometry(1.45, 1), rock, [0, 0.95, 0], [0.05, 0.5, 0], [1.25, 1.15, 0.95]);
+  rawPut(torso, new THREE.IcosahedronGeometry(1.0, 1), rockLight, [0.2, 1.8, -0.1], [0.2, 0, 0], [1.3, 0.7, 1.0]);
+  rawPut(torso, new THREE.IcosahedronGeometry(0.7, 1), rockWarm, [-0.75, 1.25, 0.25], [0, 0, 0], [0.9, 1.1, 0.9]);
+  put(torso, new THREE.SphereGeometry(0.9, 14, 9), moss, [-0.5, 1.55, 0.6], [0, 0, 0], [1.2, 0.4, 1]);
+  put(torso, new THREE.SphereGeometry(0.75, 14, 9), mossLight, [0.6, 0.4, 0.6], [0, 0, 0], [1.3, 0.35, 1]);
+  put(torso, new THREE.SphereGeometry(0.55, 12, 8), mossBright, [0.2, 2.15, 0.1], [0, 0, 0], [1.4, 0.35, 1.1]);
+  // chest hollow and core
+  put(torso, new THREE.TorusGeometry(0.56, 0.17, 6, 14), rockDark, [0, 1.0, 0.92]);
+  const hollow = put(torso, new THREE.CircleGeometry(0.66, 16), M(0x1c2118, { roughness: 1 }), [0, 1.0, 0.89]);
   hollow.castShadow = false;
   const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.31, 1), coreMat);
-  core.position.set(0, 1.0, 0.98);
-  torso.add(core);
+  core.position.set(0, 1.0, 0.98); torso.add(core);
   const coreHeart = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 1), new THREE.MeshBasicMaterial({ color: 0xd8ffc0 }));
-  coreHeart.position.set(0, 1.0, 1.1);
-  torso.add(coreHeart);
+  coreHeart.position.set(0, 1.0, 1.1); torso.add(coreHeart);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.4;
-    const shard = put(torso, new THREE.DodecahedronGeometry(0.24, 0), i % 2 ? rockDark : rockLight,
-      [Math.cos(a) * 0.58, 1.0 + Math.sin(a) * 0.46, 0.86], [0, 0, 0], [0.85, 1.8, 0.55]);
-    shard.rotation.z = a;
+    rawPut(torso, new THREE.IcosahedronGeometry(0.24, 1), i % 2 ? rockDark : rockLight, [Math.cos(a) * 0.58, 1.0 + Math.sin(a) * 0.46, 0.86], [0, 0, 0], [0.85, 1.8, 0.55]);
   }
   const coreGlow = glowSprite(0x8ff0a0, 1.05, torso);
-  coreGlow.material.opacity = 0.55;
-  coreGlow.position.set(0, 1.0, 1.05);
-  // vines across chest
+  coreGlow.material.opacity = 0.55; coreGlow.position.set(0, 1.0, 1.05);
+  // glowing cracks and vines
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.6;
+    const crack = rawPut(torso, new THREE.BoxGeometry(0.05, 0.5 + (i % 2) * 0.2, 0.03), crackMat, [Math.cos(a) * 0.72, 0.8 + (i % 2) * 0.35, 0.72], [0.2, a, 0.35 + i * 0.2]);
+    crack.castShadow = false;
+  }
   for (let i = 0; i < 3; i++) {
-    const v = put(torso, new THREE.TorusGeometry(1.0 + i * 0.12, 0.055, 4, 14, Math.PI * 0.7), moss, [0, 0.7 + i * 0.45, 0.2], [0.2, 0.3 * i, 1.9 + i * 0.3]);
+    const v = put(torso, new THREE.TorusGeometry(1.0 + i * 0.12, 0.055, 5, 18, Math.PI * 0.7), moss, [0, 0.7 + i * 0.45, 0.2], [0.2, 0.3 * i, 1.9 + i * 0.3]);
     v.scale.set(1, 0.45, 1);
   }
 
   // head
   const head = new THREE.Group(); head.position.set(0, 2.35, 0.12); torso.add(head);
-  put(head, new THREE.DodecahedronGeometry(0.72, 0), rock, [0, 0, 0], [0, 0.4, 0], [1.0, 0.9, 1.1]);
-  put(head, new THREE.BoxGeometry(0.7, 0.24, 0.4), rockDark, [0, -0.25, 0.3]);
+  rawPut(head, new THREE.IcosahedronGeometry(0.72, 1), rock, [0, 0, 0], [0, 0.4, 0], [1.0, 0.9, 1.1]);
+  rawPut(head, new THREE.IcosahedronGeometry(0.5, 1), rockDark, [0, -0.28, 0.32], [0, 0, 0], [1.0, 0.45, 0.8]);
+  rawPut(head, new THREE.IcosahedronGeometry(0.55, 1), rockLight, [0, 0.22, 0.28], [0.2, 0, 0], [1.0, 0.35, 0.7]);
   for (const s of [-1, 1]) {
-    const eye = put(head, new THREE.BoxGeometry(0.18, 0.06, 0.06), eyeMat, [s * 0.26, 0.03, 0.6], [0, 0, s * 0.1]);
+    put(head, new THREE.SphereGeometry(0.16, 10, 8), M(0x1c2118, { roughness: 1 }), [s * 0.26, 0.03, 0.55], [0, 0, 0], [1.1, 0.8, 0.5]);
+    const eye = put(head, new THREE.SphereGeometry(0.085, 10, 8), eyeMat, [s * 0.26, 0.03, 0.62], [0, 0, 0], [1, 0.8, 0.55]);
     eye.castShadow = false;
     // branch antlers
-    const a1 = put(head, new THREE.CylinderGeometry(0.09, 0.15, 1.4, 5), rockDark, [s * 0.45, 0.46, 0.0], [0.06, 0, s * 0.98]);
-    put(a1, new THREE.CylinderGeometry(0.04, 0.08, 0.82, 5), rockDark, [s * 0.16, 0.7, 0.0], [0, 0, s * 1.18]);
-    put(a1, new THREE.CylinderGeometry(0.03, 0.06, 0.6, 4), moss, [-s * 0.14, 0.74, 0.0], [0.1, 0, -s * 0.95]);
-    put(a1, new THREE.CylinderGeometry(0.03, 0.055, 0.52, 4), mossLight, [s * 0.22, 0.98, 0.0], [0.05, 0, s * 0.52]);
+    const a1 = rawPut(head, new THREE.CylinderGeometry(0.09, 0.15, 1.4, 6), rootMat, [s * 0.45, 0.46, 0.0], [0.06, 0, s * 0.98]);
+    rawPut(a1, new THREE.CylinderGeometry(0.04, 0.08, 0.82, 5), rootMat, [s * 0.16, 0.7, 0.0], [0, 0, s * 1.18]);
+    rawPut(a1, new THREE.CylinderGeometry(0.03, 0.06, 0.6, 5), moss, [-s * 0.14, 0.74, 0.0], [0.1, 0, -s * 0.95]);
+    rawPut(a1, new THREE.CylinderGeometry(0.03, 0.055, 0.52, 5), mossLight, [s * 0.22, 0.98, 0.0], [0.05, 0, s * 0.52]);
+    for (let k = 0; k < 3; k++) {
+      put(a1, new THREE.ConeGeometry(0.09, 0.3, 5), leafMat, [s * (0.28 + k * 0.12), 0.95 + k * 0.12, 0.05], [0.2, k, s * 0.8], [0.7, 1, 0.35]);
+    }
   }
-  // moss crown — three clumps, not a flat brim
-  put(head, new THREE.DodecahedronGeometry(0.22, 0), moss, [0, 0.55, 0.02], [0, 0, 0], [1.3, 0.55, 1.2]);
-  put(head, new THREE.DodecahedronGeometry(0.16, 0), mossLight, [0.3, 0.46, 0.14], [0, 0, 0], [1, 0.6, 1]);
-  put(head, new THREE.DodecahedronGeometry(0.13, 0), moss, [-0.26, 0.43, -0.06], [0, 0, 0], [1, 0.5, 1]);
+  // moss crown and small plants
+  put(head, new THREE.SphereGeometry(0.3, 12, 8), moss, [0, 0.55, 0.02], [0, 0, 0], [1.3, 0.5, 1.2]);
+  put(head, new THREE.SphereGeometry(0.2, 10, 7), mossLight, [0.3, 0.46, 0.14], [0, 0, 0], [1, 0.55, 1]);
+  put(head, new THREE.SphereGeometry(0.17, 10, 7), mossBright, [-0.26, 0.43, -0.06], [0, 0, 0], [1, 0.5, 1]);
+  for (let i = 0; i < 3; i++) {
+    put(head, new THREE.ConeGeometry(0.07, 0.34, 5), leafMat, [0.1 + i * 0.1, 0.72, 0.05], [0.2, i, 0.3], [0.8, 1, 0.3]);
+  }
+  put(head, new THREE.SphereGeometry(0.06, 8, 6), flowerMat, [0.28, 0.68, 0.12]);
+  // root beard
+  const beardRoots = [];
+  for (let i = 0; i < 5; i++) {
+    const a = -0.5 + i * 0.25;
+    const br = new THREE.Group();
+    br.position.set(Math.sin(a) * 0.42, -0.42, 0.36);
+    head.add(br);
+    rawPut(br, new THREE.CylinderGeometry(0.025, 0.05, 0.5 + (i % 2) * 0.2, 5), rootMat, [0, -0.25, 0.02], [0.2, 0, Math.sin(a) * 0.2]);
+    put(br, new THREE.ConeGeometry(0.06, 0.22, 5), moss, [0, -0.55 - (i % 2) * 0.1, 0.04], [0, 0, 0], [0.8, 1, 0.5]);
+    beardRoots.push(br);
+  }
 
   // arms
   function arm(side) {
     const shoulder = new THREE.Group(); shoulder.position.set(side * 1.55, 1.7, 0); torso.add(shoulder);
-    put(shoulder, new THREE.DodecahedronGeometry(0.66, 0), rockLight, [0, 0.05, 0], [0, 0, 0], [1.1, 1, 1.05]);
-    put(shoulder, new THREE.DodecahedronGeometry(0.5, 0), moss, [side * 0.2, 0.35, 0.1], [0, 0, 0], [1.2, 0.4, 1.1]);
-    put(shoulder, new THREE.CylinderGeometry(0.32, 0.4, 1.4, 6), rock, [0, -0.7, 0]);
+    rawPut(shoulder, new THREE.IcosahedronGeometry(0.66, 1), rockLight, [0, 0.05, 0], [0, 0, 0], [1.1, 1, 1.05]);
+    put(shoulder, new THREE.SphereGeometry(0.5, 12, 8), moss, [side * 0.2, 0.35, 0.1], [0, 0, 0], [1.2, 0.4, 1.1]);
+    rawPut(shoulder, new THREE.IcosahedronGeometry(0.42, 1), rock, [0, -0.7, 0], [0, 0, 0], [0.75, 1.6, 0.75]);
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2;
-      const vine = put(shoulder, new THREE.CylinderGeometry(0.025, 0.012, 1.1 + (i % 2) * 0.7, 4), moss,
-        [Math.cos(a) * 0.32, -1.05, Math.sin(a) * 0.3], [Math.cos(a) * 0.12, 0, Math.sin(a) * 0.12]);
-      vine.castShadow = false;
+      put(shoulder, new THREE.CylinderGeometry(0.025, 0.012, 1.1 + (i % 2) * 0.7, 5), moss, [Math.cos(a) * 0.32, -1.05, Math.sin(a) * 0.3], [Math.cos(a) * 0.12, 0, Math.sin(a) * 0.12]);
     }
     const elbow = new THREE.Group(); elbow.position.set(0, -1.4, 0); shoulder.add(elbow);
-    put(elbow, new THREE.DodecahedronGeometry(0.38, 0), rockDark);
-    put(elbow, new THREE.CylinderGeometry(0.3, 0.44, 1.35, 6), rock, [0, -0.65, 0]);
-    const fist = put(elbow, new THREE.DodecahedronGeometry(0.62, 0), rockDark, [0, -1.45, 0.05], [0, 0.3, 0], [1.1, 0.95, 1.1]);
-    put(fist, new THREE.DodecahedronGeometry(0.34, 0), mossLight, [0, 0.3, 0.3], [0, 0, 0], [1.2, 0.4, 1]);
+    rawPut(elbow, new THREE.IcosahedronGeometry(0.38, 1), rockDark, [0, 0, 0]);
+    rawPut(elbow, new THREE.IcosahedronGeometry(0.44, 1), rock, [0, -0.65, 0], [0, 0, 0], [0.7, 1.5, 0.7]);
+    const fist = new THREE.Group(); fist.position.set(0, -1.45, 0.05); elbow.add(fist);
+    rawPut(fist, new THREE.IcosahedronGeometry(0.62, 1), rockDark, [0, 0, 0], [0, 0.3, 0], [1.1, 0.95, 1.1]);
+    put(fist, new THREE.SphereGeometry(0.34, 10, 7), mossLight, [0, 0.3, 0.3], [0, 0, 0], [1.2, 0.4, 1]);
+    for (let i = 0; i < 3; i++) {
+      rawPut(elbow, new THREE.IcosahedronGeometry(0.18, 1), rockWarm, [-0.25 + i * 0.25, -1.85, 0.35], [0, 0, 0], [0.9, 0.8, 1.1]);
+    }
     return { shoulder, elbow };
   }
   const armL = arm(1), armR = arm(-1);
+
+  // small ferns on the shoulders
+  const ferns = [];
+  for (const [side, armObj] of [[1, armL], [-1, armR]]) {
+    for (let i = 0; i < 3; i++) {
+      const f = put(armObj.shoulder, new THREE.ConeGeometry(0.07, 0.42, 5), leafMat, [side * (0.1 + i * 0.1), 0.55, 0.1 + i * 0.05], [0.2, i, side * 0.5], [0.8, 1, 0.3]);
+      ferns.push(f);
+    }
+  }
 
   const state = { mode: "dormant", t: 0, modeT: 0, restored: false };
   let time = 0;
@@ -1286,9 +1513,11 @@ export function createTerragorn() {
     state.restored = true;
     moss.color.setHex(0x6fae52);
     mossLight.color.setHex(0xa8d872);
+    mossBright.color.setHex(0xc8f08a);
     coreMat.emissive.setHex(0xbfffa0);
     coreMat.color.setHex(0xd8ffc0);
     eyeMat.color.setHex(0xe8ffb8);
+    crackMat.color.setHex(0xd8ffc0);
     setMode("restored");
   }
   function update(dt) {
@@ -1296,7 +1525,6 @@ export function createTerragorn() {
     const m = state.mode;
     const breath = Math.sin(time * 0.9) * 0.03;
     let torsoX = 0.02, bodyY = 2.75, armLX = 0.05, armRX = 0.05, armLZ = 0.06, armRZ = -0.06, headX = 0;
-
     if (m === "dormant") {
       torsoX = 0.42; bodyY = 2.3; armLX = -0.4; armRX = -0.4; armLZ = 0.22; armRZ = -0.22; headX = 0.3;
       coreMat.emissiveIntensity = 0.6 + Math.sin(time * 1.2) * 0.2;
@@ -1335,11 +1563,13 @@ export function createTerragorn() {
     legL.hip.rotation.x = m === "kneel" ? -0.5 : 0;
     legR.hip.rotation.x = m === "kneel" ? -0.5 : 0;
     core.rotation.y += dt * 0.35;
+    coreHeart.scale.setScalar(1 + Math.sin(time * 3.2) * 0.12);
     coreGlow.scale.setScalar(2.0 + Math.sin(time * 2.3) * 0.25 + (m === "restored" ? 0.7 : 0));
     coreGlow.material.opacity = 0.6 + Math.sin(time * 2.1) * 0.1;
-    state.modeT += 0; // keep
+    crackMat.opacity = 0.4 + Math.sin(time * 2.2) * 0.16 + (m === "restored" ? 0.2 : 0);
+    for (let i = 0; i < beardRoots.length; i++) beardRoots[i].rotation.x = Math.sin(time * 0.9 + i * 0.7) * 0.05;
+    for (let i = 0; i < ferns.length; i++) ferns[i].rotation.z = Math.sin(time * 1.2 + i * 0.8) * 0.08;
   }
-
   return {
     group: root, torso, head, core, coreGlow, arms: { armL, armR }, legs: { legL, legR },
     state, setMode, restore, update, radius: 2.4, height: 6.4,
