@@ -191,6 +191,27 @@ export function regionSealRadius(def) {
   return Math.min(def.radius, gateD) - 0.9;
 }
 
+// The playable edge is the far side of every land, seen from one point inside
+// the forest. A ray from here reaches the furthest land it meets, so the edge
+// wraps all ten lands and the roads between them without cutting any land off.
+// The clamp and the visible mist wall both use this same curve.
+const WORLD_LANDS = ["forest", ...OUTER_REGIONS];
+export const WORLD_EDGE = { x: -10, z: 0, margin: 8, inset: 0.995 };
+
+export function worldEdgeRadius(theta) {
+  const ux = Math.cos(theta), uz = Math.sin(theta);
+  let far = 0;
+  for (const id of WORLD_LANDS) {
+    const def = REGIONS[id];
+    const dx = def.center.x - WORLD_EDGE.x, dz = def.center.z - WORLD_EDGE.z;
+    const rr = def.radius + WORLD_EDGE.margin;
+    const b = dx * ux + dz * uz;
+    const disc = b * b - (dx * dx + dz * dz - rr * rr);
+    if (disc >= 0) far = Math.max(far, b + Math.sqrt(disc));
+  }
+  return far;
+}
+
 // Food and bandages rise with the land they are used in. A cloth that saves
 // you in the forest is a scratch in the Zenith, so the same bandage mends
 // more the deeper the road goes. The scale follows the level a land asks for:

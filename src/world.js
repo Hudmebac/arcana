@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { glowTexture, createBrazier } from "./characters.js";
 import { groundTexture, groundBumpTexture, cloudTexture, stoneTexture, waterTexture, waterBumpTexture, waterfallTexture, foamTexture, ashTexture, marshTexture, crystalTexture, tiled } from "./textures.js";
-import { REGIONS, OUTER_REGIONS, regionSealRadius, SHOPS, CHESTS, GATHER, NODE_KINDS } from "./data.js";
+import { REGIONS, OUTER_REGIONS, regionSealRadius, WORLD_EDGE, worldEdgeRadius, SHOPS, CHESTS, GATHER, NODE_KINDS } from "./data.js";
 
 const TAU = Math.PI * 2;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -25,15 +25,18 @@ function put(parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 
 // A round energy wall that follows the ground all the way round. It marks
 // the sanctum seal and every locked outer land, so a wall that pushes the
 // player back is always something the player can see.
-function sealRingWall(center, radius, height, curtainMat, strandColor, segments = 96, radiusZ = radius, strandSpacing = 2.9) {
+function sealRingWall(center, radius, height, curtainMat, strandColor, segments = 96, radiusZ = radius, strandSpacing = 2.9, polar = null) {
   const baseY = heightAt(center.x, center.z);
   const ring = new THREE.Group();
   ring.position.set(center.x, baseY, center.z);
+  const pt = polar || ((a) => ({ x: Math.cos(a) * radius, z: Math.sin(a) * radiusZ }));
   const pos = new Float32Array(segments * 18);
+  let perimeter = 0;
   for (let i = 0; i < segments; i++) {
     const a0 = (i / segments) * TAU, a1 = ((i + 1) / segments) * TAU;
-    const x0 = Math.cos(a0) * radius, z0 = Math.sin(a0) * radiusZ;
-    const x1 = Math.cos(a1) * radius, z1 = Math.sin(a1) * radiusZ;
+    const p0 = pt(a0), p1 = pt(a1);
+    const x0 = p0.x, z0 = p0.z, x1 = p1.x, z1 = p1.z;
+    perimeter += Math.hypot(x1 - x0, z1 - z0);
     const b0 = heightAt(center.x + x0, center.z + z0) - baseY - 0.5;
     const b1 = heightAt(center.x + x1, center.z + z1) - baseY - 0.5;
     const t0 = b0 + height + 0.5, t1 = b1 + height + 0.5;
@@ -46,12 +49,15 @@ function sealRingWall(center, radius, height, curtainMat, strandColor, segments 
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   ring.add(new THREE.Mesh(geo, curtainMat));
   const strandMat = new THREE.MeshBasicMaterial({ color: strandColor, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
-  const count = Math.max(1, Math.round((TAU * Math.sqrt((radius * radius + radiusZ * radiusZ) / 2)) / strandSpacing));
+  const count = polar
+    ? Math.max(1, Math.round(perimeter / strandSpacing))
+    : Math.max(1, Math.round((TAU * Math.sqrt((radius * radius + radiusZ * radiusZ) / 2)) / strandSpacing));
   const strands = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 4), strandMat, count);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < count; i++) {
     const a = (i / count) * TAU;
-    const sx = Math.cos(a) * radius, sz = Math.sin(a) * radiusZ;
+    const sp = pt(a);
+    const sx = sp.x, sz = sp.z;
     const base = heightAt(center.x + sx, center.z + sz) - baseY;
     dummy.position.set(sx, base + height / 2, sz);
     dummy.scale.set(1, height - 0.2, 1);
@@ -396,7 +402,7 @@ export class World {
 
   /* ---------- sky & ground ---------- */
   buildSky() {
-    const geo = new THREE.SphereGeometry(420, 32, 20);
+    const geo = new THREE.SphereGeometry(600, 32, 20);
     const sunPos = new THREE.Vector3(120, 96, -220);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -452,10 +458,12 @@ export class World {
       const matRing = ridgeMats[ring];
       for (let i = 0; i < count; i++) {
         const a = (i / count) * TAU + 0.2 + ring * 0.15 + (this.rand() - 0.5) * 0.08;
-        const r = 304 + ring * 40 + this.rand() * 22;
+        // Keep the horizon ridges outside the playable edge, so the wider
+        // outer lands never grow a mountain in the middle of a road.
+        const r = worldEdgeRadius(a) + 72 + ring * 38 + this.rand() * 22;
         const h = 30 + ring * 14 + this.rand() * (54 + ring * 14);
         const cone = new THREE.Mesh(new THREE.ConeGeometry(48 + this.rand() * 58, h, 18), matRing);
-        cone.position.set(Math.cos(a) * r, h * 0.3 - 24, Math.sin(a) * r - 40);
+        cone.position.set(WORLD_EDGE.x + Math.cos(a) * r, h * 0.3 - 24, WORLD_EDGE.z + Math.sin(a) * r);
         cone.rotation.y = this.rand() * TAU;
         this.group.add(cone);
       }
@@ -481,7 +489,7 @@ export class World {
   }
 
   buildTerrain() {
-    const size = 600, seg = 240;
+    const size = 630, seg = 252;
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
@@ -2825,10 +2833,13 @@ export class World {
 
   buildWorldEdge() {
     // The outer clamp is the last wall the player can meet. Give it a visible
-    // mist curtain so the edge of the map is not an invisible stop.
+    // mist curtain on the same curve, so the edge of the map is not an
+    // invisible stop and the wall matches the ground the player can reach.
     const edgeMat = new THREE.MeshBasicMaterial({ color: 0x9fe8d0, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    const rx = 296 * 0.995, rz = 298 * 0.995;
-    const edge = sealRingWall({ x: 0, z: -80 }, rx, 10, edgeMat, 0xd8fff0, Math.max(120, Math.ceil((TAU * 295) / 3.2)), rz, 4.5);
+    const edge = sealRingWall(WORLD_EDGE, 1, 10, edgeMat, 0xd8fff0, 240, 1, 4.5, (a) => {
+      const r = worldEdgeRadius(a) * WORLD_EDGE.inset;
+      return { x: Math.cos(a) * r, z: Math.sin(a) * r };
+    });
     this.group.add(edge);
     this.worldEdge = edge;
     this.worldEdgeMat = edgeMat;
@@ -3061,13 +3072,16 @@ export class World {
 
   clampToRegion(pos) {
     // The playable world is one continuous map now, so only the outer edge is
-    // clamped — each region is walled off by its own ward gate instead.
-    const cx = 0, cz = -80, rx = 296, rz = 298;
-    const dx = (pos.x - cx) / rx, dz = (pos.z - cz) / rz;
+    // clamped — each region is walled off by its own ward gate instead. The
+    // edge follows every land, so no outer land is cut off.
+    const dx = pos.x - WORLD_EDGE.x, dz = pos.z - WORLD_EDGE.z;
     const d = Math.hypot(dx, dz);
-    if (d > 1) {
-      pos.x = cx + (dx / d) * rx * 0.995;
-      pos.z = cz + (dz / d) * rz * 0.995;
+    if (d < 0.0001) return;
+    const limit = worldEdgeRadius(Math.atan2(dz, dx)) * WORLD_EDGE.inset;
+    if (d > limit) {
+      const k = limit / d;
+      pos.x = WORLD_EDGE.x + dx * k;
+      pos.z = WORLD_EDGE.z + dz * k;
     }
   }
 

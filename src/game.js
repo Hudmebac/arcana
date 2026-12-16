@@ -663,7 +663,7 @@ export class Game {
     // normal bias gives the clean edge instead.
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 600);
+    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 1000);
     this.camera.position.set(0, 3, 20);
     this.camera.lookAt(0, 1.2, 0);
     this.composer = new EffectComposer(this.renderer);
