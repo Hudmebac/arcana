@@ -671,13 +671,13 @@ export const SIGILS = {
   swift: { id: "swift", name: "Swift Step", note: "+10% movement speed", color: "#9fe3b0" },
   warded: { id: "warded", name: "Warded", note: "-12% damage taken", color: "#c8f6fb" },
   keen: { id: "keen", name: "Keen", note: "+12% spell power", color: "#ffeaa8" },
-  tide: { id: "tide", name: "Tidebound", note: "+8 mana a second", color: "#7fe2ee" },
+  tide: { id: "tide", name: "Tidebound", note: "+8 Spirit", color: "#7fe2ee" },
   farsight: { id: "farsight", name: "Farsight", note: "+15 m lock-on range", color: "#c3a6ff" },
   duelist: { id: "duelist", name: "Duelist", note: "Riposte lasts 2 s longer", color: "#ffb27a" },
   gleaner: { id: "gleaner", name: "Gleaner", note: "+30% crystals from foes", color: "#ffe08a" },
   mend: { id: "mend", name: "Mend", note: "+35% healing from food and shrines", color: "#a8f0c0" },
   hunter: { id: "hunter", name: "Hunter", note: "+20% damage to bounties", color: "#ffd0a0" },
-  strider: { id: "strider", name: "Strider", note: "+6 mana a second while walking", color: "#9fd8ff" },
+  strider: { id: "strider", name: "Strider", note: "+6 Spirit while walking", color: "#9fd8ff" },
 };
 export const SIGIL_ORDER = ["swift", "warded", "keen", "tide", "farsight", "duelist", "gleaner", "mend", "hunter", "strider"];
 
@@ -885,16 +885,16 @@ const SLOT_BASE = {
   weapon: { power: 0.07 },
   back: { maxMana: 7, resist: 0.015 },
   chest: { maxHp: 12, resist: 0.04 },
-  feet: { maxHp: 5, manaRegen: 1 },
+  feet: { maxHp: 5, spirit: 1 },
   finger: { power: 0.02, maxMana: 5 },
   hands: { power: 0.025, maxMana: 4 },
   offhand: { maxMana: 8, resist: 0.025 },
   legs: { maxHp: 8, maxMana: 3 },
-  neck: { maxMana: 8, manaRegen: 1.5 },
+  neck: { maxMana: 8, spirit: 1.5 },
   shoulder: { maxHp: 5, resist: 0.03 },
-  trinket: { maxMana: 6, manaRegen: 1.5, power: 0.015 },
+  trinket: { maxMana: 6, spirit: 1.5, power: 0.015 },
   waist: { maxHp: 6, resist: 0.03 },
-  wrist: { maxMana: 6, manaRegen: 1 },
+  wrist: { maxMana: 6, spirit: 1 },
 };
 const SLOT_PRICE = {
   weapon: 45, back: 38, chest: 45, feet: 35, finger: 32, hands: 32, offhand: 38,
@@ -954,10 +954,10 @@ const GEAR_EXISTING = {
   "chest:mythical": { id: "courtMail", mods: { maxHp: 50, resist: 0.16 }, price: 0, forged: true, desc: "Green-bronze rings from a drowned hall. +50 health, −16% damage taken." },
   "chest:legendary": { id: "ashenPlate", mods: { maxHp: 70, resist: 0.18, maxMana: 10 }, price: 0, forged: true, desc: "Citadel steel, still warm. +70 health, −18% damage taken, +10 mana." },
   "neck:common": { id: "moonCharm", mods: { maxMana: 20 }, price: 50, desc: "A pale pebble on a cord. +20 maximum mana." },
-  "neck:uncommon": { id: "emberLocket", mods: { manaRegen: 6 }, price: 80, desc: "Warm even when the wind is not. +6 mana every second." },
+  "neck:uncommon": { id: "emberLocket", mods: { spirit: 6 }, price: 80, desc: "Warm even when the wind is not. +6 Spirit." },
   "trinket:uncommon": { id: "wolfFang", mods: { power: 0.06, maxHp: 10 }, price: 0, treasure: true, desc: "A gift the spirit wolf insists you keep. +6% spell power, +10 health." },
-  "trinket:rare": { id: "tidePearl", mods: { maxMana: 15, manaRegen: 4 }, price: 125, desc: "The sea's slow patience in a shell. +15 maximum mana and +4 mana every second." },
-  "trinket:legendary": { id: "zenithCrown", mods: { maxMana: 30, manaRegen: 8, power: 0.10 }, price: 0, forged: true, desc: "A thin band of morning light. +30 mana, +8 mana a second, +10% spell power." },
+  "trinket:rare": { id: "tidePearl", mods: { maxMana: 15, spirit: 4 }, price: 125, desc: "The sea's slow patience in a shell. +15 maximum mana and +4 Spirit." },
+  "trinket:legendary": { id: "zenithCrown", mods: { maxMana: 30, spirit: 8, power: 0.10 }, price: 0, forged: true, desc: "A thin band of morning light. +30 mana, +8 Spirit, +10% spell power." },
 };
 function scaleMods(base, factor) {
   const out = {};
@@ -1200,7 +1200,7 @@ export function itemSummary(it, heal = 1) {
     if (m.maxHp) bits.push(`+${m.maxHp} health`);
     if (m.maxMana) bits.push(`+${m.maxMana} mana`);
     if (m.resist) bits.push(`−${Math.round(m.resist * 100)}% damage taken`);
-    if (m.manaRegen) bits.push(`+${m.manaRegen} mana a second`);
+    if (m.spirit) bits.push(`+${m.spirit} Spirit`);
     if (m.crit) bits.push(`+${(m.crit * 100).toFixed(1).replace(/\.0$/, "")}% critical chance`);
     return bits.join(" · ");
   }

@@ -1133,6 +1133,7 @@ export class UI {
           <div class="bag-stat"><span>Space</span><b>${bag.length} / ${cap}</b></div>
           <div class="bag-stat"><span>Spell power</span><b>${total.power ? `+${Math.round(total.power * 100)}%` : "—"}</b></div>
           <div class="bag-stat"><span>Critical</span><b>${total.crit ? `${(total.crit * 100).toFixed(1).replace(/\.0$/, "")}%` : "—"}</b></div>
+          <div class="bag-stat"><span>Spirit</span><b>${state.spirit ?? 10}</b></div>
           <div class="bag-stat"><span>Quick heal</span><b>R</b></div>
         </div>
         <div class="field-label" style="margin-top:26px">Quick keys</div>

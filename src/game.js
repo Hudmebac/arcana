@@ -181,12 +181,12 @@ export class Game {
     this.state = this.saved || freshState(this.look);
     this.player = {
       pos: V(0, 0, 14), vel: V(), rot: Math.PI, maxHp: 100, hp: 100,
-      maxMana: 100, mana: 100, stamina: 100, castCd: 0, fusionCd: 0,
+      maxMana: 100, mana: 100, stamina: 100, castCd: 0, fusionCd: 0, manaDelay: 0,
       invuln: 0, dodgeT: 0, dodgeCd: 0, dodgeDir: V(), shield: 0, shieldT: 0, sprintRamp: 0,
       slotCd: [0, 0], speedMult: 1, fusionMult: 1, sprinting: false, hurtT: 0,
       burn: 0, burnTick: 0, riposte: 0, emberBuff: 0, emberBuffPower: 0.25,
     };
-    this.gearMods = { power: 0, maxHp: 0, maxMana: 0, resist: 0, manaRegen: 0, crit: 0 };
+    this.gearMods = { power: 0, maxHp: 0, maxMana: 0, resist: 0, spirit: 0, crit: 0 };
     this.shopId = null;
     this.applyGear();
     this.cam = { yaw: 0, pitch: 0.17, dist: 7.2, pos: V(0, 3, 20), init: false };
@@ -915,6 +915,7 @@ export class Game {
     this.player.pos.set(0, heightAt(0, 4), 4);
     this.player.hp = this.state.maxHp;
     this.player.mana = this.state.maxMana;
+    this.player.manaDelay = 0;
     this.mage.applyLook(this.look);
     this.mage.group.position.copy(this.player.pos);
     this.mage.group.rotation.y = Math.PI;
@@ -1073,6 +1074,7 @@ export class Game {
     this.player.stamina = 100;
     this.player.castCd = 0;
     this.player.fusionCd = 0;
+    this.player.manaDelay = 0;
     this.player.invuln = 1;
     this.player.burn = 0;
     this.player.burnTick = 0;
@@ -1687,6 +1689,7 @@ export class Game {
       contracts: CONTRACTS.map((c) => ({ ...c, ...this.contractState(c.id) })),
       trackedContract: this.state.trackedContract || null,
       levelInfo: this.xpInfo(),
+      spirit: this.spirit(false),
       nextUnlock: this.nextUnlock(),
       contractsReady: CONTRACTS.filter((c) => this.contractOpen(c) && this.contractState(c.id).done).length,
       regionsOpened: OUTER_REGIONS.filter((id) => this.state.regions?.[id]).length,
@@ -1947,6 +1950,18 @@ export class Game {
   /* ---------------- sigils ---------------- */
   hasSigil(id) {
     return Array.isArray(this.state.sigilSlots) && this.state.sigilSlots.includes(id);
+  }
+
+  // Spirit raises the slow mana recovery. Level, gear and sigils feed it.
+  spirit(walking = false) {
+    return Math.max(0, 10 + ((this.state?.level || 1) - 1)
+      + (this.gearMods?.spirit || 0)
+      + (this.hasSigil("tide") ? 8 : 0)
+      + (this.hasSigil("strider") && walking ? 6 : 0));
+  }
+
+  manaRegenRate(walking = false) {
+    return 1 + this.spirit(walking) * 0.08;
   }
 
   ownsSigil(id) {
@@ -2244,10 +2259,13 @@ export class Game {
       p.shield = 0;
       if (this.shieldHandle) { this.shieldHandle.kill(); this.shieldHandle = null; }
     }
-    // Enough regen to keep the two-rune rhythm going through a boss fight; fusions still bite.
+    // Mana only returns after five seconds with no spell that spends it,
+    // and Spirit sets how fast that slow recovery runs.
     const walking = Math.hypot(p.vel.x, p.vel.z) > 0.6;
-    p.mana = Math.min(p.maxMana, p.mana + dt * (20 + (this.hasSigil("tide") ? 8 : 0)
-      + (this.gearMods?.manaRegen || 0) + (this.hasSigil("strider") && walking ? 6 : 0)));
+    const delayBefore = p.manaDelay || 0;
+    const regenDt = delayBefore <= 0 ? dt : Math.max(0, dt - delayBefore);
+    p.manaDelay = Math.max(0, delayBefore - dt);
+    if (regenDt > 0) p.mana = Math.min(p.maxMana, p.mana + regenDt * this.manaRegenRate(walking));
     if (p.riposte > 0) {
       p.riposte = Math.max(0, p.riposte - dt);
       if (p.riposte === 0) this.ui.setRiposte(false);
@@ -2982,6 +3000,7 @@ export class Game {
     const a = this.aim();
     const origin = a.origin.clone().addScaledVector(a.dir, 0.5);
     this.player.mana -= e.spell.cost;
+    this.player.manaDelay = 5;
     this.player.castCd = CAST_GATE[slot] ?? 0.34;
     this.player.slotCd[slot] = (e.spell.cd || 0.34) * CAST_TIME[slot];
     this.bufferedCast = null;
@@ -3035,6 +3054,7 @@ export class Game {
       return;
     }
     this.player.mana -= f.cost;
+    this.player.manaDelay = 5;
     this.player.fusionCd = f.cooldown * this.player.fusionMult;
     this.faceAim();
     this.mage.cast("fusion");
@@ -5177,7 +5197,7 @@ export class Game {
   // Worn gear adds to the base stats the save keeps. Health and mana keep
   // their share, so equipping a coat never throws away progress.
   applyGear() {
-    const mods = { power: 0, maxHp: 0, maxMana: 0, resist: 0, manaRegen: 0, crit: 0 };
+    const mods = { power: 0, maxHp: 0, maxMana: 0, resist: 0, spirit: 0, crit: 0 };
     if (!this.state.gear || typeof this.state.gear !== "object") this.state.gear = {};
     const gear = this.state.gear;
     for (const slot of GEAR_SLOTS) {
