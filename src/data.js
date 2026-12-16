@@ -232,9 +232,9 @@ export const SPELL_RANKS = {
 
 // ---------------- difficulty ----------------
 // Every foe's blow is lifted by this much before region, trial and difficulty
-// are counted. Fights used to be forgiving: a pack could not land two blows
-// inside the grace after a hit, so the same grace was cut as well.
-export const ENEMY_DAMAGE = 1.4;
+// are counted. A hit is meant to hurt: stand in a pack and the health bar
+// drains fast, so stepping out of telegraphs and dodging matter.
+export const ENEMY_DAMAGE = 2.4;
 
 // One choice, made when the mage is made and changeable in the pause menu.
 // dmg is the damage you take, hp is the health foes carry. Nothing else moves.

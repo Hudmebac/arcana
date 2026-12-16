@@ -4250,10 +4250,10 @@ export class Game {
     const slowFactor = e.slow > 0 ? 0.5 : 1;
     let moving = false;
     const casters = {
-      wisp: { keep: 9, colour: 0xc07cd8, cd: 2.4, at: 1.1, spell: "shadow" },
-      ashwraith: { keep: 11, colour: 0xff8a4c, cd: 2.6, at: 1.45, spell: "fire" },
-      revenant: { keep: 10, colour: 0x8fd8c8, cd: 2.5, at: 1.4, spell: "water" },
-      zenithguard: { keep: 11, colour: 0xffe3a0, cd: 2.7, at: 1.7, spell: "light" },
+      wisp: { keep: 9, colour: 0xc07cd8, cd: 2.2, at: 1.1, spell: "shadow" },
+      ashwraith: { keep: 11, colour: 0xff8a4c, cd: 2.4, at: 1.45, spell: "fire" },
+      revenant: { keep: 10, colour: 0x8fd8c8, cd: 2.3, at: 1.4, spell: "water" },
+      zenithguard: { keep: 11, colour: 0xffe3a0, cd: 2.5, at: 1.7, spell: "light" },
     }[e.type];
     if (casters) {
       // Casters hold a ring of distance and throw something. The court archers
@@ -4295,7 +4295,7 @@ export class Game {
         const ringR = (e.elite ? 1.8 : e.type === "hound" ? 1.3 : 1.1);
         const spot = pos.clone();
         e.wind = wind / 1000;
-        e.attackCd = e.elite ? 2.4 : e.type === "hound" ? 2.2 : 1.7;
+        e.attackCd = e.elite ? 2.2 : e.type === "hound" ? 2.0 : 1.5;
         this.fx.ring(spot.clone().setY(spot.y + 0.08), e.elite ? 0xffd27a : 0xffc07a, ringR, wind / 1000 + 0.05);
         this.audio.tell(e.type);
         this.later(() => {
@@ -4899,7 +4899,7 @@ export class Game {
         this.fx.burst(ground, 0x8a7a5a, 40, 9, 0.3);
         this.shake(0.8, 0.7);
         this.audio.boom();
-        if (dist2(this.player.pos.x, this.player.pos.z, bp.x, bp.z) < 12.5) this.hurtPlayer(14, bp);
+        if (dist2(this.player.pos.x, this.player.pos.z, bp.x, bp.z) < 12.5) this.hurtPlayer(Math.round(14 * ENEMY_DAMAGE), bp);
         this.terragorn.setMode("awake");
       }, 780);
     } else if (dist < 30) {
@@ -4920,7 +4920,7 @@ export class Game {
               this.fx.burst(t, 0x8a7a5a, 22, 5, 0.3);
               this.shake(0.4, 0.4);
               this.audio.boom();
-              if (dist2(this.player.pos.x, this.player.pos.z, t.x, t.z) < 3.7) this.hurtPlayer(10, t);
+              if (dist2(this.player.pos.x, this.player.pos.z, t.x, t.z) < 3.7) this.hurtPlayer(Math.round(10 * ENEMY_DAMAGE), t);
             });
           }, 650);
         }, i * 260);
@@ -5137,7 +5137,7 @@ export class Game {
       for (const k in it.mods) mods[k] = (mods[k] || 0) + it.mods[k];
     }
     // High tiers stack hard. Keep damage reduction and critical chance bounded.
-    mods.resist = Math.min(0.75, mods.resist);
+    mods.resist = Math.min(0.65, mods.resist);
     mods.crit = Math.min(0.5, mods.crit);
     if (this.mage && this.mage.setGear) this.mage.setGear(gear);
     else if (this.mage && this.mage.setWeapon) this.mage.setWeapon(gear.weapon || null);
@@ -5527,7 +5527,7 @@ export class Game {
     this.comboT = 0;
     // Short grace: long enough to step clear, short enough that a pack of
     // three can land again before the first blow is forgotten.
-    this.player.invuln = 0.55;
+    this.player.invuln = 0.4;
     this.player.hurtT = 0.34;
     this.mage.hurt();
     this.audio.hurt();
@@ -5535,6 +5535,7 @@ export class Game {
     const sp = this.screenPos(this.player.pos.clone().add(V(0, 1.9, 0)));
     this.ui.damageAt(sp.x, sp.y, `-${Math.round(dmg)}`);
     this.updateVitals();
+    this.ui.pulseHealth();
     if (this.channel) this.cancelChannel("The cleansing is interrupted.");
     if (this.player.hp <= 0) this.die();
     else {
@@ -5554,6 +5555,7 @@ export class Game {
     const sp = this.screenPos(this.player.pos.clone().add(V(0, 1.9, 0)));
     this.ui.damageAt(sp.x, sp.y, `-${Math.round(amount)}`);
     this.updateVitals();
+    this.ui.pulseHealth();
     if (this.player.hp <= 0) this.die();
     else this.save();
   }

@@ -101,7 +101,10 @@ export class UI {
         <div class="sigil"><span class="lvl" id="hud-level">1</span><span class="lbl">Arcana</span></div>
         <div class="bars">
           <div class="who"><span class="name" id="hud-name">Aster</span><span class="role" id="hud-origin">Shrine-Born</span></div>
-          <div class="bar hp"><i id="hud-hp"></i><span id="hud-hp-text">100 / 100</span></div>
+          <div class="hp-line">
+            <span class="hp-label">Health</span>
+            <div class="bar hp"><i id="hud-hp"></i><span id="hud-hp-text">100 / 100</span></div>
+          </div>
           <div class="bar mana"><i id="hud-mana"></i></div>
           <div class="bar xp" id="hud-xp-wrap"><i id="hud-xp"></i></div>
         </div>
@@ -184,8 +187,10 @@ export class UI {
     c.level.textContent = s.level;
     c.name.textContent = s.name;
     c.origin.textContent = s.origin;
-    c.hp.style.width = `${Math.max(0, Math.min(100, (s.hp / s.maxHp) * 100))}%`;
+    const hpFrac = s.hp / Math.max(1, s.maxHp);
+    c.hp.style.width = `${Math.max(0, Math.min(100, hpFrac * 100))}%`;
     c.hpText.textContent = `${Math.ceil(Math.max(0, s.hp))} / ${s.maxHp}`;
+    if (c.hp.parentElement) c.hp.parentElement.classList.toggle("low", hpFrac < 0.3 && s.hp > 0);
     c.mana.style.width = `${Math.max(0, Math.min(100, (s.mana / s.maxMana) * 100))}%`;
     c.stamina.style.width = `${Math.max(0, Math.min(100, s.stamina))}%`;
     // Show whether a dodge is in hand: it needs a quarter of the bar.
@@ -201,7 +206,19 @@ export class UI {
         : `Level ${s.level} · ${Math.floor(s.xp || 0)} XP · highest level${next}`;
     }
     c.crystals.textContent = s.crystals;
-    this.vignetteEl.classList.toggle("low", s.hp / s.maxHp < 0.3 && s.hp > 0);
+    this.vignetteEl.classList.toggle("low", hpFrac < 0.3 && s.hp > 0);
+  }
+
+  // A short flash on the health bar makes each hit easy to read.
+  pulseHealth() {
+    const c = this.hudCache;
+    if (!c || !c.hp || !c.hp.parentElement) return;
+    const bar = c.hp.parentElement;
+    bar.classList.remove("hit");
+    void bar.offsetWidth;
+    bar.classList.add("hit");
+    clearTimeout(this.hpHitTimer);
+    this.hpHitTimer = setTimeout(() => bar.classList.remove("hit"), 360);
   }
 
   // An Ember Tonic raises spell power for a while; the chip counts it down.
@@ -1729,7 +1746,7 @@ function gearTotals(gear) {
     if (!it || !it.mods) continue;
     for (const k in t) if (it.mods[k]) t[k] += it.mods[k];
   }
-  t.resist = Math.min(0.75, t.resist);
+  t.resist = Math.min(0.65, t.resist);
   t.crit = Math.min(0.5, t.crit);
   return t;
 }
