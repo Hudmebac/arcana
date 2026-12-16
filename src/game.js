@@ -4250,10 +4250,10 @@ export class Game {
     const slowFactor = e.slow > 0 ? 0.5 : 1;
     let moving = false;
     const casters = {
-      wisp: { keep: 9, colour: 0xc07cd8, cd: 2.2, at: 1.1, spell: "shadow" },
-      ashwraith: { keep: 11, colour: 0xff8a4c, cd: 2.4, at: 1.45, spell: "fire" },
-      revenant: { keep: 10, colour: 0x8fd8c8, cd: 2.3, at: 1.4, spell: "water" },
-      zenithguard: { keep: 11, colour: 0xffe3a0, cd: 2.5, at: 1.7, spell: "light" },
+      wisp: { keep: 9, colour: 0xc07cd8, cd: 2.3, at: 1.1, spell: "shadow" },
+      ashwraith: { keep: 11, colour: 0xff8a4c, cd: 2.5, at: 1.45, spell: "fire" },
+      revenant: { keep: 10, colour: 0x8fd8c8, cd: 2.4, at: 1.4, spell: "water" },
+      zenithguard: { keep: 11, colour: 0xffe3a0, cd: 2.6, at: 1.7, spell: "light" },
     }[e.type];
     if (casters) {
       // Casters hold a ring of distance and throw something. The court archers
@@ -4295,7 +4295,7 @@ export class Game {
         const ringR = (e.elite ? 1.8 : e.type === "hound" ? 1.3 : 1.1);
         const spot = pos.clone();
         e.wind = wind / 1000;
-        e.attackCd = e.elite ? 2.2 : e.type === "hound" ? 2.0 : 1.5;
+        e.attackCd = e.elite ? 2.3 : e.type === "hound" ? 2.1 : 1.6;
         this.fx.ring(spot.clone().setY(spot.y + 0.08), e.elite ? 0xffd27a : 0xffc07a, ringR, wind / 1000 + 0.05);
         this.audio.tell(e.type);
         this.later(() => {
