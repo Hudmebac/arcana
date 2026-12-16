@@ -1325,6 +1325,7 @@ export function createElder() {
   const glass = put(lantern, new THREE.CylinderGeometry(0.075, 0.085, 0.2, 10, 1, true), new THREE.MeshStandardMaterial({ color: 0xffe8b8, transparent: true, opacity: 0.28, roughness: 0.15, side: THREE.DoubleSide }), [0, -0.075, 0]);
   glass.castShadow = false;
   const flame = put(lantern, new THREE.SphereGeometry(0.05, 10, 8), flameMat, [0, -0.08, 0], [0, 0, 0], [0.8, 1.25, 0.8]);
+  flame.userData.keep = true;
   flame.castShadow = false;
   const lg = glowSprite(0xffc27a, 0.95, lantern);
   lg.position.set(0, -0.07, 0);
@@ -1413,8 +1414,10 @@ export function createTerragorn() {
   const hollow = put(torso, new THREE.CircleGeometry(0.66, 16), M(0x1c2118, { roughness: 1 }), [0, 1.0, 0.89]);
   hollow.castShadow = false;
   const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.31, 1), coreMat);
+  core.userData.keep = true;
   core.position.set(0, 1.0, 0.98); torso.add(core);
   const coreHeart = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 1), new THREE.MeshBasicMaterial({ color: 0xd8ffc0 }));
+  coreHeart.userData.keep = true;
   coreHeart.position.set(0, 1.0, 1.1); torso.add(coreHeart);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.4;

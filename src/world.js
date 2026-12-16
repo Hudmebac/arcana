@@ -3296,7 +3296,7 @@ export class World {
     this.arenaBarrierActive = on;
   }
 
-  update(dt, time) {
+  update(dt, time, focus = null) {
     this.time = time;
     this.windTime.value = time;
     // Clouds drift and wrap around the wood, so the same banks keep passing.
@@ -3387,10 +3387,18 @@ export class World {
     }
     for (const id in this.shopPosts) {
       const s = this.shopPosts[id];
+      const near = !focus || Math.hypot(focus.x - s.x, focus.z - s.z) < 130;
+      s.group.visible = near;
+      if (!near) continue;
       if (s.glow) s.glow.material.opacity = 0.36 + Math.sin(time * 2.6 + s.x * 0.3) * 0.08;
       if (s.keeper) s.keeper.update(dt, time);
     }
-    for (const w of this.wildlife) w.update(dt, time);
+    for (const w of this.wildlife) {
+      const p = w.group.position;
+      const near = !focus || Math.hypot(focus.x - p.x, focus.z - p.z) < 70;
+      w.group.visible = near;
+      if (near) w.update(dt, time);
+    }
     // Gathering nodes breathe while they are there, and come back on their own.
     for (const n of this.nodes) {
       if (n.alive) {

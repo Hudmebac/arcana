@@ -229,6 +229,7 @@ export function createGloomHound() {
   for (let i = 0; i < 4; i++) {
     const w = put(body, new THREE.TetrahedronGeometry(0.05, 0), glowMat, [Math.cos(i * 1.7) * 0.35, 0.35 + (i % 2) * 0.15, -0.1 - i * 0.12]);
     w.castShadow = false;
+    w.userData.keep = true;
     wisps.push(w);
   }
   const glow = glowSprite(0x7a4cff, 1.5, group);
@@ -326,6 +327,7 @@ export function createThornWisp() {
   for (let i = 0; i < 5; i++) {
     const s = put(body, new THREE.TetrahedronGeometry(0.035, 0), new THREE.MeshBasicMaterial({ color: 0xd0a0ff }), [Math.cos(i * 1.3) * 0.45, Math.sin(i * 1.7) * 0.2, Math.sin(i * 1.3) * 0.45]);
     s.castShadow = false;
+    s.userData.keep = true;
     spores.push(s);
   }
   const glow = glowSprite(0xb060e0, 1.6, group);
@@ -428,6 +430,7 @@ export function createFenCrawler() {
     const a = (i / 4) * TAU + 0.6;
     const d = put(body, new THREE.SphereGeometry(0.025, 6, 5), new THREE.MeshBasicMaterial({ color: 0x8fd8c8, transparent: true, opacity: 0.65 }), [Math.cos(a) * 0.28, -0.22, Math.sin(a) * 0.3], [0, 0, 0], [0.8, 1.4, 0.8]);
     d.castShadow = false;
+    d.userData.keep = true;
     drips.push(d);
   }
   const glow = glowSprite(0x7fe06a, 1.1, group);
@@ -490,6 +493,7 @@ export function createAshWraith() {
     put(body, new THREE.ConeGeometry(0.06, 0.22, 5), charred, [s * 0.38, 0.62, -0.05], [0.2, 0, s * 0.5]);
   }
   const core = put(body, new THREE.IcosahedronGeometry(0.13, 1), ember, [0, 0.18, 0.22]);
+  core.userData.keep = true;
   for (let i = 0; i < 3; i++) put(body, new THREE.TorusGeometry(0.17 - i * 0.02, 0.018, 5, 12, Math.PI * 0.8), bone, [0, 0.3 - i * 0.1, 0.2], [0, 0, Math.PI * 0.1]);
 
   const head = new THREE.Group();
@@ -531,6 +535,7 @@ export function createAshWraith() {
     const r = 0.3 + Math.random() * 0.35;
     const m = put(body, new THREE.TetrahedronGeometry(0.03 + Math.random() * 0.025), ember, [Math.cos(a) * r, -0.4 + Math.random() * 1.0, Math.sin(a) * r]);
     m.castShadow = false;
+    m.userData.keep = true;
     motes.push({ mesh: m, base: m.position.clone(), phase: Math.random() * 10, amp: 0.08 + Math.random() * 0.12 });
   }
   const flakes = [];
@@ -538,6 +543,7 @@ export function createAshWraith() {
     const a = Math.random() * TAU;
     const f = put(body, new THREE.TetrahedronGeometry(0.025, 0), ash, [Math.cos(a) * 0.4, -0.2 + Math.random() * 0.8, Math.sin(a) * 0.4]);
     f.castShadow = false;
+    f.userData.keep = true;
     flakes.push({ mesh: f, base: f.position.clone(), phase: Math.random() * 10 });
   }
   const glow = glowSprite(0xff8a4c, 1.7, group);
@@ -646,6 +652,7 @@ export function createShardSentry() {
   for (let i = 0; i < 4; i++) {
     const sh = rawPut(body, new THREE.OctahedronGeometry(0.08, 0), crystalLight, [Math.cos(i * 1.6) * 0.65, 0.1 + (i % 2) * 0.25, Math.sin(i * 1.6) * 0.65], [0, i, 0], [0.7, 1.5, 0.7]);
     sh.castShadow = false;
+    sh.userData.keep = true;
     shards.push(sh);
   }
   const glow = glowSprite(0x9fe8ff, 0.95, group);
@@ -993,6 +1000,7 @@ export function createRevenant() {
   for (let i = 0; i < 4; i++) {
     const d = put(body, new THREE.SphereGeometry(0.02, 6, 5), new THREE.MeshBasicMaterial({ color: 0x8fd8c8, transparent: true, opacity: 0.6 }), [-0.2 + i * 0.13, -0.5, 0.2 + (i % 2) * 0.1], [0, 0, 0], [0.8, 1.5, 0.8]);
     d.castShadow = false;
+    d.userData.keep = true;
     drips.push(d);
   }
   const glow = glowSprite(0x8fd8c8, 1.5, group);
@@ -1242,6 +1250,7 @@ export function createZenithGuard() {
     const a = (i / 6) * TAU;
     const m = put(body, new THREE.OctahedronGeometry(0.04, 0), light, [Math.cos(a) * 0.55, 0.1 + (i % 3) * 0.18, Math.sin(a) * 0.55]);
     m.castShadow = false;
+    m.userData.keep = true;
     motes.push({ mesh: m, phase: a });
   }
   const glow = glowSprite(0xffd27a, 1.2, group);

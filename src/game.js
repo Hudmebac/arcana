@@ -765,10 +765,12 @@ export class Game {
     this.scene.add(this.mage.group);
 
     this.elder = createElder();
+    this.world.batchModel(this.elder.group);
     this.elder.group.position.set(PLACES.maren.x, heightAt(PLACES.maren.x, PLACES.maren.z), PLACES.maren.z);
     this.scene.add(this.elder.group);
 
     this.terragorn = createTerragorn();
+    this.world.batchModel(this.terragorn.group);
     this.terragorn.group.position.set(PLACES.terragorn.x, heightAt(PLACES.terragorn.x, PLACES.terragorn.z), PLACES.terragorn.z);
     this.scene.add(this.terragorn.group);
     this.terragorn.setMode("dormant");
@@ -2020,7 +2022,7 @@ export class Game {
       this.shakeT = Math.max(0, this.shakeT - dt);
     }
 
-    this.world.update(dt, this.time);
+    this.world.update(dt, this.time, this.player.pos);
     this.updateMotes(dt);
     if (this.grade) this.grade.uniforms.time.value = this.time;
     this.fx.update(dt);
@@ -3972,6 +3974,7 @@ export class Game {
     else if (type === "ironwarden") char = createIronWarden();
     else if (type === "zenithguard") char = createZenithGuard();
     else char = createBlightling();
+    this.world.batchModel(char.group);
     const base = ENEMIES[type] || ENEMIES.blightling;
     const region = REGIONS[regionId || regionAt(x, z)] || REGIONS.forest;
     const difficulty = this.difficultyDef();
@@ -4222,6 +4225,8 @@ export class Game {
     const dx = this.player.pos.x - pos.x;
     const dz = this.player.pos.z - pos.z;
     const dist = Math.hypot(dx, dz);
+    // Far foes are tiny specks in the fog. Hide them until the mage comes near.
+    e.char.group.visible = dist < 90;
     e.attackCd = Math.max(0, e.attackCd - dt);
     e.flash = Math.max(0, e.flash - dt);
     e.wobble = (e.wobble || Math.random() * 6) + dt;

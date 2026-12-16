@@ -33,7 +33,13 @@ class AudioEngine {
     this.sfxBus.connect(this.master);
     this.musicBus = this.ctx.createGain();
     this.musicBus.gain.value = this.musicVol;
-    this.musicBus.connect(this.master);
+    // A gentle low-pass keeps the music warm and removes any harsh edge.
+    const musicFilter = this.ctx.createBiquadFilter();
+    musicFilter.type = "lowpass";
+    musicFilter.frequency.value = 1100;
+    musicFilter.Q.value = 0.4;
+    this.musicBus.connect(musicFilter);
+    musicFilter.connect(this.master);
     return true;
   }
 
@@ -60,46 +66,45 @@ class AudioEngine {
     this.musicTimer = setInterval(() => this.scheduleMusic(), 470);
   }
 
-  musicVoice(freq, dur, vol, type = "sine", filterFreq = 1400) {
+  musicVoice(freq, dur, vol) {
     if (!this.ctx || !this.musicBus) return;
-    const t = this.ctx.currentTime + 0.02;
+    const t = this.ctx.currentTime + 0.03;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    const filter = this.ctx.createBiquadFilter();
-    osc.type = type;
+    // Pure sine tones sound soft and round, with no buzz or harsh harmonics.
+    osc.type = "sine";
     osc.frequency.setValueAtTime(freq, t);
-    filter.type = "lowpass";
-    filter.frequency.value = filterFreq;
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(vol, t + Math.min(0.12, dur * 0.25));
+    gain.gain.linearRampToValueAtTime(vol, t + Math.min(0.22, dur * 0.3));
     gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(filter);
-    filter.connect(gain);
+    osc.connect(gain);
     gain.connect(this.musicBus);
     osc.start(t);
-    osc.stop(t + dur + 0.05);
+    osc.stop(t + dur + 0.06);
   }
 
   scheduleMusic() {
     if (!this.ctx || this.ctx.state !== "running" || this.muted || this.musicVol <= 0) return;
     const step = this.musicStep++;
+    // A minor chords that sit well with the low forest drone.
     const chords = [
-      [130.81, 164.81, 196.0],   // C major
       [110.0, 130.81, 164.81],   // A minor
-      [87.31, 110.0, 130.81],    // F major
-      [98.0, 123.47, 146.83],    // G major
+      [130.81, 164.81, 196.0],   // C major
+      [82.41, 98.0, 123.47],     // E minor
+      [110.0, 130.81, 164.81],   // A minor
     ];
     if (step % 16 === 0) {
       const chord = chords[Math.floor(step / 16) % chords.length];
-      chord.forEach((f, i) => this.musicVoice(f, 7.2, 0.03 - i * 0.004, "sine", 650));
+      chord.forEach((f, i) => this.musicVoice(f, 7.6, 0.022 - i * 0.003));
     }
     // Rest on a few steps so the melody stays light and unhurried.
     const inBar = step % 16;
     if (inBar === 4 || inBar === 12 || inBar === 15) return;
-    const melody = [523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 880.0, 783.99, 523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 440.0];
+    // A minor pentatonic in a low, gentle register.
+    const melody = [440.0, 523.25, 587.33, 523.25, 440.0, 392.0, 440.0, 523.25, 659.25, 587.33, 523.25, 440.0, 392.0, 440.0, 329.63, 440.0];
     const f = melody[inBar];
-    this.musicVoice(f, 1.5, 0.045, "triangle", 1500);
-    if (inBar === 0 || inBar === 8) this.musicVoice(f / 2, 2.6, 0.028, "sine", 900);
+    this.musicVoice(f, 1.8, 0.03);
+    if (inBar === 0 || inBar === 8) this.musicVoice(f / 2, 3.0, 0.018);
   }
 
   now() { return this.ctx ? this.ctx.currentTime : 0; }
