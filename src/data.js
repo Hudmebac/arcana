@@ -816,18 +816,162 @@ export function journeyBonus(j) {
 }
 
 // ---------------- goods, gear & shops ----------------
-// One bag, three worn slots, and one currency: crystals. A shop buys back at
-// 40% of the shelf price, so selling is useful but not a way to get rich.
-export const GEAR_SLOTS = [
-  { id: "weapon", name: "Weapon", note: "A staff or rod. Raises spell power." },
-  { id: "armour", name: "Armour", note: "Robes and mail. Raises health and softens blows." },
-  { id: "trinket", name: "Jewellery", note: "Charms and rings. Raises mana and other gifts." },
+// One bag, a full character wardrobe and one currency: crystals. A shop buys
+// back at 40% of the shelf price, so selling is useful but not a way to get rich.
+export const RARITIES = [
+  { id: "common", name: "Common", order: 0, css: "#d8d2c0", color: 0xd8d2c0, price: 1, stat: 1 },
+  { id: "uncommon", name: "Uncommon", order: 1, css: "#8fd08a", color: 0x8fd08a, price: 2.2, stat: 1.45 },
+  { id: "rare", name: "Rare", order: 2, css: "#7fc8ff", color: 0x7fc8ff, price: 4.2, stat: 2.0 },
+  { id: "epic", name: "Epic", order: 3, css: "#c3a6ff", color: 0xc3a6ff, price: 7.5, stat: 2.7 },
+  { id: "mythical", name: "Mythical", order: 4, css: "#ffb060", color: 0xffb060, price: 12, stat: 3.6 },
+  { id: "legendary", name: "Legendary", order: 5, css: "#ffe08a", color: 0xffe08a, price: 20, stat: 4.8 },
 ];
+export const RARITY_ORDER = RARITIES.map((r) => r.id);
+export const RARITY_MAP = Object.fromEntries(RARITIES.map((r) => [r.id, r]));
+export function rarityOf(it) { return RARITY_MAP[it && it.rarity] || RARITY_MAP.common; }
+
+// The character wardrobe. Every slot has its own visible piece on the model.
+export const GEAR_SLOTS = [
+  { id: "weapon", name: "Weapon", noun: "Staff", glyph: "staff", note: "Main hand. Raises spell power." },
+  { id: "back", name: "Back", noun: "Cloak", glyph: "back", note: "Cloaks and mantles. Mana and protection." },
+  { id: "chest", name: "Chest", noun: "Robe", glyph: "armour", note: "Robes and plate. Health and protection." },
+  { id: "feet", name: "Feet", noun: "Boots", glyph: "feet", note: "Boots and greaves. Health and recovery." },
+  { id: "finger", name: "Finger", noun: "Ring", glyph: "ring", note: "Rings. Spell power and mana." },
+  { id: "hands", name: "Hands", noun: "Gloves", glyph: "hands", note: "Gloves and gauntlets. Spell power and mana." },
+  { id: "offhand", name: "Held in Offhand", noun: "Focus", glyph: "offhand", note: "Shields, tomes and foci. Mana and protection." },
+  { id: "legs", name: "Legs", noun: "Leggings", glyph: "legs", note: "Leggings and kilts. Health and mana." },
+  { id: "neck", name: "Neck", noun: "Amulet", glyph: "neck", note: "Amulets. Mana and recovery." },
+  { id: "shoulder", name: "Shoulder", noun: "Mantle", glyph: "shoulder", note: "Mantles and pauldrons. Health and protection." },
+  { id: "trinket", name: "Trinket", noun: "Charm", glyph: "trinket", note: "Charms. Small gifts of power." },
+  { id: "waist", name: "Waist", noun: "Girdle", glyph: "waist", note: "Belts and girdles. Health and protection." },
+  { id: "wrist", name: "Wrist", noun: "Bracers", glyph: "wrist", note: "Bracers and cuffs. Mana and recovery." },
+];
+const SLOT_MAP = Object.fromEntries(GEAR_SLOTS.map((s) => [s.id, s]));
+export function gearSlotName(id) { return (SLOT_MAP[id] && SLOT_MAP[id].name) || id; }
 
 export const BAG = { base: 12, step: 6, max: 30, prices: [60, 110, 180], stack: 9 };
 
 function item(id, name, kind, glyph, price, desc, extra = {}) {
   return { id, name, kind, glyph, price, sale: Math.max(1, Math.round(price * 0.4)), desc, ...extra };
+}
+
+// Colour palettes for each rarity, used on the character model and in the UI.
+export const GEAR_LOOK_PALETTES = {
+  common: { cloth: 0x8e876e, accent: 0xd8ccb0, metal: 0x8a7c60, gem: 0xe8e0c8 },
+  uncommon: { cloth: 0x486f4a, accent: 0xb4dc8a, metal: 0x8a7a4a, gem: 0x9fe08a },
+  rare: { cloth: 0x345f80, accent: 0xa8e4ff, metal: 0xb8c8d8, gem: 0x7fd8ff },
+  epic: { cloth: 0x583d82, accent: 0xd8b8ff, metal: 0xc8a8e8, gem: 0xb08cff },
+  mythical: { cloth: 0x874628, accent: 0xffbc78, metal: 0xe0a868, gem: 0xff9a4c },
+  legendary: { cloth: 0xaa8738, accent: 0xfff2b8, metal: 0xffe08a, gem: 0xfff6d0 },
+};
+const RARITY_STAT = { common: 1, uncommon: 1.45, rare: 2.0, epic: 2.7, mythical: 3.6, legendary: 4.8 };
+const SLOT_BASE = {
+  weapon: { power: 0.07 },
+  back: { maxMana: 7, resist: 0.015 },
+  chest: { maxHp: 12, resist: 0.04 },
+  feet: { maxHp: 5, manaRegen: 1 },
+  finger: { power: 0.02, maxMana: 5 },
+  hands: { power: 0.025, maxMana: 4 },
+  offhand: { maxMana: 8, resist: 0.025 },
+  legs: { maxHp: 8, maxMana: 3 },
+  neck: { maxMana: 8, manaRegen: 1.5 },
+  shoulder: { maxHp: 5, resist: 0.03 },
+  trinket: { maxMana: 6, manaRegen: 1.5, power: 0.015 },
+  waist: { maxHp: 6, resist: 0.03 },
+  wrist: { maxMana: 6, manaRegen: 1 },
+};
+const SLOT_PRICE = {
+  weapon: 45, back: 38, chest: 45, feet: 35, finger: 32, hands: 32, offhand: 38,
+  legs: 36, neck: 38, shoulder: 36, trinket: 35, waist: 35, wrist: 32,
+};
+const RARITY_LORE = {
+  common: "Plain work, made to last the first road.",
+  uncommon: "Better cloth and a careful hand, made for the outer roads.",
+  rare: "A fine piece, cool to the touch and bright at the edge.",
+  epic: "A deep-road treasure that hums when danger is near.",
+  mythical: "Old power sleeps in its seams, and wakes for a worthy hand.",
+  legendary: "A relic of the last bright stair, warm with morning light.",
+};
+const SLOT_LORE = {
+  weapon: "It sharpens every spell you cast.",
+  back: "It hangs from your shoulders and turns the wind aside.",
+  chest: "It guards your heart and carries your colours.",
+  feet: "It keeps your step sure on broken ground.",
+  finger: "It circles a finger with a quiet promise.",
+  hands: "It steadies every gesture you make.",
+  offhand: "It waits in your free hand and answers your call.",
+  legs: "It moves with you and keeps the road's bite away.",
+  neck: "It rests at your throat and feeds your mana.",
+  shoulder: "It broadens your silhouette and blunts a blow.",
+  trinket: "A small charm with a stubborn gift.",
+  waist: "It gathers your robes and holds them fast.",
+  wrist: "It wraps your arm in cloth and metal.",
+};
+// One named item for every slot and rarity: thirteen slots, six rarities each.
+const GEAR_NAMES = {
+  weapon: ["Oaken Stave", "Ember Rod", "Crystal Stave", "Rime Stave", "Starfall Scepter", "Dawnstar Scepter"],
+  back: ["Traveller's Cloak", "Fenwoven Cloak", "Tidecaller Cloak", "Starfall Drape", "Rimebound Cloak", "Aurora Cloak"],
+  chest: ["Traveller's Coat", "Bramble Mail", "Sentinel Plate", "Tideweave Robe", "Court Mail", "Ashen Plate"],
+  feet: ["Roadwalker Boots", "Marshstrider Boots", "Tidewalker Boots", "Starstep Sabatons", "Frostveil Greaves", "Zenith Striders"],
+  finger: ["Copper Band", "Marsh-Glass Ring", "Tide Pearl Ring", "Starfall Signet", "Drowned Signet", "Zenith Ring"],
+  hands: ["Cloth Wraps", "Fenweave Gloves", "Tidecaller Gloves", "Starfall Gloves", "Rimebound Gauntlets", "Zenith Gauntlets"],
+  offhand: ["Wooden Buckler", "Reedbound Tome", "Tideglass Focus", "Starfall Codex", "Rimebound Aegis", "Zenith Lantern"],
+  legs: ["Wool Leggings", "Fenwalker Leggings", "Tideweave Leggings", "Starfall Leggings", "Rimebound Kilt", "Zenith Greaves"],
+  neck: ["Moon Charm", "Ember Locket", "Tidemoon Amulet", "Starfall Pendant", "Frostveil Torc", "Zenith Halo"],
+  shoulder: ["Cloth Mantle", "Reed Mantle", "Tideglass Pauldrons", "Starfall Pauldrons", "Rimebound Pauldrons", "Zenith Mantle"],
+  trinket: ["Lucky Pebble", "Wolf-Fang Charm", "Tide Pearl", "Starfall Core", "Drowned Crown", "Zenith Crown"],
+  waist: ["Leather Belt", "Fenbound Belt", "Tideglass Girdle", "Starfall Sash", "Rimebound Girdle", "Zenith Girdle"],
+  wrist: ["Linen Wraps", "Fenbound Bracers", "Tideglass Bracers", "Starfall Bracers", "Rimebound Bracers", "Zenith Bracers"],
+};
+// Old gear keeps its id, or a new one, and its set stats.
+const GEAR_EXISTING = {
+  "weapon:common": { id: "oakStave", mods: { power: 0.08 }, price: 40, desc: "A young branch that agreed to help. +8% spell power.", look: { shaft: 0x6a4a2c, rough: 0.95, prong: 0x9a7a46, metal: 0.32, scale: 0.96, glow: 2.0, style: "wood" } },
+  "weapon:uncommon": { id: "emberRod", mods: { power: 0.16 }, price: 95, desc: "Blackened ashwood with a coal still warm inside. +16% spell power.", look: { shaft: 0x2a211c, rough: 0.84, prong: 0x6a4a36, metal: 0.5, scale: 1.08, glow: 3.0, style: "ember" } },
+  "weapon:rare": { id: "crystalStave", mods: { power: 0.26 }, price: 170, desc: "A single blue shard, humming on key. +26% spell power.", look: { shaft: 0xc8d4de, rough: 0.55, prong: 0xe6c98f, metal: 0.62, scale: 1.15, glow: 2.8, style: "crystal" } },
+  "weapon:epic": { id: "rimeStave", mods: { power: 0.30, maxMana: 10 }, price: 0, forged: true, desc: "A rod of blue ice that never melts. +30% spell power, +10 mana.", look: { shaft: 0xa8d0e8, rough: 0.42, prong: 0xd8f0ff, metal: 0.5, scale: 1.12, glow: 3.2, style: "frost" } },
+  "weapon:mythical": { id: "starScepter", mods: { power: 0.34 }, price: 0, treasure: true, desc: "A fallen star, still polite enough to be held. +34% spell power.", look: { shaft: 0x2a2a5a, rough: 0.55, prong: 0xffe08a, metal: 0.68, scale: 1.18, glow: 3.4, style: "star" } },
+  "weapon:legendary": { id: "weapon_legendary", mods: { power: 0.46, maxMana: 15 }, desc: "A staff of morning light from the top of the last stair. +46% spell power, +15 mana.", look: { shaft: 0xfff0c8, rough: 0.3, prong: 0xffe08a, metal: 0.8, scale: 1.24, glow: 4.0, style: "dawn" } },
+  "chest:common": { id: "travelCoat", mods: { maxHp: 15, resist: 0.06 }, price: 45, desc: "Waxed cloth with too many pockets. +15 health, −6% damage taken." },
+  "chest:uncommon": { id: "brambleMail", mods: { maxHp: 30, resist: 0.10 }, price: 105, desc: "Woven thorn that grew the right way. +30 health, −10% damage taken." },
+  "chest:rare": { id: "sentinelPlate", mods: { maxHp: 45, resist: 0.15 }, price: 180, desc: "Cavern stone, cut thin and kind. +45 health, −15% damage taken." },
+  "chest:epic": { id: "tideweave", mods: { maxHp: 35, resist: 0.12, maxMana: 15 }, price: 0, treasure: true, desc: "Salt-white cloth that never quite dries. +35 health, −12% damage taken, +15 mana." },
+  "chest:mythical": { id: "courtMail", mods: { maxHp: 50, resist: 0.16 }, price: 0, forged: true, desc: "Green-bronze rings from a drowned hall. +50 health, −16% damage taken." },
+  "chest:legendary": { id: "ashenPlate", mods: { maxHp: 70, resist: 0.18, maxMana: 10 }, price: 0, forged: true, desc: "Citadel steel, still warm. +70 health, −18% damage taken, +10 mana." },
+  "neck:common": { id: "moonCharm", mods: { maxMana: 20 }, price: 50, desc: "A pale pebble on a cord. +20 maximum mana." },
+  "neck:uncommon": { id: "emberLocket", mods: { manaRegen: 6 }, price: 80, desc: "Warm even when the wind is not. +6 mana every second." },
+  "trinket:uncommon": { id: "wolfFang", mods: { power: 0.06, maxHp: 10 }, price: 0, treasure: true, desc: "A gift the spirit wolf insists you keep. +6% spell power, +10 health." },
+  "trinket:rare": { id: "tidePearl", mods: { maxMana: 15, manaRegen: 4 }, price: 125, desc: "The sea's slow patience in a shell. +15 maximum mana and +4 mana every second." },
+  "trinket:legendary": { id: "zenithCrown", mods: { maxMana: 30, manaRegen: 8, power: 0.10 }, price: 0, forged: true, desc: "A thin band of morning light. +30 mana, +8 mana a second, +10% spell power." },
+};
+function scaleMods(base, factor) {
+  const out = {};
+  for (const k in base) {
+    const v = base[k] * factor;
+    out[k] = k === "power" || k === "resist" ? Math.max(0.01, Math.round(v * 100) / 100) : Math.max(1, Math.round(v));
+  }
+  return out;
+}
+function buildGear() {
+  const out = {};
+  for (const slot of GEAR_SLOTS) {
+    RARITIES.forEach((r, rank) => {
+      const ex = GEAR_EXISTING[`${slot.id}:${r.id}`] || {};
+      const id = ex.id || `${slot.id}_${r.id}`;
+      const mods = ex.mods || scaleMods(SLOT_BASE[slot.id] || {}, RARITY_STAT[r.id]);
+      const price = ex.price !== undefined ? ex.price : Math.max(10, Math.round((SLOT_PRICE[slot.id] * r.price) / 5) * 5);
+      const look = ex.look || { ...GEAR_LOOK_PALETTES[r.id], variant: rank };
+      const desc = ex.desc || `${RARITY_LORE[r.id]} ${SLOT_LORE[slot.id]}`;
+      const extra = { slot: slot.id, rarity: r.id, mods, look };
+      if (ex.treasure) extra.treasure = true;
+      if (ex.forged) extra.forged = true;
+      out[id] = item(id, GEAR_NAMES[slot.id][rank], slot.id === "weapon" ? "weapon" : "armour", slot.glyph, price, desc, extra);
+    });
+  }
+  // The satchel is a utility charm: it widens the bag once, then is gone.
+  out.satchel = item("satchel", "Woven Satchel", "trinket", "trinket", 0,
+    "Wider straps, deeper pockets. Your bag holds six more things.",
+    { slot: "trinket", rarity: "uncommon", mods: {}, bagSlots: 6, forged: true });
+  return out;
 }
 
 export const ITEMS = {
@@ -842,58 +986,8 @@ export const ITEMS = {
     "Ash-capped and fiery. Your spells bite harder for half a minute.",
     { use: { heal: 15, buff: { power: 0.25, time: 30 } } }),
 
-  // --- weapons: spell power ---
-  oakStave: item("oakStave", "Oaken Stave", "weapon", "staff", 40,
-    "A young branch that agreed to help. +8% spell power.", { slot: "weapon", mods: { power: 0.08 } }),
-  emberRod: item("emberRod", "Ember Rod", "weapon", "staff", 95,
-    "Blackened ashwood with a coal still warm inside. +16% spell power.", { slot: "weapon", mods: { power: 0.16 } }),
-  crystalStave: item("crystalStave", "Crystal Stave", "weapon", "staff", 170,
-    "A single blue shard, humming on key. +26% spell power.", { slot: "weapon", mods: { power: 0.26 } }),
-  starScepter: item("starScepter", "Starfall Scepter", "weapon", "staff", 0,
-    "A fallen star, still polite enough to be held. +34% spell power.", { slot: "weapon", mods: { power: 0.34 }, treasure: true }),
-
-  // --- armour: health and grit ---
-  travelCoat: item("travelCoat", "Traveller's Coat", "armour", "armour", 45,
-    "Waxed cloth with too many pockets. +15 health, −6% damage taken.",
-    { slot: "armour", mods: { maxHp: 15, resist: 0.06 } }),
-  brambleMail: item("brambleMail", "Bramble Mail", "armour", "armour", 105,
-    "Woven thorn that grew the right way. +30 health, −10% damage taken.",
-    { slot: "armour", mods: { maxHp: 30, resist: 0.10 } }),
-  sentinelPlate: item("sentinelPlate", "Sentinel Plate", "armour", "armour", 180,
-    "Cavern stone, cut thin and kind. +45 health, −15% damage taken.",
-    { slot: "armour", mods: { maxHp: 45, resist: 0.15 } }),
-  tideweave: item("tideweave", "Tideweave Robe", "armour", "armour", 0,
-    "Salt-white cloth that never quite dries. +35 health, −12% damage taken, +15 mana.",
-    { slot: "armour", mods: { maxHp: 35, resist: 0.12, maxMana: 15 }, treasure: true }),
-
-  // --- jewellery: mana and small gifts ---
-  moonCharm: item("moonCharm", "Moon Charm", "trinket", "ring", 50,
-    "A pale pebble on a cord. +20 maximum mana.", { slot: "trinket", mods: { maxMana: 20 } }),
-  emberLocket: item("emberLocket", "Ember Locket", "trinket", "ring", 80,
-    "Warm even when the wind is not. +6 mana every second.", { slot: "trinket", mods: { manaRegen: 6 } }),
-  tidePearl: item("tidePearl", "Tide Pearl", "trinket", "ring", 125,
-    "The sea's slow patience in a shell. +15 maximum mana and +4 mana every second.",
-    { slot: "trinket", mods: { maxMana: 15, manaRegen: 4 } }),
-  wolfFang: item("wolfFang", "Wolf-Fang Charm", "trinket", "ring", 0,
-    "A gift the spirit wolf insists you keep. +6% spell power, +10 health.",
-    { slot: "trinket", mods: { power: 0.06, maxHp: 10 }, treasure: true }),
-
-  // --- forged from what the deep roads leave lying about ---
-  rimeStave: item("rimeStave", "Rime Stave", "weapon", "staff", 0,
-    "A rod of blue ice that never melts. +30% spell power, +10 mana.",
-    { slot: "weapon", mods: { power: 0.30, maxMana: 10 }, forged: true }),
-  courtMail: item("courtMail", "Court Mail", "armour", "armour", 0,
-    "Green-bronze rings from a drowned hall. +50 health, −16% damage taken.",
-    { slot: "armour", mods: { maxHp: 50, resist: 0.16 }, forged: true }),
-  ashenPlate: item("ashenPlate", "Ashen Plate", "armour", "armour", 0,
-    "Citadel steel, still warm. +70 health, −18% damage taken, +10 mana.",
-    { slot: "armour", mods: { maxHp: 70, resist: 0.18, maxMana: 10 }, forged: true }),
-  zenithCrown: item("zenithCrown", "Zenith Crown", "trinket", "ring", 0,
-    "A thin band of morning light. +30 mana, +8 mana a second, +10% spell power.",
-    { slot: "trinket", mods: { maxMana: 30, manaRegen: 8, power: 0.10 }, forged: true }),
-  satchel: item("satchel", "Woven Satchel", "trinket", "ring", 0,
-    "Wider straps, deeper pockets. Your bag holds six more things.",
-    { slot: "trinket", mods: {}, bagSlots: 6, forged: true }),
+  // --- the full character wardrobe: 13 slots, 6 rarities each ---
+  ...buildGear(),
 };
 
 // ---------------- materials & gathering ----------------
@@ -1073,52 +1167,52 @@ export const SHOPS = [
   {
     id: "pedlar", name: "Pell the Pedlar", region: "forest", x: 7.5, z: -0.5,
     blurb: "A cart that has been everywhere and complained about all of it.",
-    stock: ["bandage", "ration", "moonTea", "oakStave", "travelCoat", "moonCharm"],
+    stock: ["bandage", "ration", "moonTea", "oakStave", "travelCoat", "moonCharm", "back_common", "hands_common"],
   },
   {
     id: "reedmarket", name: "The Reed Market", region: "marsh", x: -138, z: 36,
     blurb: "Three planks over the water, and a woman who knows what a wet mage needs.",
-    stock: ["bandage", "ration", "moonTea", "brambleMail", "oakStave"],
+    stock: ["bandage", "ration", "moonTea", "brambleMail", "oakStave", "back_uncommon", "waist_uncommon"],
   },
   {
     id: "ashcamp", name: "Ash Camp", region: "ember", x: 142, z: -6,
     blurb: "A tent of stitched hide under the red sun. Everything here is warm.",
-    stock: ["bandage", "emberTonic", "emberRod", "emberLocket", "brambleMail"],
+    stock: ["bandage", "emberTonic", "emberRod", "emberLocket", "brambleMail", "finger_uncommon", "wrist_uncommon"],
   },
   {
     id: "factor", name: "The Crystal Factor", region: "caverns", x: 16, z: -252,
     blurb: "She weighs crystals by eye and never once looks at your face.",
-    stock: ["moonTea", "emberTonic", "crystalStave", "sentinelPlate", "moonCharm"],
+    stock: ["moonTea", "emberTonic", "crystalStave", "sentinelPlate", "moonCharm", "offhand_rare", "shoulder_rare", "back_rare"],
   },
   {
     id: "tidepost", name: "Tidefall Post", region: "shore", x: 8, z: 128,
     blurb: "Half a boat, turned upside down and called a shop. It works.",
-    stock: ["ration", "bandage", "moonTea", "tidePearl", "brambleMail"],
+    stock: ["ration", "bandage", "moonTea", "tidePearl", "tideweave", "feet_rare", "neck_rare", "waist_rare"],
   },
   {
     id: "starfallcamp", name: "Starfall Camp", region: "starfall", x: -150, z: -206,
     blurb: "A circle of stones and a trader who collects things that fell from the sky.",
-    stock: ["emberTonic", "moonTea", "crystalStave", "sentinelPlate", "tidePearl"],
+    stock: ["emberTonic", "moonTea", "crystalStave", "sentinelPlate", "tidePearl", "legs_epic", "hands_epic", "wrist_epic"],
   },
   {
     id: "rimepost", name: "Rime Post", region: "frost", x: 186, z: 168,
     blurb: "A hut of packed snow with a stove inside and a very serious cat.",
-    stock: ["bandage", "ration", "emberTonic", "rimeStave", "ashenPlate"],
+    stock: ["bandage", "ration", "emberTonic", "rimeStave", "feet_epic", "offhand_epic", "shoulder_epic"],
   },
   {
     id: "drownedstall", name: "The Drowned Stall", region: "sunken", x: -118, z: 96,
     blurb: "A marble counter, half sunk, still doing business.",
-    stock: ["moonTea", "bandage", "courtMail", "tidePearl", "moonCharm"],
+    stock: ["moonTea", "bandage", "courtMail", "tidePearl", "moonCharm", "neck_mythical", "waist_mythical", "trinket_mythical"],
   },
   {
     id: "forgecamp", name: "Forge Camp", region: "citadel", x: 128, z: -152,
     blurb: "The only warm tent on the wall. The smith sells what the citadel drops.",
-    stock: ["emberTonic", "moonTea", "ashenPlate", "ashenPlate", "crystalStave"],
+    stock: ["emberTonic", "moonTea", "ashenPlate", "hands_mythical", "legs_mythical", "feet_mythical", "crystalStave"],
   },
   {
     id: "skycamp", name: "Sky Camp", region: "zenith", x: -168, z: 260,
     blurb: "Two climbers, one kettle, and a view that costs nothing.",
-    stock: ["moonTea", "emberTonic", "zenithCrown", "rimeStave", "satchel"],
+    stock: ["moonTea", "emberTonic", "zenithCrown", "weapon_legendary", "back_legendary", "offhand_legendary", "neck_legendary", "wrist_legendary", "satchel"],
   },
 ];
 
@@ -1156,11 +1250,15 @@ export const CHESTS = [
   { id: "ze3", region: "zenith", x: -218, z: 258, tier: 4 },
 ];
 
+// Every wardrobe piece can drop from a chest, in its own rarity band.
+const gearDrops = (...rarities) => Object.values(ITEMS)
+  .filter((it) => it.slot && !it.use && !it.bagSlots && rarities.includes(it.rarity))
+  .map((it) => it.id);
 export const CHEST_LOOT = {
-  1: { crystals: [18, 32], chance: 0.55, items: ["bandage", "ration", "travelCoat"] },
-  2: { crystals: [34, 55], chance: 0.62, items: ["moonTea", "emberTonic", "moonCharm", "brambleMail"] },
-  3: { crystals: [60, 95], chance: 0.6, items: ["crystalStave", "sentinelPlate", "tidePearl", "starScepter", "tideweave"] },
-  4: { crystals: [95, 150], chance: 0.7, items: ["rimeStave", "courtMail", "ashenPlate", "zenithCrown", "emberTonic"] },
+  1: { crystals: [18, 32], chance: 0.6, items: ["bandage", "ration", ...gearDrops("common", "uncommon")] },
+  2: { crystals: [34, 55], chance: 0.65, items: ["moonTea", "emberTonic", ...gearDrops("uncommon", "rare")] },
+  3: { crystals: [60, 95], chance: 0.68, items: ["emberTonic", "moonTea", ...gearDrops("rare", "epic")] },
+  4: { crystals: [95, 150], chance: 0.72, items: ["emberTonic", "moonTea", ...gearDrops("epic", "mythical", "legendary")] },
 };
 
 // What a fallen foe leaves behind. Every enemy type names one material, so a

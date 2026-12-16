@@ -1129,14 +1129,34 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
 .bag-stat b { display: block; margin-top: 5px; font-family: var(--serif); font-size: 22px; font-weight: 400; color: var(--gold-bright); }
 
 .gear-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 10px; }
+.wardrobe-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .gear-card {
   display: flex; gap: 12px; align-items: flex-start; padding: 14px;
   border: 1px solid var(--gold-line-soft); background: rgba(8, 22, 17, 0.5);
 }
-.gear-card.on { border-color: rgba(230, 201, 143, 0.46); box-shadow: inset 0 0 34px rgba(230, 201, 143, 0.06); }
+.gear-card.on {
+  border-color: color-mix(in srgb, var(--rc, #e6c98f) 52%, transparent);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--rc, #e6c98f) 9%, rgba(8, 22, 17, 0.5)), rgba(8, 22, 17, 0.55) 62%);
+  box-shadow: inset 0 0 34px color-mix(in srgb, var(--rc, #e6c98f) 7%, transparent);
+}
+.gear-card .item-glyph { flex: 0 0 46px; }
+.gear-card.on .item-glyph, .item-row.gear .item-glyph {
+  color: var(--rc, var(--gold));
+  border-color: color-mix(in srgb, var(--rc, #e6c98f) 52%, transparent);
+}
 .gear-body { min-width: 0; }
 .gear-body h4 { margin: 2px 0 4px; font-family: var(--serif); font-size: 17px; font-weight: 400; color: var(--cream); }
 .gear-body p { margin: 0 0 8px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+.rarity-tag { color: var(--rc, var(--gold-bright)); }
+.rarity-key { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+.rarity-key span {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
+  font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--rc);
+  border: 1px solid color-mix(in srgb, var(--rc) 45%, transparent);
+  background: color-mix(in srgb, var(--rc) 9%, transparent);
+}
+.rarity-key i { width: 6px; height: 6px; transform: rotate(45deg); background: var(--rc); box-shadow: 0 0 8px var(--rc); }
+.wardrobe-hint { margin-top: 8px; }
 
 .item-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .item-row {
@@ -1149,7 +1169,7 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
   background: linear-gradient(90deg, rgba(230, 201, 143, 0.07), rgba(7, 21, 16, 0.5) 42%);
   box-shadow: inset 2px 0 0 rgba(230, 201, 143, 0.55);
 }
-.item-row.gear { border-left: 2px solid rgba(230, 201, 143, 0.6); }
+.item-row.gear { border-left: 2px solid var(--rc, rgba(230, 201, 143, 0.6)); }
 .item-row.shop-row:hover { border-color: rgba(230, 201, 143, 0.4); }
 .item-glyph {
   width: 46px; height: 46px; display: grid; place-items: center;
@@ -1177,11 +1197,15 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
 @media (max-width: 860px) {
   .bag-wrap, .shop-wrap { padding: 24px 20px; max-height: 92vh; }
   .gear-row { grid-template-columns: 1fr; }
+  .wardrobe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .shop-cols { grid-template-columns: 1fr; gap: 18px; }
   .item-row { grid-template-columns: 40px minmax(0, 1fr); }
   .item-actions { grid-column: 1 / -1; justify-content: flex-start; }
   .item-glyph { width: 40px; height: 40px; }
   .bag-foot, .shop-upgrade { flex-direction: column; align-items: flex-start; gap: 12px; }
+}
+@media (max-width: 620px) {
+  .wardrobe-grid { grid-template-columns: 1fr; }
 }
 
 /* ---------------- difficulty readout & pause glance ---------------- */

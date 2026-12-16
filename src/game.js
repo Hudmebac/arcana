@@ -8,7 +8,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import {
   SAVE_KEY, SAVE_BACKUP_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
   ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
-  OUTER_REGIONS, regionSealRadius, JOURNEYS, SIGILS, ITEMS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary, healScale,
+  OUTER_REGIONS, regionSealRadius, JOURNEYS, SIGILS, ITEMS, GEAR_SLOTS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary, healScale, rarityOf,
   journeyReward, journeyBonus,
   DIFFICULTY, TRIALS, MATERIALS, NODE_KINDS, RECIPES, CONTRACTS, SUBBOSSES, ENEMY_DROPS, ENEMY_DAMAGE,
 } from "./data.js";
@@ -83,7 +83,7 @@ function freshState(look) {
     bag: [{ id: "bandage", n: 2 }, { id: "ration", n: 1 }],
     bagSlots: BAG.base,
     bagUpgrades: 0,
-    gear: { weapon: null, armour: null, trinket: null },
+    gear: Object.fromEntries(GEAR_SLOTS.map((s) => [s.id, null])),
     chests: {},
     difficulty: "balanced",
     comfort: { look: 1, shake: true, soft: false },
@@ -230,7 +230,18 @@ export class Game {
       const data = JSON.parse(raw);
       if (!data || data.version !== 2 || !data.look) return null;
       const base = freshState({ ...defaultLook(), ...data.look });
-      return { ...base, ...data, look: { ...base.look, ...data.look } };
+      // Older saves stored three gear slots: weapon, armour and trinket. Move
+      // each worn piece to the wardrobe slot it belongs to now.
+      const gear = { ...base.gear };
+      const validSlots = new Set(GEAR_SLOTS.map((s) => s.id));
+      for (const key in (data.gear || {})) {
+        const id = data.gear[key];
+        const it = ITEMS[id];
+        if (!it || !it.slot) continue;
+        const target = key === "weapon" ? "weapon" : it.slot;
+        if (validSlots.has(target)) gear[target] = id;
+      }
+      return { ...base, ...data, look: { ...base.look, ...data.look }, gear };
     } catch {
       return null;
     }
@@ -5108,13 +5119,15 @@ export class Game {
   // their share, so equipping a coat never throws away progress.
   applyGear() {
     const mods = { power: 0, maxHp: 0, maxMana: 0, resist: 0, manaRegen: 0 };
-    const gear = this.state.gear || {};
-    if (this.mage && this.mage.setWeapon) this.mage.setWeapon(gear.weapon || null);
-    for (const slot of ["weapon", "armour", "trinket"]) {
-      const it = ITEMS[gear[slot]];
+    if (!this.state.gear || typeof this.state.gear !== "object") this.state.gear = {};
+    const gear = this.state.gear;
+    for (const slot of GEAR_SLOTS) {
+      const it = ITEMS[gear[slot.id]];
       if (!it || !it.mods) continue;
       for (const k in it.mods) mods[k] = (mods[k] || 0) + it.mods[k];
     }
+    if (this.mage && this.mage.setGear) this.mage.setGear(gear);
+    else if (this.mage && this.mage.setWeapon) this.mage.setWeapon(gear.weapon || null);
     this.gearMods = mods;
     const p = this.player;
     if (!p) return;
@@ -5305,11 +5318,11 @@ export class Game {
       this.refreshBagScreen();
       return;
     }
-    if (!this.state.gear) this.state.gear = { weapon: null, armour: null, trinket: null };
+    if (!this.state.gear) this.state.gear = Object.fromEntries(GEAR_SLOTS.map((s) => [s.id, null]));
     this.state.gear[slot] = id;
     this.applyGear();
     this.audio.levelUp();
-    this.ui.toast(`Equipped <b>${item.name}</b>. ${itemSummary(item)}`, "arcane");
+    this.ui.toast(`Equipped <b>${item.name}</b> · ${rarityOf(item).name}. ${itemSummary(item)}`, "arcane");
     this.updateVitals();
     this.save();
     this.refreshBagScreen();
@@ -5418,7 +5431,7 @@ export class Game {
     this.fx.burst(pos, 0xffe0a0, 16, 2.8, 0.2);
     this.fx.ring(pos, 0xffd27a, 1.5, 0.5);
     this.audio.portal();
-    if (found) this.ui.toast(`Treasure: <b>${crystals} crystals</b> and <b>${ITEMS[found].name}</b>.`, "arcane");
+    if (found) this.ui.toast(`Treasure: <b>${crystals} crystals</b> and <b>${ITEMS[found].name}</b> · ${rarityOf(ITEMS[found]).name}.`, "arcane");
     else if (missed) this.ui.toast(`Treasure: <b>${crystals} crystals</b>. The ${ITEMS[missed].name} does not fit in your bag.`, "arcane");
     else this.ui.toast(`Treasure: <b>${crystals} crystals</b>.`, "arcane");
     this.save();

@@ -3,7 +3,7 @@ import {
   ELEMENTS, FUSIONS, fusionFor, QUEST_STAGES, BESTIARY, LORE, STORY,
   HAIR_COLORS, HAIR_STYLES, ROBES, TRIMS, SKIN_TONES, ORIGINS, lookColors, REGION,
   SPELL_RANKS, REGIONS, OUTER_REGIONS, JOURNEYS, SIGILS, SIGIL_ORDER,
-  ITEMS, GEAR_SLOTS, BAG, itemSummary, SHOPS, CHESTS, DIFFICULTY,
+  ITEMS, GEAR_SLOTS, RARITIES, rarityOf, gearSlotName, BAG, itemSummary, SHOPS, CHESTS, DIFFICULTY,
   MATERIALS, MATERIAL_ORDER, CONTRACTS, TRIALS, journeyReward, journeyBonus,
 } from "./data.js";
 
@@ -42,6 +42,16 @@ const ICONS = {
   flask: svg('<path d="M9.4 3.4h5.2M10.4 3.4v4.4L6 16a3 3 0 0 0 2.7 4.4h6.6A3 3 0 0 0 18 16l-4.4-8.2V3.4"/><path d="M7.6 14.4h8.8"/>'),
   armour: svg('<path d="M12 2.8 19.6 6v6.2c0 4.2-3.2 7-7.6 9-4.4-2-7.6-4.8-7.6-9V6L12 2.8Z"/><path d="M12 8.2v7.6M8.8 12h6.4"/>'),
   ring: svg('<circle cx="12" cy="14.4" r="5.4"/><path d="m9.4 8.4 2.6-4.4 2.6 4.4"/><circle cx="12" cy="14.4" r="1.4"/>'),
+  back: svg('<path d="M8.4 4.2h7.2l4.2 15.6-6.2-2.2-1.6 2-1.6-2-6.2 2.2L8.4 4.2Z"/><path d="M9.8 4.2c.8 2 3.6 2 4.4 0"/>'),
+  feet: svg('<path d="M8.4 3.8h5v8.4l4.8 3.2c1.2.8.8 2.8-.8 2.8H7.2c-1 0-1.8-.8-1.8-1.8V3.8h3Z"/><path d="M5.4 15.4h11.2"/>'),
+  hands: svg('<path d="M7.2 12.4V6.6a1.4 1.4 0 0 1 2.8 0V5.4a1.4 1.4 0 0 1 2.8 0v1.2a1.4 1.4 0 0 1 2.8 0v1.2a1.4 1.4 0 0 1 2.2 1.2v3.4c0 3.2-2.2 5.4-5.2 5.4s-5.4-2.2-5.4-5.4Z"/><path d="M9.6 12.4v3.4M12.4 12.4v3.4"/>'),
+  offhand: svg('<path d="M12 2.8 20 6.4v5.8c0 4.2-3.2 7.2-8 9-4.8-1.8-8-4.8-8-9V6.4L12 2.8Z"/><path d="M8.8 9.2h6.4M8.8 12.2h6.4M12 9.2v7"/>'),
+  legs: svg('<path d="M7.2 3.4h9.6l1.2 17.2h-4.4L12 10.8l-1.6 9.8H6L7.2 3.4Z"/><path d="M7 6.8h10"/>'),
+  neck: svg('<path d="M5 4c1 4.2 3.2 6.6 7 7.8 3.8-1.2 6-3.6 7-7.8"/><path d="M12 11.8 14.2 15 12 19.6 9.8 15 12 11.8Z"/>'),
+  shoulder: svg('<path d="M4.2 15.2C4.4 8.8 7.6 4.8 12 4.8s7.6 4 7.8 10.4l-3.8 2.2c-.4-3.8-2-6-4-6s-3.6 2.2-4 6l-3.8-2.2Z"/><path d="M6 9.8c2.2-1.2 4.2-1.8 6-1.8s3.8.6 6 1.8"/>'),
+  trinket: svg('<circle cx="12" cy="14" r="5.2"/><path d="M9.2 9.2 12 4.4l2.8 4.8M12 11.8v4.4"/>'),
+  waist: svg('<rect x="3.4" y="8.4" width="17.2" height="7.2" rx="1.2"/><rect x="9.4" y="9.8" width="5.2" height="4.4" rx=".8"/><path d="M6 8.4V6.6M18 15.6v1.8"/>'),
+  wrist: svg('<path d="M8.2 4.6 17 6.8l-1.2 5.2-8.8-2.2 1.2-5.2ZM7.8 12.2l8.6 2-1.2 5.2-8.8-2 1.4-5.2Z"/><path d="M9 7.2l5.4 1.2M8.8 14.8l5.4 1.2"/>'),
 };
 
 export class UI {
@@ -1097,8 +1107,10 @@ export class UI {
         <div class="field-label" style="margin-top:26px">Quick keys</div>
         <div class="quick-edit" id="quick-edit">${[0, 1, 2].map((i) => quickChip(state, i)).join("")}</div>
         <p class="subtitle quick-hint">Drag a potion, food or bandage from the bag onto <b>3</b>, <b>4</b> or <b>5</b>. Drag one slot onto another to swap them. Click ✕ to clear a slot. In play, press the key to use it.</p>
-        <div class="field-label">Worn</div>
-        <div class="gear-row">${GEAR_SLOTS.map((s) => gearCard(s, gear[s.id])).join("")}</div>
+        <div class="field-label">Character wardrobe</div>
+        <div class="rarity-key">${RARITIES.map((r) => `<span style="--rc:${r.css}"><i></i>${r.name}</span>`).join("")}</div>
+        <p class="subtitle quick-hint wardrobe-hint">Thirteen slots. Equip a piece from the bag and your mage wears it at once. Rarity shows its strength: Common, Uncommon, Rare, Epic, Mythical and Legendary.</p>
+        <div class="gear-row wardrobe-grid">${GEAR_SLOTS.map((s) => gearCard(s, gear[s.id])).join("")}</div>
         <div class="field-label" style="margin-top:26px">Inside the bag</div>
         <div class="item-list">
           ${bag.length ? bag.map((row) => bagRow(row, { heal })).join("") : `<div class="cust-note">The bag is empty. Bandages and food keep a mage standing; treasure chests and shops fill it quickly.</div>`}
@@ -1721,12 +1733,13 @@ function gearTotals(gear) {
 
 function gearCard(slot, id) {
   const it = ITEMS[id];
-  return `<div class="gear-card ${it ? "on" : ""}">
-    <div class="item-glyph">${ICONS[it ? it.glyph : slot.id] || ICONS.spark}</div>
+  const r = it ? rarityOf(it) : null;
+  return `<div class="gear-card ${it ? "on" : ""}"${r ? ` style="--rc:${r.css}"` : ""}>
+    <div class="item-glyph">${ICONS[slot.glyph] || ICONS.spark}</div>
     <div class="gear-body">
-      <div class="item-meta">${slot.name}</div>
+      <div class="item-meta">${slot.name}${r ? ` · <span class="rarity-tag">${r.name}</span>` : ""}</div>
       <h4>${it ? escapeHtml(it.name) : "Empty"}</h4>
-      <p>${it ? escapeHtml(itemSummary(it)) : escapeHtml(slot.note)}</p>
+      <p>${it ? `${escapeHtml(itemSummary(it))} ${escapeHtml(it.desc)}` : escapeHtml(slot.note)}</p>
       ${it ? `<button class="btn tiny ghost" data-act="unequipItem" data-slot="${slot.id}">Remove</button>` : ""}
     </div>
   </div>`;
@@ -1753,9 +1766,11 @@ function bagRow(row, opts = {}) {
   if (it.use) actions.push(`<button class="btn tiny" data-act="useItem" data-item="${it.id}">Use</button>`);
   if (it.slot) actions.push(`<button class="btn tiny" data-act="equipItem" data-item="${it.id}">Equip</button>`);
   if (!opts.sell) actions.push(`<button class="btn tiny ghost" data-act="dropItem" data-item="${it.id}">Drop</button>`);
-  const kind = it.slot ? `${it.slot} · gear` : it.use ? "food & drink · drag to a quick key" : "food & drink";
+  const r = it.slot ? rarityOf(it) : null;
+  const kind = it.slot ? `${r.name} · ${it.bagSlots ? "Bag upgrade" : gearSlotName(it.slot)}` : it.use ? "food & drink · drag to a quick key" : "food & drink";
   const drag = it.use ? ` draggable="true" data-drag="${it.id}"` : "";
-  return `<article class="item-row ${it.slot ? "gear" : ""}"${drag}>
+  const tint = r ? ` style="--rc:${r.css}"` : "";
+  return `<article class="item-row ${it.slot ? "gear" : ""}"${drag}${tint}>
     <div class="item-glyph">${ICONS[it.glyph] || ICONS.spark}</div>
     <div class="item-body">
       <h4>${escapeHtml(it.name)}${row.n > 1 ? `<span class="item-count">× ${row.n}</span>` : ""}</h4>
@@ -1772,11 +1787,14 @@ function stockRow(it, gold, bagFull, heal = 1, bag = []) {
   // What the bag already holds, and how many crystals are missing for a buy.
   const owned = bag.find((b) => b.id === it.id)?.n || 0;
   const note = poor ? ` · short ${it.price - gold}` : owned ? ` · in bag ×${owned}` : "";
-  return `<article class="item-row shop-row">
+  const r = it.slot ? rarityOf(it) : null;
+  const kind = it.slot ? `${r.name} · ${it.bagSlots ? "Bag upgrade" : gearSlotName(it.slot)}` : "food & drink";
+  const tint = r ? ` style="--rc:${r.css}"` : "";
+  return `<article class="item-row shop-row${it.slot ? " gear" : ""}"${tint}>
     <div class="item-glyph">${ICONS[it.glyph] || ICONS.spark}</div>
     <div class="item-body">
       <h4>${escapeHtml(it.name)}</h4>
-      <div class="item-meta">${it.slot === it.kind ? it.kind : it.slot ? `${it.kind} · ${it.slot}` : it.kind} · ${it.price} crystals${note}</div>
+      <div class="item-meta">${kind} · ${it.price} crystals${note}</div>
       <p>${escapeHtml(itemSummary(it, heal))}. ${escapeHtml(it.desc)}</p>
     </div>
     <div class="item-actions">

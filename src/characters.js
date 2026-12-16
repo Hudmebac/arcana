@@ -1,6 +1,6 @@
 // Guardians of Arcana — procedural stylized 3D characters.
 import * as THREE from "three";
-import { lookColors } from "./data.js";
+import { lookColors, ITEMS } from "./data.js";
 
 const D = Math.PI / 180;
 let _glowTex = null;
@@ -49,7 +49,28 @@ function put(parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 
 // keeps its edges; cloth, skin, fur and bone lose them.
 const HARD = new Set(["BoxGeometry", "TetrahedronGeometry", "OctahedronGeometry"]);
 const facetedCache = new WeakMap();
+const facetOriginals = new Set();
 const roundCache = new WeakMap();
+// Copies live material changes to the cloned facet materials, so recolouring a
+// base material also recolours the meshes that use its soft or hard clone.
+function syncFacets() {
+  for (const mat of facetOriginals) {
+    const key = facetedCache.get(mat);
+    if (!key) continue;
+    for (const kind of ["hard", "soft"]) {
+      const c = key[kind];
+      if (!c) continue;
+      if (mat.color) c.color = mat.color;
+      if (mat.emissive) c.emissive = mat.emissive;
+      if (mat.sheenColor) c.sheenColor = mat.sheenColor;
+      c.roughness = mat.roughness;
+      c.metalness = mat.metalness;
+      c.emissiveIntensity = mat.emissiveIntensity;
+      c.sheenRoughness = mat.sheenRoughness;
+      c.opacity = mat.opacity;
+    }
+  }
+}
 // A dodecahedron or icosahedron drawn as a smooth ball: same outline, no
 // visible triangles across it. Detail 2 gives the spheres enough rings to
 // read round up close. Anything with a real shape (a cone, a box, a torus)
@@ -88,13 +109,17 @@ function facetMat(mat, geo) {
   const hard = HARD.has(geo.type);
   if (mat.userData && mat.userData.facet) return mat;
   let key = facetedCache.get(mat);
-  if (!key) { key = {}; facetedCache.set(mat, key); }
+  if (!key) { key = {}; facetedCache.set(mat, key); facetOriginals.add(mat); }
   const want = hard;
   if (key[want ? "hard" : "soft"] === undefined) {
-    key[want ? "hard" : "soft"] = mat.clone();
-    key[want ? "hard" : "soft"].userData = { ...(mat.userData || {}), facet: true };
-    key[want ? "hard" : "soft"].flatShading = want;
-    key[want ? "hard" : "soft"].needsUpdate = true;
+    const c = mat.clone();
+    if (mat.color) c.color = mat.color;
+    if (mat.emissive) c.emissive = mat.emissive;
+    if (mat.sheenColor) c.sheenColor = mat.sheenColor;
+    c.userData = { ...(mat.userData || {}), facet: true };
+    c.flatShading = want;
+    c.needsUpdate = true;
+    key[want ? "hard" : "soft"] = c;
   }
   return key[want ? "hard" : "soft"];
 }
@@ -224,6 +249,9 @@ export function createMage(look) {
   const hairMat = M(colors.hair.color, { roughness: 0.98, flatShading: true });
   const leather = M(0x3a2b1e, { roughness: 1 });
   const dark = M(0x1b1712, { roughness: 1 });
+  const skirtMat = M(new THREE.Color(colors.robe.color).multiplyScalar(0.62).getHex(), { roughness: 1 });
+  const bootMat = M(0x3a2b1e, { roughness: 1 });
+  const bootCuffMat = M(0x6a4a2c, { roughness: 0.8 });
 
   // shadow blob
   const blob = new THREE.Mesh(new THREE.CircleGeometry(0.52, 20), basic(0x04120c, { transparent: true, opacity: 0.28, depthWrite: false }));
@@ -253,7 +281,7 @@ export function createMage(look) {
   }
   put(body, new THREE.CylinderGeometry(0.255, 0.31, 0.13, 10, 1, true), robeDark, [0, 1.22, 0]);
   put(body, new THREE.CylinderGeometry(0.308, 0.311, 0.02, 14, 1, true), trimMat, [0, 1.16, 0]);
-  put(body, new THREE.CylinderGeometry(0.37, 0.6, 0.34, 12, 1, true), robeDark, [0, 0.34, 0]);
+  put(body, new THREE.CylinderGeometry(0.37, 0.6, 0.34, 12, 1, true), skirtMat, [0, 0.34, 0]);
   put(body, new THREE.CylinderGeometry(0.598, 0.602, 0.024, 18, 1, true), trimMat, [0, 0.18, 0]);
 
   // cape
@@ -271,7 +299,8 @@ export function createMage(look) {
   }), [0, 0.72, -0.44], [0.08, 0, 0]);
   cape.scale.set(1.16, 1.04, 1);
   cape.castShadow = true;
-  put(body, new THREE.BoxGeometry(0.75, 0.03, 0.015), trimMat, [0, 0.17, -0.47], [0.08, 0, 0]);
+  const capeTrimMat = M(colors.trim.color, { roughness: 0.6, metalness: 0.35 });
+  put(body, new THREE.BoxGeometry(0.75, 0.03, 0.015), capeTrimMat, [0, 0.17, -0.47], [0.08, 0, 0]);
   // darker lining inside the cloak, so the back reads as layered cloth
   const capeLining = new THREE.Mesh(capeGeo, new THREE.MeshStandardMaterial({ color: 0x1b1712, roughness: 1, side: THREE.DoubleSide, flatShading: false }));
   // Sits just inside the cloak (towards the body), so it reads as lining
@@ -453,9 +482,224 @@ export function createMage(look) {
 
   // boots peeking from robe
   const boots = [];
+  const bootCuffs = [];
   for (const s of [-1, 1]) {
-    const b = put(body, new THREE.SphereGeometry(0.1, 6, 5), leather, [s * 0.15, 0.05, 0.31], [0, 0, 0], [0.9, 0.7, 1.5]);
+    const b = put(body, new THREE.SphereGeometry(0.1, 6, 5), bootMat, [s * 0.15, 0.05, 0.31], [0, 0, 0], [0.9, 0.7, 1.5]);
+    const cuff = put(b, new THREE.TorusGeometry(0.078, 0.022, 4, 10), bootCuffMat, [0, 0.07, -0.05], [Math.PI / 2, 0, 0]);
+    cuff.visible = false;
+    bootCuffs.push(cuff);
     boots.push(b);
+  }
+
+  // ---------------- character wardrobe pieces ----------------
+  // Every slot has its own meshes and materials. setGear() toggles them and
+  // tints them from the item's rarity palette, so new gear changes the model.
+  const chestPlateMat = M(0x8a8a8a, { roughness: 0.42, metalness: 0.55 });
+  const chestAccentMat = M(0xcccccc, { roughness: 0.5, metalness: 0.35, emissive: 0x444444, emissiveIntensity: 0.35 });
+  const chestCollar = put(body, new THREE.TorusGeometry(0.205, 0.028, 4, 16), chestPlateMat, [0, 1.2, 0], [Math.PI / 2, 0, 0]);
+  chestCollar.visible = false;
+  const chestPlates = [];
+  for (const s of [-1, 1]) {
+    const p = put(body, new THREE.BoxGeometry(0.15, 0.15, 0.035), chestPlateMat, [s * 0.125, 1.03, 0.275], [-0.08, 0, s * 0.08]);
+    p.visible = false;
+    chestPlates.push(p);
+  }
+  const chestGem = put(body, new THREE.OctahedronGeometry(0.05, 0), chestAccentMat, [0, 1.21, 0.275], [0, 0, 0], [0.85, 1.15, 0.45]);
+  chestGem.visible = false;
+
+  const shoulderMat = M(0x9a9a9a, { roughness: 0.4, metalness: 0.6 });
+  const shoulderTrimMat = M(0xcccccc, { roughness: 0.45, metalness: 0.5 });
+  const shoulderExtras = [];
+  for (const [side, armObj] of [[1, armL], [-1, armR]]) {
+    const sg = new THREE.Group();
+    sg.visible = false;
+    armObj.shoulder.add(sg);
+    put(sg, new THREE.SphereGeometry(0.185, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.52), shoulderMat, [0, 0.02, 0], [0, 0, side * 0.16], [1.22, 0.86, 1.12]);
+    put(sg, new THREE.TorusGeometry(0.16, 0.018, 4, 12), shoulderTrimMat, [0, 0.015, 0], [Math.PI / 2, 0, 0]);
+    put(sg, new THREE.ConeGeometry(0.035, 0.12, 4), shoulderTrimMat, [side * 0.09, 0.12, 0], [0, 0, -side * 0.4]);
+    shoulderExtras.push(sg);
+  }
+
+  const gloveMat = M(0xaaaaaa, { roughness: 0.7 });
+  const gloveTrimMat = M(0xcccccc, { roughness: 0.5, metalness: 0.4 });
+  const handExtras = [];
+  for (const armObj of [armL, armR]) {
+    const hg = new THREE.Group();
+    hg.visible = false;
+    armObj.hand.add(hg);
+    put(hg, new THREE.SphereGeometry(0.088, 9, 7), gloveMat, [0, -0.005, 0.005], [0, 0, 0], [1, 1.05, 1.12]);
+    put(hg, new THREE.TorusGeometry(0.078, 0.022, 4, 10), gloveTrimMat, [0, 0.075, 0], [Math.PI / 2, 0, 0]);
+    handExtras.push(hg);
+  }
+
+  const bracerMat = M(0xaaaaaa, { roughness: 0.45, metalness: 0.5 });
+  const bracerTrimMat = M(0xcccccc, { roughness: 0.5, metalness: 0.45 });
+  const wristExtras = [];
+  for (const armObj of [armL, armR]) {
+    const wg = new THREE.Group();
+    wg.visible = false;
+    armObj.elbow.add(wg);
+    put(wg, new THREE.CylinderGeometry(0.095, 0.09, 0.15, 8), bracerMat, [0, -0.285, 0]);
+    put(wg, new THREE.TorusGeometry(0.098, 0.014, 4, 10), bracerTrimMat, [0, -0.225, 0], [Math.PI / 2, 0, 0]);
+    put(wg, new THREE.TorusGeometry(0.094, 0.012, 4, 10), bracerTrimMat, [0, -0.335, 0], [Math.PI / 2, 0, 0]);
+    wristExtras.push(wg);
+  }
+
+  const ringMat = M(0xdddddd, { roughness: 0.3, metalness: 0.6 });
+  const ringGemMat = M(0xffffff, { roughness: 0.25, metalness: 0.2, emissive: 0x888888, emissiveIntensity: 0.8 });
+  const fingerExtras = [];
+  for (const armObj of [armL, armR]) {
+    const fg = new THREE.Group();
+    fg.visible = false;
+    armObj.hand.add(fg);
+    put(fg, new THREE.TorusGeometry(0.048, 0.012, 5, 12), ringMat, [0, 0.01, 0.02], [Math.PI / 2.4, 0, 0]);
+    put(fg, new THREE.OctahedronGeometry(0.022, 0), ringGemMat, [0, 0.055, 0.045]);
+    fingerExtras.push(fg);
+  }
+
+  const neckMat = M(0xffffff, { roughness: 0.28, metalness: 0.2, emissive: 0x888888, emissiveIntensity: 0.9 });
+  const neckTrimMat = M(0xcccccc, { roughness: 0.4, metalness: 0.55 });
+  const neckGroup = new THREE.Group();
+  neckGroup.visible = false;
+  body.add(neckGroup);
+  put(neckGroup, new THREE.TorusGeometry(0.18, 0.012, 4, 18), neckTrimMat, [0, 1.255, 0], [Math.PI / 2 + 0.14, 0, 0]);
+  for (const s of [-1, 1]) put(neckGroup, new THREE.CylinderGeometry(0.008, 0.008, 0.13, 5), neckTrimMat, [s * 0.05, 1.21, 0.29], [0, 0, s * 0.5]);
+  put(neckGroup, new THREE.OctahedronGeometry(0.062, 0), neckMat, [0, 1.15, 0.31], [0, 0, 0], [0.85, 1.2, 0.5]);
+  const neckGlow = glowSprite(0xffffff, 0.24, neckGroup);
+  neckGlow.position.set(0, 1.15, 0.34);
+
+  const trinketMat = M(0xffffff, { roughness: 0.3, metalness: 0.15, emissive: 0x888888, emissiveIntensity: 0.8 });
+  const trinketTrimMat = M(0xcccccc, { roughness: 0.4, metalness: 0.55 });
+  const trinketGroup = new THREE.Group();
+  trinketGroup.visible = false;
+  body.add(trinketGroup);
+  put(trinketGroup, new THREE.BoxGeometry(0.022, 0.16, 0.022), trinketTrimMat, [0, 0.12, 0]);
+  put(trinketGroup, new THREE.TorusGeometry(0.06, 0.012, 4, 12), trinketTrimMat, [0, 0, 0]);
+  put(trinketGroup, new THREE.OctahedronGeometry(0.062, 0), trinketMat, [0, -0.01, 0.01], [0, 0, 0], [0.85, 1.2, 0.6]);
+  const trinketGlow = glowSprite(0xffffff, 0.26, trinketGroup);
+  trinketGlow.position.set(0, -0.01, 0.05);
+  trinketGroup.position.set(-0.31, 0.65, 0.16);
+
+  const waistMat = M(0xaaaaaa, { roughness: 0.65 });
+  const waistTrimMat = M(0xcccccc, { roughness: 0.45, metalness: 0.5 });
+  const waistGroup = new THREE.Group();
+  waistGroup.visible = false;
+  body.add(waistGroup);
+  put(waistGroup, new THREE.CylinderGeometry(0.342, 0.35, 0.115, 12, 1, true), waistMat, [0, 0.745, 0]);
+  put(waistGroup, new THREE.BoxGeometry(0.115, 0.095, 0.03), waistTrimMat, [0, 0.745, 0.368]);
+  for (const s of [-1, 1]) {
+    put(waistGroup, new THREE.BoxGeometry(0.12, 0.24, 0.03), waistMat, [s * 0.31, 0.63, 0.12], [0, s * 0.55, s * 0.06]);
+    put(waistGroup, new THREE.BoxGeometry(0.125, 0.035, 0.035), waistTrimMat, [s * 0.31, 0.52, 0.12], [0, s * 0.55, s * 0.06]);
+  }
+
+  const legMat = M(0xaaaaaa, { roughness: 0.8 });
+  const legTrimMat = M(0xcccccc, { roughness: 0.45, metalness: 0.45 });
+  const legGroup = new THREE.Group();
+  legGroup.visible = false;
+  body.add(legGroup);
+  put(legGroup, new THREE.TorusGeometry(0.385, 0.018, 4, 18), legTrimMat, [0, 0.5, 0], [Math.PI / 2, 0, 0]);
+  for (const s of [-1, 1]) {
+    put(legGroup, new THREE.BoxGeometry(0.085, 0.36, 0.03), legMat, [s * 0.13, 0.33, 0.44], [-0.58, 0, s * 0.08]);
+    put(legGroup, new THREE.BoxGeometry(0.09, 0.035, 0.04), legTrimMat, [s * 0.13, 0.23, 0.535], [-0.58, 0, s * 0.08]);
+  }
+
+  // Held in Offhand: a buckler, tome, focus orb or lantern in the free hand.
+  const offhand = new THREE.Group();
+  offhand.position.set(0.01, -0.02, 0.05);
+  offhand.rotation.set(-0.15, 0, 0.12);
+  offhand.visible = false;
+  armL.hand.add(offhand);
+  const ohMetalMat = M(0xbbbbbb, { roughness: 0.42, metalness: 0.55 });
+  const ohClothMat = M(0x999999, { roughness: 0.85 });
+  const ohAccentMat = M(0xdddddd, { roughness: 0.4, metalness: 0.45, emissive: 0x444444, emissiveIntensity: 0.5 });
+  const ohGemMat = M(0xffffff, { roughness: 0.25, metalness: 0.1, emissive: 0x888888, emissiveIntensity: 1.2 });
+  const ohParts = {};
+  {
+    const og = new THREE.Group(); og.visible = false; offhand.add(og); ohParts.buckler = og;
+    put(og, new THREE.CylinderGeometry(0.17, 0.17, 0.035, 14), ohMetalMat, [0, -0.08, 0.06], [Math.PI / 2, 0, 0]);
+    put(og, new THREE.SphereGeometry(0.055, 8, 6), ohAccentMat, [0, -0.08, 0.095], [0, 0, 0], [1, 1, 0.6]);
+    put(og, new THREE.TorusGeometry(0.155, 0.016, 4, 18), ohAccentMat, [0, -0.08, 0.085]);
+  }
+  {
+    const og = new THREE.Group(); og.visible = false; offhand.add(og); ohParts.tome = og;
+    put(og, new THREE.BoxGeometry(0.19, 0.25, 0.055), ohClothMat, [0, -0.1, 0.07]);
+    put(og, new THREE.BoxGeometry(0.165, 0.225, 0.06), ohAccentMat, [0.008, -0.1, 0.071]);
+    put(og, new THREE.OctahedronGeometry(0.04, 0), ohGemMat, [0.01, -0.08, 0.11], [0, 0, 0], [0.8, 1.1, 0.4]);
+  }
+  {
+    const og = new THREE.Group(); og.visible = false; offhand.add(og); ohParts.orb = og;
+    put(og, new THREE.SphereGeometry(0.09, 12, 10), ohGemMat, [0, -0.04, 0.1]);
+    put(og, new THREE.TorusGeometry(0.14, 0.014, 4, 18), ohMetalMat, [0, -0.04, 0.1], [Math.PI / 2, 0, 0]);
+    put(og, new THREE.TorusGeometry(0.14, 0.012, 4, 18), ohAccentMat, [0, -0.04, 0.1], [0, Math.PI / 2, 0]);
+  }
+  {
+    const og = new THREE.Group(); og.visible = false; offhand.add(og); ohParts.lantern = og;
+    put(og, new THREE.CylinderGeometry(0.045, 0.075, 0.19, 6), ohMetalMat, [0, -0.1, 0.09]);
+    put(og, new THREE.SphereGeometry(0.055, 9, 7), ohGemMat, [0, -0.1, 0.09]);
+    put(og, new THREE.TorusGeometry(0.055, 0.012, 4, 12), ohAccentMat, [0, 0.01, 0.09]);
+  }
+  const offhandGlow = glowSprite(0xffffff, 0.28, offhand);
+  offhandGlow.position.set(0, -0.07, 0.12);
+
+  // Distinct staff heads for the six weapon looks.
+  const weaponStyles = {};
+  function styleGroup(name) {
+    const sg = new THREE.Group();
+    sg.position.set(0, 1.42, 0);
+    sg.visible = false;
+    staff.add(sg);
+    weaponStyles[name] = sg;
+    return sg;
+  }
+  {
+    const sg = styleGroup("wood");
+    const leafMat = M(0x5a8a44, { roughness: 0.8, side: THREE.DoubleSide });
+    for (const s of [-1, 1]) {
+      put(sg, new THREE.CylinderGeometry(0.009, 0.014, 0.22, 5), prongMat, [s * 0.07, 0.14, 0], [0, 0, -s * 0.55]);
+      put(sg, new THREE.ConeGeometry(0.038, 0.1, 4), leafMat, [s * 0.155, 0.23, 0], [0, 0, -s * 0.9], [0.6, 1, 1]);
+    }
+  }
+  {
+    const sg = styleGroup("ember");
+    const flameMat = M(0xff7a30, { emissive: 0xff5a18, emissiveIntensity: 1.6, roughness: 0.4, flatShading: true });
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      put(sg, new THREE.ConeGeometry(0.032, 0.18, 5), flameMat, [Math.cos(a) * 0.09, 0.14, Math.sin(a) * 0.09], [Math.sin(a) * 0.25, 0, Math.cos(a) * 0.25]);
+    }
+  }
+  {
+    const sg = styleGroup("crystal");
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      put(sg, new THREE.OctahedronGeometry(0.034, 0), prongMat, [Math.cos(a) * 0.17, 0.04 + (i % 2) * 0.07, Math.sin(a) * 0.17], [a, a, 0], [0.6, 1.5, 0.6]);
+    }
+  }
+  {
+    const sg = styleGroup("frost");
+    const iceMat = M(0xcfeeff, { emissive: 0x6fb8e8, emissiveIntensity: 1.0, roughness: 0.25, metalness: 0.1, flatShading: true });
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      put(sg, new THREE.ConeGeometry(0.026, 0.2, 4), iceMat, [Math.cos(a) * 0.13, 0.06, Math.sin(a) * 0.13]);
+    }
+    put(sg, new THREE.OctahedronGeometry(0.03, 0), iceMat, [0, -0.16, 0], [0, 0, 0], [0.7, 1.4, 0.7]);
+  }
+  {
+    const sg = styleGroup("star");
+    const starMat = M(0xffe8a0, { emissive: 0xffd070, emissiveIntensity: 1.5, roughness: 0.3, flatShading: true });
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      put(sg, new THREE.TetrahedronGeometry(0.042, 0), starMat, [Math.cos(a) * 0.2, 0.02 * (i - 1.5), Math.sin(a) * 0.2], [a, a * 1.2, 0]);
+    }
+    put(sg, new THREE.TorusGeometry(0.21, 0.008, 4, 20), starMat, [0, 0, 0], [Math.PI / 2, 0, 0]);
+  }
+  {
+    const sg = styleGroup("dawn");
+    const rayMat = M(0xfff0b8, { emissive: 0xffd980, emissiveIntensity: 1.5, roughness: 0.35 });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      put(sg, new THREE.ConeGeometry(0.022, 0.15, 4), rayMat, [Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0], [0, 0, a - Math.PI / 2]);
+    }
+    put(sg, new THREE.TorusGeometry(0.16, 0.014, 4, 20), rayMat, [0, 0, 0]);
   }
 
   const anim = { t: 0, phase: 0, speed: 0, castT: 0, hurtT: 0, dodgeT: 0 };
@@ -463,23 +707,243 @@ export function createMage(look) {
   let rank = 1;
   let weaponEmissive = 2.2;
   let weaponScale = 1;
+  let gearState = {};
+  let currentLook = look;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const RARITY_RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, mythical: 4, legendary: 5 };
 
-  function applyLook(next) {
-    const c = lookColors(next);
+  // Base colours from the chosen robe, trim, skin and hair.
+  function paintBase(baseLook) {
+    const c = lookColors(baseLook);
     robeMat.color.setHex(c.robe.color);
     robeDark.color.setHex(new THREE.Color(c.robe.color).multiplyScalar(0.62).getHex());
+    skirtMat.color.copy(robeDark.color);
     cape.material.color.setHex(c.robe.color);
+    capeLining.material.color.setHex(0x1b1712);
+    capeTrimMat.color.setHex(c.trim.color);
     trimMat.color.setHex(c.trim.color);
+    trimMat.emissive.setHex(c.trim.color);
+    trimMat.emissiveIntensity = 0.12;
     sashMat.color.setHex(c.trim.color);
-    trimMat.emissive = new THREE.Color(c.trim.color).multiplyScalar(0.12);
+    bootMat.color.setHex(0x3a2b1e);
+    bootCuffMat.color.setHex(0x6a4a2c);
+    bootCuffs.forEach((cu) => { cu.visible = false; });
+    cape.scale.set(1.16, 1.04, 1);
     const sheen = new THREE.Color(c.trim.color).lerp(new THREE.Color(0xffffff), 0.4);
     robeMat.sheenColor.copy(sheen);
     cape.material.sheenColor.copy(sheen);
-    skinMat.color.setHex(c.skin.color);
-    hairMat.color.setHex(c.hair.color);
+  }
+
+  // Apply the whole wardrobe: each equipped item shows its meshes and palette.
+  function applyGearVisuals() {
+    paintBase(currentLook);
+    const g = gearState || {};
+    const itemOf = (slot) => (g[slot] ? ITEMS[g[slot]] : null);
+    const rankOf = (it) => (it && it.rarity != null ? RARITY_RANK[it.rarity] || 0 : 0);
+    const lookOf = (slot) => { const it = itemOf(slot); return it && it.look ? it.look : null; };
+    const darken = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
+
+    // Chest: robe cloth, trim, collar and chest plates.
+    {
+      const lk = lookOf("chest");
+      if (lk) {
+        const it = itemOf("chest");
+        const r = rankOf(it);
+        robeMat.color.setHex(lk.cloth);
+        robeDark.color.setHex(darken(lk.cloth, 0.56));
+        trimMat.color.setHex(lk.accent);
+        trimMat.emissive.setHex(lk.accent);
+        trimMat.emissiveIntensity = 0.12 + r * 0.03;
+        robeMat.sheenColor.setHex(lk.accent);
+        chestPlateMat.color.setHex(lk.metal);
+        chestAccentMat.color.setHex(lk.accent);
+        chestAccentMat.emissive.setHex(lk.accent);
+        chestAccentMat.emissiveIntensity = 0.35 + r * 0.12;
+        chestCollar.visible = true;
+        chestPlates.forEach((p) => { p.visible = true; p.scale.setScalar(0.92 + r * 0.05); });
+        chestGem.visible = true;
+        chestGem.scale.set(0.85 + r * 0.06, 1.15 + r * 0.08, 0.45);
+      } else {
+        chestCollar.visible = false;
+        chestPlates.forEach((p) => { p.visible = false; });
+        chestGem.visible = false;
+      }
+    }
+
+    // Back: cloak colour, lining, trim and length.
+    {
+      const lk = lookOf("back");
+      if (lk) {
+        const r = rankOf(itemOf("back"));
+        cape.material.color.setHex(lk.cloth);
+        cape.material.sheenColor.setHex(lk.accent);
+        capeLining.material.color.setHex(lk.metal);
+        capeTrimMat.color.setHex(lk.accent);
+        cape.scale.set(1.16 + r * 0.035, 1.04 + r * 0.022, 1);
+      }
+    }
+
+    // Shoulder: pauldrons on both arms.
+    {
+      const lk = lookOf("shoulder");
+      shoulderExtras.forEach((sg) => { sg.visible = !!lk; });
+      if (lk) {
+        const r = rankOf(itemOf("shoulder"));
+        shoulderMat.color.setHex(lk.metal);
+        shoulderTrimMat.color.setHex(lk.accent);
+        shoulderExtras.forEach((sg) => sg.scale.setScalar(0.94 + r * 0.045));
+      }
+    }
+
+    // Hands: gloves over both hands.
+    {
+      const lk = lookOf("hands");
+      handExtras.forEach((hg) => { hg.visible = !!lk; });
+      if (lk) {
+        const r = rankOf(itemOf("hands"));
+        gloveMat.color.setHex(darken(lk.cloth, 0.86));
+        gloveTrimMat.color.setHex(lk.accent);
+        handExtras.forEach((hg) => hg.scale.setScalar(0.95 + r * 0.02));
+      }
+    }
+
+    // Wrist: bracers on both forearms.
+    {
+      const lk = lookOf("wrist");
+      wristExtras.forEach((wg) => { wg.visible = !!lk; });
+      if (lk) {
+        const r = rankOf(itemOf("wrist"));
+        bracerMat.color.setHex(lk.metal);
+        bracerMat.roughness = 0.5 - r * 0.04;
+        bracerTrimMat.color.setHex(lk.accent);
+      }
+    }
+
+    // Finger: a ring on each hand with a small gem.
+    {
+      const lk = lookOf("finger");
+      fingerExtras.forEach((fg) => { fg.visible = !!lk; });
+      if (lk) {
+        const r = rankOf(itemOf("finger"));
+        ringMat.color.setHex(lk.metal);
+        ringGemMat.color.setHex(lk.gem);
+        ringGemMat.emissive.setHex(lk.gem);
+        ringGemMat.emissiveIntensity = 0.7 + r * 0.25;
+      }
+    }
+
+    // Neck: amulet chain and glowing pendant.
+    {
+      const lk = lookOf("neck");
+      neckGroup.visible = !!lk;
+      if (lk) {
+        const r = rankOf(itemOf("neck"));
+        neckMat.color.setHex(lk.gem);
+        neckMat.emissive.setHex(lk.gem);
+        neckMat.emissiveIntensity = 0.9 + r * 0.25;
+        neckTrimMat.color.setHex(lk.accent);
+        neckGlow.material.color.setHex(lk.gem);
+      }
+    }
+
+    // Trinket: a glowing charm at the left hip.
+    {
+      const lk = lookOf("trinket");
+      trinketGroup.visible = !!lk;
+      if (lk) {
+        const r = rankOf(itemOf("trinket"));
+        trinketMat.color.setHex(lk.gem);
+        trinketMat.emissive.setHex(lk.gem);
+        trinketMat.emissiveIntensity = 0.8 + r * 0.25;
+        trinketTrimMat.color.setHex(lk.metal);
+        trinketGlow.material.color.setHex(lk.gem);
+        trinketGroup.scale.setScalar(0.94 + r * 0.055);
+      }
+    }
+
+    // Waist: girdle, buckle and side tassets; sash matches the accent.
+    {
+      const lk = lookOf("waist");
+      waistGroup.visible = !!lk;
+      if (lk) {
+        const r = rankOf(itemOf("waist"));
+        waistMat.color.setHex(lk.cloth);
+        waistTrimMat.color.setHex(lk.accent);
+        waistMat.roughness = 0.72 - r * 0.07;
+        sashMat.color.setHex(lk.accent);
+      }
+    }
+
+    // Legs: overskirt colour, hem band and front panels.
+    {
+      const lk = lookOf("legs");
+      legGroup.visible = !!lk;
+      if (lk) {
+        skirtMat.color.setHex(lk.cloth);
+        legMat.color.setHex(darken(lk.cloth, 0.78));
+        legTrimMat.color.setHex(lk.accent);
+      }
+    }
+
+    // Feet: boots and cuffs.
+    {
+      const lk = lookOf("feet");
+      if (lk) {
+        const r = rankOf(itemOf("feet"));
+        bootMat.color.setHex(lk.cloth);
+        bootMat.roughness = 0.9 - r * 0.08;
+        bootCuffMat.color.setHex(lk.accent);
+        bootCuffs.forEach((cu) => { cu.visible = true; cu.scale.setScalar(0.95 + r * 0.03); });
+      }
+    }
+
+    // Main hand weapon.
+    applyWeaponVisual(g.weapon);
+
+    // Held in Offhand: shape and glow depend on rarity.
+    {
+      const lk = lookOf("offhand");
+      offhand.visible = !!lk;
+      if (lk) {
+        const r = rankOf(itemOf("offhand"));
+        ohMetalMat.color.setHex(lk.metal);
+        ohClothMat.color.setHex(lk.cloth);
+        ohAccentMat.color.setHex(lk.accent);
+        ohAccentMat.emissive.setHex(lk.accent);
+        ohAccentMat.emissiveIntensity = 0.25 + r * 0.12;
+        ohGemMat.color.setHex(lk.gem);
+        ohGemMat.emissive.setHex(lk.gem);
+        ohGemMat.emissiveIntensity = 0.9 + r * 0.3;
+        offhandGlow.material.color.setHex(lk.gem);
+        const order = ["buckler", "tome", "orb", "tome", "buckler", "lantern"];
+        const shape = order[r] || "buckler";
+        for (const k in ohParts) ohParts[k].visible = k === shape;
+        offhand.scale.setScalar(0.9 + r * 0.045);
+      } else {
+        for (const k in ohParts) ohParts[k].visible = false;
+      }
+    }
+    syncFacets();
+  }
+
+  function setGear(next) {
+    const out = {};
+    for (const slot of ["weapon", "back", "chest", "feet", "finger", "hands", "offhand", "legs", "neck", "shoulder", "trinket", "waist", "wrist"]) {
+      out[slot] = next && next[slot] && ITEMS[next[slot]] && ITEMS[next[slot]].slot === slot ? next[slot] : null;
+    }
+    gearState = out;
+    applyGearVisuals();
+  }
+
+  function applyLook(next) {
+    const c = lookColors(next);
     if (next.style !== look.style) buildHair(next.style, hairMat, robeMat, head, hairGroup, cap);
     look.style = next.style;
+    currentLook = next;
+    paintBase(next);
+    skinMat.color.setHex(c.skin.color);
+    hairMat.color.setHex(c.hair.color);
+    applyGearVisuals();
   }
 
   function setElement(color) {
@@ -495,23 +959,31 @@ export function createMage(look) {
     sigilGlow.material.color.copy(orbColor);
     core.material.color.copy(orbColor).lerp(new THREE.Color(0xffffff), 0.6);
     tipMat.color.copy(orbColor).lerp(new THREE.Color(0xffffff), 0.45);
+    syncFacets();
   }
 
-  // A worn weapon changes the staff: wood, stone head and gem brightness.
+  // A worn weapon changes shaft, prongs, glow and one of six head styles.
   const WEAPON_LOOK = {
-    oakStave: { shaft: 0x6a4a2c, rough: 0.95, prong: 0x9a7a46, metal: 0.32, scale: 0.96, glow: 2.0 },
-    emberRod: { shaft: 0x2a211c, rough: 0.84, prong: 0x5a4636, metal: 0.5, scale: 1.08, glow: 3.0 },
-    crystalStave: { shaft: 0xc8d4de, rough: 0.55, prong: 0xe6c98f, metal: 0.62, scale: 1.15, glow: 2.8 },
+    oakStave: { shaft: 0x6a4a2c, rough: 0.95, prong: 0x9a7a46, metal: 0.32, scale: 0.96, glow: 2.0, style: "wood" },
+    emberRod: { shaft: 0x2a211c, rough: 0.84, prong: 0x5a4636, metal: 0.5, scale: 1.08, glow: 3.0, style: "ember" },
+    crystalStave: { shaft: 0xc8d4de, rough: 0.55, prong: 0xe6c98f, metal: 0.62, scale: 1.15, glow: 2.8, style: "crystal" },
   };
-  function setWeapon(id) {
-    const w = WEAPON_LOOK[id] || { shaft: 0x3a2b1e, rough: 0.96, prong: 0x8a6a3c, metal: 0.42, scale: 1, glow: 2.2 };
-    shaftMat.color.setHex(w.shaft);
-    shaftMat.roughness = w.rough;
-    prongMat.color.setHex(w.prong);
-    prongMat.metalness = w.metal;
-    weaponEmissive = w.glow;
-    weaponScale = w.scale;
+  const DEFAULT_WEAPON = { shaft: 0x3a2b1e, rough: 0.96, prong: 0x8a6a3c, metal: 0.42, scale: 1, glow: 2.2, style: null };
+  function applyWeaponVisual(id) {
+    const it = id ? ITEMS[id] : null;
+    const w = (it && it.look && it.slot === "weapon" ? it.look : null) || WEAPON_LOOK[id] || DEFAULT_WEAPON;
+    shaftMat.color.setHex(w.shaft ?? 0x3a2b1e);
+    shaftMat.roughness = w.rough ?? 0.96;
+    prongMat.color.setHex(w.prong ?? 0x8a6a3c);
+    prongMat.metalness = w.metal ?? 0.42;
+    weaponEmissive = w.glow ?? 2.2;
+    weaponScale = w.scale ?? 1;
+    for (const k in weaponStyles) weaponStyles[k].visible = k === w.style;
     setRankGlow(rank);
+    syncFacets();
+  }
+  function setWeapon(id) {
+    applyWeaponVisual(id);
   }
 
   // Rank 2 and 3 grow the gem, brighten its halo and add a ring of light.
@@ -604,7 +1076,7 @@ export function createMage(look) {
 
   return {
     group, head, hand: armR.hand, staff, orbMat: orb.material,
-    anim, applyLook, setElement, setRankGlow, setWeapon, cast, hurt, update,
+    anim, applyLook, setElement, setRankGlow, setWeapon, setGear, cast, hurt, update,
     radius: 0.45, height: 1.8,
   };
 }
