@@ -730,9 +730,6 @@ export function createTerragorn() {
       [Math.cos(a) * 0.58, 1.0 + Math.sin(a) * 0.46, 0.86], [0, 0, 0], [0.85, 1.8, 0.55]);
     shard.rotation.z = a;
   }
-  const coreLight = new THREE.PointLight(0x9fe8a0, 2.4, 11, 2);
-  coreLight.position.set(0, 1.0, 1.3);
-  torso.add(coreLight);
   const coreGlow = glowSprite(0x8ff0a0, 1.05, torso);
   coreGlow.material.opacity = 0.55;
   coreGlow.position.set(0, 1.0, 1.05);

@@ -1139,8 +1139,6 @@ export class Game {
       b.cleanseT = 1.6;
       b.corrupt.visible = false;
       b.healed.visible = true;
-      b.light.color.setHex(0xbfffb0);
-      b.light.intensity = 2.2;
       b.glow.material.opacity = 0.16;
       b.glow.scale.setScalar(5);
     });
@@ -4975,9 +4973,6 @@ export class Game {
     this.terragorn.setMode("kneel");
     this.audio.restore();
     const core = this.terragorn.coreWorld(V());
-    this.restoreLight = new THREE.PointLight(0xffe8c0, 44, 30, 2);
-    this.restoreLight.position.copy(core).add(V(0, 4.5, 5.5));
-    this.scene.add(this.restoreLight);
     this.restoreFov = this.camera.fov;
     this.camera.fov = 50;
     this.camera.updateProjectionMatrix();
@@ -5027,10 +5022,6 @@ export class Game {
   }
 
   afterRestoreContinue() {
-    if (this.restoreLight) {
-      this.scene.remove(this.restoreLight);
-      this.restoreLight = null;
-    }
     if (this.restoreFov) {
       this.camera.fov = this.restoreFov;
       this.camera.updateProjectionMatrix();

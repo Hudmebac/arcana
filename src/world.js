@@ -1742,8 +1742,6 @@ export class World {
       ring2.rotation.x = Math.PI / 2 - 0.3; ring2.position.y = 2.4; corrupt.add(ring2);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0x70509a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.28 }));
       glow.position.y = 2.2; glow.scale.setScalar(5.6); corrupt.add(glow);
-      const light = new THREE.PointLight(0x6a4a92, 3.8, 12, 2);
-      light.position.y = 2.4; corrupt.add(light);
 
       // motes
       const count = 26;
@@ -1800,7 +1798,7 @@ export class World {
       beam.position.y = 1.0; beam.scale.set(3.6, 4.2, 1); healed.add(beam);
 
       this.blooms.push({
-        index, place, root, corrupt, healed, glow, light, ring, ring2, ground, crystalMat, motes,
+        index, place, root, corrupt, healed, glow, ring, ring2, ground, crystalMat, motes,
         cleansed: false, cleanseT: 0, phase: this.rand() * TAU,
       });
       this.addCollider(place.x, place.z, 2.0);
@@ -3228,8 +3226,8 @@ export class World {
         b.glow.material.opacity = 0.24 + Math.sin(time * 1.6 + b.phase) * 0.06;
         b.ring.rotation.z += dt * 0.25;
         b.ring2.rotation.z -= dt * 0.18;
-        b.light.intensity = 3.4 + Math.sin(time * 2 + b.phase) * 0.9;
         b.crystalMat.emissiveIntensity = 0.5 + Math.sin(time * 1.8 + b.phase) * 0.12;
+        b.glow.scale.setScalar(5.6 + Math.sin(time * 2 + b.phase) * 0.35);
         b.motes.rotation.y += dt * 0.15;
         b.motes.position.y = Math.sin(time * 0.8 + b.phase) * 0.2;
       } else if (b.cleanseT > 0 && b.cleanseT < 1.6) {
@@ -3239,16 +3237,13 @@ export class World {
         b.corrupt.position.y = -k * 2.2;
         b.corrupt.rotation.y += dt * 2;
         b.glow.material.color.setHex(0xd8ffd0);
-        b.glow.material.opacity = 0.8 * (1 - k) + 0.2;
-        b.light.color.setHex(0xafffb0);
-        b.light.intensity = 12 * (1 - k) + 3;
+        b.glow.material.opacity = 0.92 * (1 - k) + 0.2;
+        b.glow.scale.setScalar(5.6 + k * 3.4);
         b.ring.scale.setScalar(1 + k * 1.8);
         b.ring2.scale.setScalar(1 + k * 1.2);
         if (k >= 1) {
           b.corrupt.visible = false;
           b.healed.visible = true;
-          b.light.color.setHex(0xbfffb0);
-          b.light.intensity = 0.8;
           b.glow.material.opacity = 0.07;
           b.glow.scale.setScalar(3);
           b.cleanseT = 1.6;

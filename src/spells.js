@@ -44,15 +44,17 @@ export class FX {
     this.group = new THREE.Group();
     this.group.frustumCulled = false;
     scene.add(this.group);
-    /* Three fixed lights, reused by every flash. Adding and removing lights
-       changes the light count, which makes Three.js rebuild every scene
-       shader mid-fight. That caused a long first-frame hitch on a nova. */
+    /* Three fixed glow sprites, reused by every flash. Point lights made
+       every lit surface in the scene pay for a light loop on every pixel,
+       even while their strength was zero. Sprites keep the pop for free and
+       never change the shader light count. */
     this.pool = [];
     for (let i = 0; i < 3; i++) {
-      const light = new THREE.PointLight(0xffffff, 0, 1, 2);
-      light.position.set(0, -999, 0);
-      this.group.add(light);
-      this.pool.push({ light, t: 0, ttl: 0, peak: 0 });
+      const sprite = softSprite(0xffffff, 1, 0);
+      sprite.position.set(0, -999, 0);
+      sprite.visible = false;
+      this.group.add(sprite);
+      this.pool.push({ sprite, t: 0, ttl: 0, baseScale: 1, peak: 0 });
     }
     this.poolNext = 0;
   }
@@ -70,11 +72,14 @@ export class FX {
   flash(pos, color, size = 3, duration = 0.28, intensity = 6) {
     const slot = this.pool[this.poolNext];
     this.poolNext = (this.poolNext + 1) % this.pool.length;
-    slot.light.color.set(color);
-    slot.light.position.copy(pos);
-    slot.light.distance = size * 7;
-    slot.light.intensity = intensity;
-    slot.t = 0; slot.ttl = duration; slot.peak = intensity;
+    slot.sprite.visible = true;
+    slot.sprite.position.copy(pos);
+    slot.sprite.material.color.set(color);
+    slot.baseScale = Math.max(1.2, size * 1.5);
+    slot.sprite.scale.setScalar(slot.baseScale);
+    slot.peak = Math.min(0.62, 0.14 + intensity * 0.045);
+    slot.sprite.material.opacity = slot.peak;
+    slot.t = 0; slot.ttl = duration;
   }
 
   /** Expanding ground ring: a soft glow inside a bright leading edge. */
@@ -565,9 +570,15 @@ export class FX {
       if (l.ttl <= 0) continue;
       l.t += dt;
       const k = l.t / l.ttl;
-      if (k >= 1) { l.ttl = 0; l.light.intensity = 0; continue; }
+      if (k >= 1) {
+        l.ttl = 0;
+        l.sprite.visible = false;
+        l.sprite.material.opacity = 0;
+        continue;
+      }
       // Fall off fast at first, then linger a moment: a softer, warmer pop.
-      l.light.intensity = l.peak * Math.pow(1 - k, 1.7);
+      l.sprite.material.opacity = l.peak * Math.pow(1 - k, 1.7);
+      l.sprite.scale.setScalar(l.baseScale * (0.85 + 0.3 * Math.sqrt(k)));
     }
   }
 }
