@@ -260,7 +260,7 @@ function fusion(id, name, pair, kind, color, css, power, cost, cooldown, desc, e
 }
 
 export const FUSIONS = [
-  fusion("firestorm", "Firestorm", ["fire", "storm"], "meteor", 0xffa06a, "#ffb27a", 26, 30, 6,
+  fusion("firestorm", "Firestorm", ["fire", "storm"], "meteor", 0xffa06a, "#ffb27a", 26, 40, 7,
     "Three burning stars fall where you point. The forest remembers to be afraid of the sky.",
     { hits: 3, radius: 4.2 }),
   fusion("steamveil", "Steam Veil", ["fire", "water"], "vortex", 0xcfe8e4, "#d8efec", 7, 28, 6,

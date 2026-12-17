@@ -1971,13 +1971,14 @@ export class Game {
   }
 
   manaRegenRate(walking = false) {
-    return 1.8 + this.spirit(walking) * 0.12;
+    return 1.9 + this.spirit(walking) * 0.10;
   }
 
   // Seconds after a spell before mana starts to return. Spirit shortens the
-  // wait, so Spirit gear and the Tidebound sigil speed up recovery two ways.
+  // wait down to 1.4 s, so Spirit gear and the Tidebound sigil speed up
+  // recovery two ways without erasing the pause after a cast.
   manaRegenDelay() {
-    return clamp(2.6 - this.spirit(false) * 0.045, 1.2, 2.6);
+    return clamp(2.6 - this.spirit(false) * 0.04, 1.4, 2.6);
   }
 
   ownsSigil(id) {
@@ -3974,11 +3975,11 @@ export class Game {
     if (frac <= 0.62 && this.bossPhase < 2) {
       this.bossPhase = 2;
       this.terragorn.setMode("stagger");
-      this.ui.toast("Terragorn staggers. <b>The dream loosens — your mana returns.</b>", "arcane");
+      this.ui.toast("Terragorn staggers. <b>You catch your breath.</b>", "arcane");
       this.audio.roar();
       this.hitstop = Math.max(this.hitstop, 0.08);
-      // A stagger is a breath in the fight: health and a third of your mana back.
-      this.player.mana = Math.min(this.player.maxMana, this.player.mana + Math.round(this.player.maxMana * 0.3));
+      // A stagger is a breath in the fight: a little health and a sip of mana.
+      this.player.mana = Math.min(this.player.maxMana, this.player.mana + Math.round(this.player.maxMana * 0.1));
       this.healPlayer(30, false);
       this.spawnEnemy("blightling", PLACES.arena.x + 6, PLACES.arena.z - 6);
       this.spawnEnemy("blightling", PLACES.arena.x - 6, PLACES.arena.z - 4);
@@ -3989,10 +3990,10 @@ export class Game {
     if (frac <= 0.32 && this.bossPhase < 3) {
       this.bossPhase = 3;
       this.terragorn.setMode("stagger");
-      this.ui.toast("The corruption is desperate. <b>Your mana returns — keep moving.</b>", "warn");
+      this.ui.toast("The corruption is desperate. <b>Keep moving.</b>", "warn");
       this.audio.roar();
       this.hitstop = Math.max(this.hitstop, 0.08);
-      this.player.mana = Math.min(this.player.maxMana, this.player.mana + Math.round(this.player.maxMana * 0.3));
+      this.player.mana = Math.min(this.player.maxMana, this.player.mana + Math.round(this.player.maxMana * 0.1));
       this.healPlayer(30, false);
       this.spawnEnemy("blightling", PLACES.arena.x + 9, PLACES.arena.z + 2);
       this.spawnEnemy("hound", PLACES.arena.x - 9, PLACES.arena.z + 4);
