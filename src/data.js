@@ -260,7 +260,7 @@ function fusion(id, name, pair, kind, color, css, power, cost, cooldown, desc, e
 }
 
 export const FUSIONS = [
-  fusion("firestorm", "Firestorm", ["fire", "storm"], "meteor", 0xffa06a, "#ffb27a", 26, 40, 7,
+  fusion("firestorm", "Firestorm", ["fire", "storm"], "meteor", 0xffa06a, "#ffb27a", 26, 30, 6,
     "Three burning stars fall where you point. The forest remembers to be afraid of the sky.",
     { hits: 3, radius: 4.2 }),
   fusion("steamveil", "Steam Veil", ["fire", "water"], "vortex", 0xcfe8e4, "#d8efec", 7, 28, 6,
@@ -618,9 +618,9 @@ export const LORE = [
 ];
 
 export const ENEMIES = {
-  blightling: { name: "Blightling", hp: 51, speed: 2.7, damage: 6, radius: 0.55, xp: 6, starlight: 1, reach: 1.2, attackCd: 2.2, color: 0x8a5cff },
-  hound: { name: "Gloom Hound", hp: 88, speed: 4.0, damage: 10, radius: 0.8, xp: 12, starlight: 2, reach: 1.7, attackCd: 2.7, color: 0x9a7cff },
-  wisp: { name: "Thorn Wisp", hp: 44, speed: 2.3, damage: 8, radius: 0.5, xp: 8, starlight: 2, reach: 14, attackCd: 2.8, color: 0xc07cd8 },
+  blightling: { name: "Blightling", hp: 51, speed: 2.7, damage: 6, radius: 0.55, xp: 6, starlight: 2, reach: 1.2, attackCd: 2.2, color: 0x8a5cff },
+  hound: { name: "Gloom Hound", hp: 88, speed: 4.0, damage: 10, radius: 0.8, xp: 12, starlight: 3, reach: 1.7, attackCd: 2.7, color: 0x9a7cff },
+  wisp: { name: "Thorn Wisp", hp: 44, speed: 2.3, damage: 8, radius: 0.5, xp: 8, starlight: 3, reach: 14, attackCd: 2.8, color: 0xc07cd8 },
   // Region enemies. Their region multiplies these further (see REGIONS).
   fencrawler: { name: "Fen Crawler", hp: 96, speed: 3.3, damage: 12, radius: 0.55, xp: 17, starlight: 2, reach: 1.3, attackCd: 2.0, color: 0x8fd06a },
   ashwraith: { name: "Ash Wraith", hp: 118, speed: 2.4, damage: 14, radius: 0.6, xp: 24, starlight: 3, reach: 16, attackCd: 2.9, color: 0xff8a4c },
@@ -1026,7 +1026,7 @@ export const ITEMS = {
   ration: item("ration", "Trail Ration", "consumable", "food", 4,
     "Honey bread and dried berries. Good for the legs as much as the ribs.", { use: { heal: 12, stamina: 100 } }),
   moonTea: item("moonTea", "Moon Tea", "consumable", "flask", 10,
-    "Cold, sweet, and bright at the edges. It fills the mana you spent.", { use: { mana: 40 } }),
+    "Cold, sweet, and bright at the edges. It fills the mana you spent.", { use: { mana: 40, manaShare: 0.45 } }),
   emberTonic: item("emberTonic", "Ember Tonic", "consumable", "flask", 16,
     "Ash-capped and fiery. Your spells bite harder for half a minute.",
     { use: { heal: 15, buff: { power: 0.25, time: 30 } } }),
@@ -1189,7 +1189,7 @@ export function itemSummary(it, heal = 1) {
   if (u) {
     const bits = [];
     if (u.heal) bits.push(`Heals ${Math.round(u.heal * heal)} health`);
-    if (u.mana) bits.push(`Restores ${u.mana} mana`);
+    if (u.mana) bits.push(u.manaShare ? `Restores ${Math.round(u.manaShare * 100)}% of your mana` : `Restores ${u.mana} mana`);
     if (u.stamina) bits.push("Fills stamina");
     if (u.buff) bits.push(`+${Math.round(u.buff.power * 100)}% spell power for ${u.buff.time} s`);
     return bits.join(" · ");

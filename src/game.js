@@ -1971,7 +1971,13 @@ export class Game {
   }
 
   manaRegenRate(walking = false) {
-    return 1 + this.spirit(walking) * 0.08;
+    return 1.8 + this.spirit(walking) * 0.12;
+  }
+
+  // Seconds after a spell before mana starts to return. Spirit shortens the
+  // wait, so Spirit gear and the Tidebound sigil speed up recovery two ways.
+  manaRegenDelay() {
+    return clamp(2.6 - this.spirit(false) * 0.045, 1.2, 2.6);
   }
 
   ownsSigil(id) {
@@ -2254,7 +2260,7 @@ export class Game {
     // A dodge pressed a moment early still fires when it can.
     if (p.dodgeBuffer > 0) {
       p.dodgeBuffer -= dt;
-      if (p.dodgeCd <= 0 && p.stamina >= 24 && !this.channel) {
+      if (p.dodgeCd <= 0 && p.stamina >= 20 && !this.channel) {
         p.dodgeBuffer = 0;
         this.dodge();
       }
@@ -2270,8 +2276,8 @@ export class Game {
       p.shield = 0;
       if (this.shieldHandle) { this.shieldHandle.kill(); this.shieldHandle = null; }
     }
-    // Mana only returns after five seconds with no spell that spends it,
-    // and Spirit sets how fast that slow recovery runs.
+    // Mana returns a short moment after a spell that spends it. Spirit sets
+    // the rate and shortens the wait.
     const walking = Math.hypot(p.vel.x, p.vel.z) > 0.6;
     const delayBefore = p.manaDelay || 0;
     const regenDt = delayBefore <= 0 ? dt : Math.max(0, dt - delayBefore);
@@ -2318,8 +2324,8 @@ export class Game {
       this.ui.toast("Black water <b>drags at your stride</b>.", "warn");
     }
     const base = (4.9 + 4.4 * p.sprintRamp) * p.speedMult * (wading ? 0.62 : 1);
-    if (p.sprinting) p.stamina = Math.max(0, p.stamina - dt * (12 + 8 * p.sprintRamp));
-    else p.stamina = Math.min(100, p.stamina + dt * (moving ? 12 : 22));
+    if (p.sprinting) p.stamina = Math.max(0, p.stamina - dt * (10 + 6 * p.sprintRamp));
+    else p.stamina = Math.min(100, p.stamina + dt * (moving ? 15 : 24));
     if (p.stamina <= 0.5) p.winded = Math.max(p.winded || 0, 1.2);
 
     let target = wish.multiplyScalar(base);
@@ -2516,7 +2522,7 @@ export class Game {
 
   dodge() {
     const p = this.player;
-    if (p.dodgeCd > 0 || p.stamina < 24 || this.channel) {
+    if (p.dodgeCd > 0 || p.stamina < 20 || this.channel) {
       // Keep the press a moment, and say why it did not fire once a half second.
       p.dodgeBuffer = Math.max(p.dodgeBuffer || 0, 0.22);
       if (this.dodgeDenyT <= 0) {
@@ -2537,7 +2543,7 @@ export class Game {
     p.dodgeT = 0.32;
     p.dodgeCd = 0.55;
     p.invuln = Math.max(p.invuln, 0.55);
-    p.stamina -= 24;
+    p.stamina -= 20;
     const from = p.pos.clone().add(V(0, 0.3, 0));
     this.fx.streak(from, p.pos.clone().addScaledVector(dir, 5), 0xd8f0ff, 0.18, 0.3);
     this.fx.ring(p.pos.clone().setY(p.pos.y + 0.08), 0xd8f0ff, 1.5, 0.3);
@@ -3011,7 +3017,7 @@ export class Game {
     const a = this.aim();
     const origin = a.origin.clone().addScaledVector(a.dir, 0.5);
     this.player.mana -= e.spell.cost;
-    this.player.manaDelay = 5;
+    this.player.manaDelay = this.manaRegenDelay();
     this.player.castCd = CAST_GATE[slot] ?? 0.34;
     this.player.slotCd[slot] = (e.spell.cd || 0.34) * CAST_TIME[slot];
     this.bufferedCast = null;
@@ -3065,7 +3071,7 @@ export class Game {
       return;
     }
     this.player.mana -= f.cost;
-    this.player.manaDelay = 5;
+    this.player.manaDelay = this.manaRegenDelay();
     this.player.fusionCd = f.cooldown * this.player.fusionMult;
     this.faceAim();
     this.mage.cast("fusion");
@@ -3567,7 +3573,7 @@ export class Game {
     const elite = !!enemy.elite;
     if (elite) {
       this.spawnLootDrop(mats[0], 2, point.clone());
-      if (Math.random() < 0.35) {
+      if (Math.random() < 0.6) {
         const pick = ["bandage", "ration", "moonTea"][Math.floor(Math.random() * 3)];
         if (this.canAdd(pick)) {
           this.bagAdd(pick, 1);
@@ -3577,7 +3583,7 @@ export class Game {
       this.fx.burst(point, MATERIALS[mats[0]].color, 18, 3.2, 0.18);
       return;
     }
-    const chance = Math.min(0.95, 0.45 * trial.loot);
+    const chance = Math.min(0.95, 0.6 * trial.loot);
     if (Math.random() > chance) return;
     const n = Math.random() > 0.85 ? 2 : 1;
     this.spawnLootDrop(mats[0], n, point.clone());
@@ -3968,9 +3974,11 @@ export class Game {
     if (frac <= 0.62 && this.bossPhase < 2) {
       this.bossPhase = 2;
       this.terragorn.setMode("stagger");
-      this.ui.toast("Terragorn staggers. <b>The dream loosens.</b>", "arcane");
+      this.ui.toast("Terragorn staggers. <b>The dream loosens — your mana returns.</b>", "arcane");
       this.audio.roar();
       this.hitstop = Math.max(this.hitstop, 0.08);
+      // A stagger is a breath in the fight: health and a third of your mana back.
+      this.player.mana = Math.min(this.player.maxMana, this.player.mana + Math.round(this.player.maxMana * 0.3));
       this.healPlayer(30, false);
       this.spawnEnemy("blightling", PLACES.arena.x + 6, PLACES.arena.z - 6);
       this.spawnEnemy("blightling", PLACES.arena.x - 6, PLACES.arena.z - 4);
@@ -3981,9 +3989,10 @@ export class Game {
     if (frac <= 0.32 && this.bossPhase < 3) {
       this.bossPhase = 3;
       this.terragorn.setMode("stagger");
-      this.ui.toast("The corruption is desperate. <b>Keep moving.</b>", "warn");
+      this.ui.toast("The corruption is desperate. <b>Your mana returns — keep moving.</b>", "warn");
       this.audio.roar();
       this.hitstop = Math.max(this.hitstop, 0.08);
+      this.player.mana = Math.min(this.player.maxMana, this.player.mana + Math.round(this.player.maxMana * 0.3));
       this.healPlayer(30, false);
       this.spawnEnemy("blightling", PLACES.arena.x + 9, PLACES.arena.z + 2);
       this.spawnEnemy("hound", PLACES.arena.x - 9, PLACES.arena.z + 4);
@@ -5300,11 +5309,26 @@ export class Game {
     const item = ITEMS[id];
     if (!item || !item.use || this.player.hp <= 0) return;
     if (!this.bagCount(id)) return;
+    // Never spend a bandage at full health or a Moon Tea at full mana.
+    const onlyHeal = !!item.use.heal && !item.use.mana && !item.use.stamina && !item.use.buff;
+    if (onlyHeal && this.player.hp >= this.player.maxHp) {
+      this.ui.toast("Health is already full.", "warn");
+      this.audio.deny();
+      return;
+    }
+    if (item.use.mana && !item.use.heal && !item.use.buff && this.player.mana >= this.player.maxMana) {
+      this.ui.toast("Mana is already full.", "warn");
+      this.audio.deny();
+      return;
+    }
     this.bagRemove(id, 1);
     // Food and bandages mend more in the deep lands, where foes hit harder.
     if (item.use.heal) this.healPlayer(this.landHeal(item.use.heal));
     if (item.use.mana) {
-      this.player.mana = Math.min(this.player.maxMana, this.player.mana + item.use.mana);
+      const gain = item.use.manaShare
+        ? Math.max(item.use.mana, Math.round(this.player.maxMana * item.use.manaShare))
+        : item.use.mana;
+      this.player.mana = Math.min(this.player.maxMana, this.player.mana + gain);
       this.fx.heal(this.player.pos.clone().add(V(0, 0.6, 0)), 0x9fe8ff, 1.8);
     }
     if (item.use.stamina) this.player.stamina = 100;
@@ -5383,16 +5407,27 @@ export class Game {
     this.refreshBagScreen();
   }
 
-  // R reaches for a bandage before food. The quickest way out of trouble.
+  // R picks the item that fits the wound: food for a scrape, a bandage for a
+  // real hurt, the biggest bite left when the bag is thin. It never wastes a
+  // bandage on a small cut or eats at full health.
   quickHeal() {
     if (this.player.hp <= 0) return;
-    const id = ["bandage", "ration", "emberTonic"].find((i) => this.bagCount(i) > 0);
-    if (!id) {
+    const missing = this.player.maxHp - this.player.hp;
+    if (missing <= 0) {
+      this.ui.toast("Health is already full.", "warn");
+      this.audio.deny();
+      return;
+    }
+    const stock = ["bandage", "ration", "emberTonic"].filter((i) => this.bagCount(i) > 0);
+    if (!stock.length) {
       this.ui.toast("No bandages or food left. <b>Shops sell both.</b>", "warn");
       this.audio.deny();
       return;
     }
-    this.useItem(id);
+    const rated = stock.map((i) => ({ id: i, heal: this.landHeal(ITEMS[i].use.heal || 0) }));
+    const fits = rated.filter((r) => r.heal >= missing).sort((a, b) => a.heal - b.heal)[0];
+    const pick = fits || rated.sort((a, b) => b.heal - a.heal)[0];
+    this.useItem(pick.id);
   }
 
   equipItem(id) {
@@ -5937,6 +5972,9 @@ export class Game {
       this.applyGear();
       this.player.hp = this.player.maxHp;
       this.player.mana = this.player.maxMana;
+      // The level-up is a breather: full stamina and a moment of safety.
+      this.player.stamina = 100;
+      this.player.invuln = Math.max(this.player.invuln, 1);
       leveled = true;
     }
     if (leveled) {

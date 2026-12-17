@@ -206,8 +206,8 @@ export class UI {
     if (c.hp.parentElement) c.hp.parentElement.classList.toggle("low", hpFrac < 0.3 && s.hp > 0);
     c.mana.style.width = `${Math.max(0, Math.min(100, (s.mana / s.maxMana) * 100))}%`;
     c.stamina.style.width = `${Math.max(0, Math.min(100, s.stamina))}%`;
-    // Show whether a dodge is in hand: it needs a quarter of the bar.
-    if (c.stamina.parentElement) c.stamina.parentElement.classList.toggle("dodge-ready", s.stamina >= 24);
+    // Show whether a dodge is in hand: it needs a fifth of the bar.
+    if (c.stamina.parentElement) c.stamina.parentElement.classList.toggle("dodge-ready", s.stamina >= 20);
     if (c.xp) {
       const hasNext = s.xpNext !== null && s.xpNext !== undefined;
       c.xp.style.width = `${(hasNext ? Math.max(0, Math.min(1, s.xpFrac || 0)) : 1) * 100}%`;
