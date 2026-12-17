@@ -7,7 +7,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import {
   SAVE_KEY, SAVE_BACKUP_KEY, ELEMENTS, fusionFor, STORY, ENEMIES, XP_LEVELS, defaultLook,
-  ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS,
+  ORIGINS, INTERACT, BESTIARY, LORE, QUEST_STAGES, REGIONS, SPELL_RANKS, blessingCost,
   OUTER_REGIONS, regionSealRadius, JOURNEYS, SIGILS, ITEMS, GEAR_SLOTS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary, healScale, rarityOf, enhanceCost,
   journeyReward, journeyBonus,
   DIFFICULTY, TRIALS, MATERIALS, NODE_KINDS, RECIPES, CONTRACTS, SUBBOSSES, ENEMY_DROPS, ENEMY_DAMAGE,
@@ -31,7 +31,6 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = (k) => k * k * (3 - 2 * k);
 const angleLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * clamp(t, 0, 1);
 const dist2 = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
-const blessingCost = (n) => 60 + n * 40;
 // Cast time by slot: the primary Attunement is 25% slower than it was written
 // and the secondary 50% slower. The global gate and the spell's own cooldown
 // both take the same factor, so the wait between casts is what grows.
@@ -387,7 +386,7 @@ export class Game {
     }
     this.refreshJourneyUi();
     this.ui.toast(`<b>${REGIONS[id].name} · ${t.name} trial</b>. ${t.note}`, "arcane");
-    if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+    this.refreshPause();
   }
 
   setDifficulty(id) {
@@ -398,7 +397,7 @@ export class Game {
     const d = this.difficultyDef();
     this.syncDifficultyBadge();
     this.ui.toast(`Difficulty: <b>${d.name}</b>. ${d.note}`, "arcane");
-    if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+    this.refreshPause();
   }
 
   // The HUD writes both difficulty choices in the corner under the area name.
@@ -422,7 +421,7 @@ export class Game {
     this.applyGraphics();
     this.save();
     this.audio.ui();
-    if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+    this.refreshPause();
   }
 
   // Full glow renders up to the pixel cap; Soft graphics stays at CSS pixels
@@ -515,7 +514,7 @@ export class Game {
     this.ui.toast(`<b>Blessing</b> · ${kind === "hp" ? "+8 maximum health" : "+8 maximum mana"}. The shrine keeps count.`, "arcane");
     this.updateVitals();
     this.save();
-    if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+    this.refreshPause();
   }
 
   // One honest sentence about the nearest unfinished thing. The pause screen
@@ -1524,6 +1523,12 @@ export class Game {
   }
 
   /* ---------------- screens ---------------- */
+  // Rebuild the pause menu after a change made while it is open.
+  refreshPause() {
+    if (this.mode !== "paused" || this.ui.currentScreen !== "pause") return;
+    this.ui.openPause(this.uiState());
+  }
+
   pause() {
     if (this.mode !== "play") return;
     if (this.lockRetryT) { clearTimeout(this.lockRetryT); this.lockRetryT = null; }
@@ -1669,7 +1674,7 @@ export class Game {
     this.state.muted = !this.state.muted;
     this.audio.setMuted(this.state.muted);
     this.save();
-    if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+    this.refreshPause();
   }
 
   setAudioVolume(kind, value) {
@@ -2015,7 +2020,7 @@ export class Game {
     this.updateVitals();
     this.audio.ui();
     this.save();
-    if (this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+    this.refreshPause();
   }
 
   lockRange() {
@@ -5930,7 +5935,7 @@ export class Game {
     this.audio.levelUp();
     this.ui.flash(ELEMENTS[id].css, 0.16, 420);
     this.ui.toast(`<b>${ELEMENTS[id].name} ${SPELL_RANKS.label[rank]}</b> — it strikes harder and cuts through armour.`, "arcane");
-    if (this.mode === "paused" && this.ui.currentScreen === "pause") this.ui.openPause(this.uiState());
+    this.refreshPause();
   }
 
   /* ---------------- progression ---------------- */

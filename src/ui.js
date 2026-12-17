@@ -4,7 +4,7 @@ import {
   HAIR_COLORS, HAIR_STYLES, ROBES, TRIMS, SKIN_TONES, ORIGINS, lookColors, REGION,
   SPELL_RANKS, REGIONS, OUTER_REGIONS, JOURNEYS, SIGILS, SIGIL_ORDER,
   ITEMS, GEAR_SLOTS, RARITIES, rarityOf, gearSlotName, BAG, itemSummary, SHOPS, CHESTS, DIFFICULTY, TIER_LABELS, enhanceCost,
-  MATERIALS, MATERIAL_ORDER, CONTRACTS, TRIALS, journeyReward, journeyBonus,
+  MATERIALS, MATERIAL_ORDER, CONTRACTS, TRIALS, blessingCost, journeyReward, journeyBonus,
 } from "./data.js";
 
 const svg = (inner, w = 24) => `<svg viewBox="0 0 ${w} ${w}" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
@@ -53,6 +53,8 @@ const ICONS = {
   waist: svg('<rect x="3.4" y="8.4" width="17.2" height="7.2" rx="1.2"/><rect x="9.4" y="9.8" width="5.2" height="4.4" rx=".8"/><path d="M6 8.4V6.6M18 15.6v1.8"/>'),
   wrist: svg('<path d="M8.2 4.6 17 6.8l-1.2 5.2-8.8-2.2 1.2-5.2ZM7.8 12.2l8.6 2-1.2 5.2-8.8-2 1.4-5.2Z"/><path d="M9 7.2l5.4 1.2M8.8 14.8l5.4 1.2"/>'),
 };
+
+const PAUSE_TABS = [["main", "Overview"], ["loadout", "Loadout"], ["settings", "Settings"]];
 
 export class UI {
   constructor() {
@@ -1378,6 +1380,75 @@ export class UI {
     el.className = old ? "screen dim no-fade" : "screen dim";
     el.dataset.screen = "pause";
     const loadout = state.loadout || ["fire", "storm"];
+    el.innerHTML = `
+      <div class="pause-wrap">
+        <div class="pause-panel">
+          <div class="pause-head">
+            <div>
+              <div class="kicker">A moment to breathe</div>
+              <h2 class="pause-title">Paused</h2>
+              <p class="pause-sub">${state.area || REGION.name} · ${state.name || "Aster"}, ${state.origin || "Shrine-Born"}. Take your time. The forest is patient.</p>
+            </div>
+            <button class="close-x" data-act="resume" aria-label="Resume" data-autofocus>✕</button>
+          </div>
+          ${this.pauseTabsHtml(tab)}
+          <div class="pause-body" id="pause-panel" role="tabpanel" aria-labelledby="pause-tab-${tab}">${this.pauseBodyHtml(state, tab, loadout)}</div>
+          <div class="pause-foot">
+            <button class="btn primary" data-act="resume">Resume</button>
+            <button class="btn small" data-act="saveGame">Save journey</button>
+            <button class="btn small" data-act="journeys">Journeys</button>
+            <button class="btn small ghost" data-act="quitToTitle" style="margin-left:auto">Return to title</button>
+          </div>
+        </div>
+      </div>
+    `;
+    this.root.appendChild(el);
+    this.showScreen("pause", keepFocus);
+    const bodyEl = el.querySelector(".pause-body");
+    if (bodyEl && !resetScroll) bodyEl.scrollTop = oldScroll;
+    // The button that reaches the top rank becomes disabled, so it cannot
+    // hold focus. Move to the next spell still able to train, or the tab.
+    if (keepFocus?.act === "trainSpell" && (!document.activeElement || document.activeElement === document.body)) {
+      const train = [...el.querySelectorAll('[data-act="trainSpell"]')];
+      const at = train.findIndex((b) => b.dataset.element === keepFocus.element);
+      const next = train.slice(at + 1).find((b) => !b.disabled)
+        || train.find((b) => !b.disabled)
+        || el.querySelector('.pause-tab[data-pause-tab="loadout"]');
+      if (next) next.focus();
+    }
+    this.bindPauseEvents(el, state, loadout);
+  }
+
+  pauseTabsHtml(tab) {
+    return `<nav class="pause-tabs" role="tablist" aria-label="Pause menu">
+            ${PAUSE_TABS.map(([id, label]) => `<button id="pause-tab-${id}" class="pause-tab ${tab === id ? "on" : ""}" role="tab" aria-selected="${tab === id}" aria-controls="pause-panel" tabindex="${tab === id ? "0" : "-1"}" data-pause-tab="${id}">${label}</button>`).join("")}
+          </nav>`;
+  }
+
+  pauseBodyHtml(state, tab, loadout) {
+    if (tab === "loadout") return this.pauseLoadoutHtml(state, loadout);
+    if (tab === "settings") return this.pauseSettingsHtml(state, loadout);
+    return this.pauseOverviewHtml(state);
+  }
+
+  pauseOverviewHtml(state) {
+    const li = state.levelInfo || { level: state.level || 1, xp: state.xp || 0, next: null, toNext: 0, frac: 0 };
+    const nu = state.nextUnlock || null;
+    return `
+      <div class="pause-card">
+        <div class="field-label">The road ahead</div>
+        <p class="pause-lead"><b>${escapeHtml(state.lead?.land || REGION.name)}</b> · ${escapeHtml(state.lead?.text || "Look around and see what the forest asks.")}</p>
+      </div>
+      <div class="pstat-row pause-glance">
+        <div class="pstat"><span>Level ${state.level || 1}</span><b>${li.next ? `${Math.floor(li.xp || 0)} / ${li.next} XP` : `${Math.floor(li.xp || 0)} XP`}</b><em>${li.next ? `${Math.ceil(li.toNext || 0)} XP to level ${(state.level || 1) + 1}` : "Highest level"}</em></div>
+        <div class="pstat"><span>Next road</span><b>${nu ? escapeHtml(nu.name) : "All open"}</b><em>${nu ? (nu.ready ? "Ward ready to open" : `Level ${nu.reqLevel} · ${nu.gap} to go`) : "Every ward is open"}</em></div>
+      </div>
+      <div class="goal-bar pbar"><i style="width:${((li.frac || 0) * 100).toFixed(0)}%"></i></div>
+      <p class="cust-note pause-hint">Your progress saves on its own. Open <b>Loadout</b> to change spells and sigils, or <b>Settings</b> for difficulty, sound and comfort.</p>
+    `;
+  }
+
+  pauseLoadoutHtml(state, loadout) {
     const owned = state.elements || ["fire", "storm"];
     const rows = [0, 1].map((slot) => `
       <div class="field" style="margin-top:12px">
@@ -1391,25 +1462,9 @@ export class UI {
         </div>
       </div>`).join("");
     const bless = state.blessings || { hp: 0, mana: 0 };
-    const blessCost = (n) => 60 + n * 40;
     const fusion = fusionFor(loadout[0], loadout[1]);
     const ranks = state.ranks || {};
     const wallet = Math.max(0, Math.floor(Number(state.crystals) || 0)).toLocaleString("en-US");
-    const trialRegion = state.areaId || state.region || "forest";
-    const trialOpen = !!(trialRegion && state.regions && state.regions[trialRegion]);
-    const trialNow = (state.trials && state.trials[trialRegion]) || 1;
-    const diffNow = DIFFICULTY.find((d) => d.id === (state.difficulty || "balanced")) || DIFFICULTY[1];
-    const trialDef = TRIALS.find((t) => t.id === trialNow) || TRIALS[0];
-    const li = state.levelInfo || { level: state.level || 1, xp: state.xp || 0, next: null, toNext: 0, frac: 0 };
-    const nu = state.nextUnlock || null;
-    const trialBlock = trialOpen ? `
-      <div class="field" style="margin-top:20px">
-        <div class="field-label">Land trial · ${escapeHtml(state.area || REGIONS[trialRegion].name)}</div>
-        <div class="chips" style="margin-top:8px">
-          ${TRIALS.map((t) => `<button class="chip ${t.id === trialNow ? "on" : ""}" data-act="trial" data-region="${trialRegion}" data-level="${t.id}" title="${escapeHtml(t.note)}">${t.name}</button>`).join("")}
-        </div>
-        <p class="cust-note" style="margin-top:8px">${escapeHtml(trialDef.note)} The story stays the same.</p>
-      </div>` : "";
     const ownedSigils = [...new Set(state.sigils || [])];
     const sigilSlots = state.sigilSlots || [null, null];
     const sigilRows = ownedSigils.length
@@ -1444,19 +1499,7 @@ export class UI {
         <button class="btn small ${poor ? "ghost" : ""}" data-act="trainSpell" data-element="${id}" ${maxed ? "disabled" : ""}>${maxed ? "—" : "Train"}</button>
       </div>`;
     }).join("");
-    const overview = `
-      <div class="pause-card">
-        <div class="field-label">The road ahead</div>
-        <p class="pause-lead"><b>${escapeHtml(state.lead?.land || REGION.name)}</b> · ${escapeHtml(state.lead?.text || "Look around and see what the forest asks.")}</p>
-      </div>
-      <div class="pstat-row pause-glance">
-        <div class="pstat"><span>Level ${state.level || 1}</span><b>${li.next ? `${Math.floor(li.xp || 0)} / ${li.next} XP` : `${Math.floor(li.xp || 0)} XP`}</b><em>${li.next ? `${Math.ceil(li.toNext || 0)} XP to level ${(state.level || 1) + 1}` : "Highest level"}</em></div>
-        <div class="pstat"><span>Next road</span><b>${nu ? escapeHtml(nu.name) : "All open"}</b><em>${nu ? (nu.ready ? "Ward ready to open" : `Level ${nu.reqLevel} · ${nu.gap} to go`) : "Every ward is open"}</em></div>
-      </div>
-      <div class="goal-bar pbar"><i style="width:${((li.frac || 0) * 100).toFixed(0)}%"></i></div>
-      <p class="cust-note pause-hint">Your progress saves on its own. Open <b>Loadout</b> to change spells and sigils, or <b>Settings</b> for difficulty, sound and comfort.</p>
-    `;
-    const loadoutTab = `
+    return `
       <div class="pause-grid">
         <div class="pause-col">
           <div class="field" style="margin-top:0">
@@ -1476,13 +1519,29 @@ export class UI {
             <div class="field-label">Shrine blessings<b class="pause-wallet">${wallet} crystals</b></div>
             <p class="cust-note" style="margin-top:8px">${state.atShrine ? "The shrine is listening. Each offering is a small, permanent gift." : "Stand beside a shrine in the glade to make an offering."}</p>
             <div class="pause-actions" style="margin-top:10px">
-              <button class="btn small ${state.atShrine ? "" : "ghost"}" data-act="bless" data-kind="hp" ${(bless.hp || 0) >= 5 ? "disabled" : ""}>${(bless.hp || 0) >= 5 ? "Health at its fullest" : `+8 health · ${blessCost(bless.hp || 0)} crystals`}</button>
-              <button class="btn small ${state.atShrine ? "" : "ghost"}" data-act="bless" data-kind="mana" ${(bless.mana || 0) >= 5 ? "disabled" : ""}>${(bless.mana || 0) >= 5 ? "Mana at its fullest" : `+8 mana · ${blessCost(bless.mana || 0)} crystals`}</button>
+              <button class="btn small ${state.atShrine ? "" : "ghost"}" data-act="bless" data-kind="hp" ${(bless.hp || 0) >= 5 ? "disabled" : ""}>${(bless.hp || 0) >= 5 ? "Health at its fullest" : `+8 health · ${blessingCost(bless.hp || 0)} crystals`}</button>
+              <button class="btn small ${state.atShrine ? "" : "ghost"}" data-act="bless" data-kind="mana" ${(bless.mana || 0) >= 5 ? "disabled" : ""}>${(bless.mana || 0) >= 5 ? "Mana at its fullest" : `+8 mana · ${blessingCost(bless.mana || 0)} crystals`}</button>
             </div>
           </div>
         </div>
       </div>
     `;
+  }
+
+  pauseSettingsHtml(state, loadout) {
+    const trialRegion = state.areaId || state.region || "forest";
+    const trialOpen = !!(trialRegion && state.regions && state.regions[trialRegion]);
+    const trialNow = (state.trials && state.trials[trialRegion]) || 1;
+    const diffNow = DIFFICULTY.find((d) => d.id === (state.difficulty || "balanced")) || DIFFICULTY[1];
+    const trialDef = TRIALS.find((t) => t.id === trialNow) || TRIALS[0];
+    const trialBlock = trialOpen ? `
+      <div class="field" style="margin-top:20px">
+        <div class="field-label">Land trial · ${escapeHtml(state.area || REGIONS[trialRegion].name)}</div>
+        <div class="chips" style="margin-top:8px">
+          ${TRIALS.map((t) => `<button class="chip ${t.id === trialNow ? "on" : ""}" data-act="trial" data-region="${trialRegion}" data-level="${t.id}" title="${escapeHtml(t.note)}">${t.name}</button>`).join("")}
+        </div>
+        <p class="cust-note" style="margin-top:8px">${escapeHtml(trialDef.note)} The story stays the same.</p>
+      </div>` : "";
     const controls = `
       <div class="control"><kbd>WASD</kbd> Walk</div>
       <div class="control"><kbd>Shift</kbd> Sprint</div>
@@ -1504,7 +1563,7 @@ export class UI {
       <div class="control"><kbd>C</kbd> Codex &nbsp; <kbd>M</kbd> Map &nbsp; <kbd>J</kbd> Journeys</div>
       <div class="control"><kbd>P</kbd> or <kbd>Esc</kbd> Pause / resume</div>
     `;
-    const settingsTab = `
+    return `
       <div class="pause-grid">
         <div class="pause-col">
           <div class="field" style="margin-top:0">
@@ -1553,52 +1612,13 @@ export class UI {
         </div>
       </div>
     `;
-    const body = tab === "loadout" ? loadoutTab : tab === "settings" ? settingsTab : overview;
-    el.innerHTML = `
-      <div class="pause-wrap">
-        <div class="pause-panel">
-          <div class="pause-head">
-            <div>
-              <div class="kicker">A moment to breathe</div>
-              <h2 class="pause-title">Paused</h2>
-              <p class="pause-sub">${state.area || REGION.name} · ${state.name || "Aster"}, ${state.origin || "Shrine-Born"}. Take your time. The forest is patient.</p>
-            </div>
-            <button class="close-x" data-act="resume" aria-label="Resume" data-autofocus>✕</button>
-          </div>
-          <nav class="pause-tabs" role="tablist" aria-label="Pause menu">
-            ${[["main", "Overview"], ["loadout", "Loadout"], ["settings", "Settings"]].map(([id, label]) => `<button id="pause-tab-${id}" class="pause-tab ${tab === id ? "on" : ""}" role="tab" aria-selected="${tab === id}" aria-controls="pause-panel" tabindex="${tab === id ? "0" : "-1"}" data-pause-tab="${id}">${label}</button>`).join("")}
-          </nav>
-          <div class="pause-body" id="pause-panel" role="tabpanel" aria-labelledby="pause-tab-${tab}">${body}</div>
-          <div class="pause-foot">
-            <button class="btn primary" data-act="resume">Resume</button>
-            <button class="btn small" data-act="saveGame">Save journey</button>
-            <button class="btn small" data-act="journeys">Journeys</button>
-            <button class="btn small ghost" data-act="quitToTitle" style="margin-left:auto">Return to title</button>
-          </div>
-        </div>
-      </div>
-    `;
-    this.root.appendChild(el);
-    this.showScreen("pause", keepFocus);
-    const bodyEl = el.querySelector(".pause-body");
-    if (bodyEl && !resetScroll) bodyEl.scrollTop = oldScroll;
-    // The button that reaches the top rank becomes disabled, so it cannot
-    // hold focus. Move to the next spell still able to train, or the tab.
-    if (keepFocus?.act === "trainSpell" && (!document.activeElement || document.activeElement === document.body)) {
-      const train = [...el.querySelectorAll('[data-act="trainSpell"]')];
-      const at = train.findIndex((b) => b.dataset.element === keepFocus.element);
-      const next = train.slice(at + 1).find((b) => !b.disabled)
-        || train.find((b) => !b.disabled)
-        || el.querySelector('.pause-tab[data-pause-tab="loadout"]');
-      if (next) next.focus();
-    }
+  }
+
+  bindPauseEvents(el, state, loadout) {
     el.addEventListener("click", (e) => {
       const tabBtn = e.target.closest("[data-pause-tab]");
       if (tabBtn) {
-        this.pauseTab = tabBtn.dataset.pauseTab;
-        this.openPause(state, true);
-        const next = this.root.querySelector(`.pause-tab[data-pause-tab="${this.pauseTab}"]`);
-        if (next) next.focus({ preventScroll: true });
+        this.showPauseTab(tabBtn.dataset.pauseTab, state);
         return;
       }
       const sigil = e.target.closest("[data-sigil]");
@@ -1619,7 +1639,7 @@ export class UI {
     el.addEventListener("keydown", (e) => {
       const tabBtn = e.target.closest?.("[data-pause-tab]");
       if (!tabBtn) return;
-      const ids = ["main", "loadout", "settings"];
+      const ids = PAUSE_TABS.map(([id]) => id);
       const at = ids.indexOf(tabBtn.dataset.pauseTab);
       let nextAt = null;
       if (e.key === "ArrowRight") nextAt = (at + 1) % ids.length;
@@ -1629,11 +1649,15 @@ export class UI {
       if (nextAt === null) return;
       e.preventDefault();
       if (ids[nextAt] === this.pauseTab) return;
-      this.pauseTab = ids[nextAt];
-      this.openPause(state, true);
-      const next = this.root.querySelector(`.pause-tab[data-pause-tab="${this.pauseTab}"]`);
-      if (next) next.focus({ preventScroll: true });
+      this.showPauseTab(ids[nextAt], state);
     });
+  }
+
+  showPauseTab(tab, state) {
+    this.pauseTab = tab;
+    this.openPause(state, true);
+    const next = this.root.querySelector(`.pause-tab[data-pause-tab="${this.pauseTab}"]`);
+    if (next) next.focus({ preventScroll: true });
   }
 
   /* ---------------- dialogue ---------------- */

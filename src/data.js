@@ -221,6 +221,9 @@ export function healScale(regionId) {
   return 1 + Math.max(0, (r.reqLevel || 1) - 1) * 0.06;
 }
 
+// Shrine blessings: each offering costs 40 crystals more than the last.
+export const blessingCost = (n) => 60 + n * 40;
+
 // Spell training: crystals buy ranks, ranks cut through armour.
 export const SPELL_RANKS = {
   max: 3,
