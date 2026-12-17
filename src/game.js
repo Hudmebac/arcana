@@ -90,6 +90,9 @@ function freshState(look) {
     bagUpgrades: 0,
     gear: Object.fromEntries(GEAR_SLOTS.map((s) => [s.id, null])),
     chests: {},
+    // Things set down from the bag. Each one waits on the ground to be picked
+    // up again, and stays there across a save.
+    dropped: [],
     difficulty: "balanced",
     comfort: { look: 1, shake: true, soft: false },
     blessings: { hp: 0, mana: 0 },
@@ -151,6 +154,7 @@ export class Game {
     this.hitstop = 0;
     this.bufferedCast = null;
     this.drops = [];
+    this.droppedMeshes = [];
     this.autoSprint = false;
     this.dodgeDenyT = 0;
     this.keeperBarShown = false;
@@ -246,7 +250,12 @@ export class Game {
         const target = key === "weapon" ? "weapon" : it.slot;
         if (validSlots.has(target)) gear[target] = id;
       }
-      return { ...base, ...data, look: { ...base.look, ...data.look }, gear };
+      const dropped = Array.isArray(data.dropped)
+        ? data.dropped
+          .filter((d) => d && ITEMS[d.id] && Number.isFinite(d.x) && Number.isFinite(d.z))
+          .map((d) => ({ id: d.id, x: d.x, z: d.z }))
+        : [];
+      return { ...base, ...data, dropped, look: { ...base.look, ...data.look }, gear };
     } catch {
       return null;
     }
@@ -1126,6 +1135,7 @@ export class Game {
     this.zones = [];
     this.orbits = [];
     this.clearProjectiles();
+    this.syncDroppedMeshes();
     this.ui.boss(false);
     this.ui.setPrompt(null);
     this.ui.showReticle(true);
@@ -2198,6 +2208,7 @@ export class Game {
     this.updateProjectiles(dt);
     this.updateEnemyProjectiles(dt);
     this.updateDrops(dt);
+    this.updateDropped(dt);
     this.updateZones(dt);
     this.updateOrbits(dt);
     for (const e of [...this.enemies]) this.updateEnemy(e, dt);
@@ -4614,6 +4625,14 @@ export class Game {
       if (d < 3.6) add(d, `chest:${chest.id}`, "Open the chest", { id: chest.id }, "E", at(chest.x, chest.z, 0.7));
     }
 
+    // Items dropped from the bag wait on the ground until they are picked up.
+    for (const d of this.state.dropped || []) {
+      const it = ITEMS[d.id];
+      if (!it) continue;
+      const dd = dist2(p.x, p.z, d.x, d.z);
+      if (dd < 3.4) add(dd, "dropped", `Pick up ${it.name}`, { drop: d }, "E", V(d.x, heightAt(d.x, d.z) + 0.55, d.z));
+    }
+
     // Gathering nodes stand last in line: a chest or a trader at your elbow
     // is always the more useful answer.
     const node = this.nodeNear();
@@ -4714,6 +4733,7 @@ export class Game {
       case "core": this.startRestoration(); break;
       case "shrine": this.restAtShrine(); break;
       case "chest": this.openChest(n.data.id); break;
+      case "dropped": this.pickUpDropped(n.data.drop); break;
       case "node": this.gatherNode(n.data.node); break;
       default:
         if (typeof n.type === "string" && n.type.startsWith("ward:")) this.openRegionGate(n.data.id);
@@ -5480,10 +5500,111 @@ export class Game {
     const item = ITEMS[id];
     if (!item || !this.bagCount(id)) return;
     this.bagRemove(id, 1);
-    this.ui.toast(`Dropped <b>${item.name}</b>.`);
+    const spot = this.droppedSpot();
+    const drop = { id, x: Math.round(spot.x * 100) / 100, z: Math.round(spot.z * 100) / 100 };
+    if (!Array.isArray(this.state.dropped)) this.state.dropped = [];
+    this.state.dropped.push(drop);
+    this.droppedMeshes.push(this.spawnDroppedMesh(drop));
+    this.ui.toast(`Dropped <b>${item.name}</b>. Press <b>E</b> on it to pick it up again.`);
     this.audio.ui();
     this.save();
     this.refreshBagScreen();
+  }
+
+  // A free patch of ground just in front of the mage. Repeated drops fan out
+  // so each thing on the ground stays easy to see and pick up.
+  droppedSpot() {
+    const p = this.player.pos;
+    const list = this.state.dropped || [];
+    // Side-front first, so the gem is not hidden behind the mage from the camera.
+    let best = { x: p.x + Math.sin(this.player.rot + 1.0) * 1.15, z: p.z + Math.cos(this.player.rot + 1.0) * 1.15 };
+    let bestGap = -1;
+    for (let i = 0; i < 12; i++) {
+      const turn = 1.0 + (i === 0 ? 0 : (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.55);
+      const radius = 1.15 + Math.floor(i / 6) * 0.7;
+      const a = this.player.rot + turn;
+      const x = p.x + Math.sin(a) * radius;
+      const z = p.z + Math.cos(a) * radius;
+      let gap = 99;
+      for (const d of list) gap = Math.min(gap, dist2(d.x, d.z, x, z));
+      if (gap > bestGap) { bestGap = gap; best = { x, z }; }
+      if (gap > 0.85) break;
+    }
+    return best;
+  }
+
+  spawnDroppedMesh(drop) {
+    const item = ITEMS[drop.id];
+    const color = item.slot ? rarityOf(item).color : 0xffd27a;
+    const group = new THREE.Group();
+    const gem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.2, 0),
+      new THREE.MeshBasicMaterial({ color }),
+    );
+    gem.position.y = 0.42;
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTexture(), color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55,
+    }));
+    glow.position.y = 0.42;
+    glow.scale.set(1.1, 1.1, 1);
+    group.add(gem, glow);
+    group.position.set(drop.x, heightAt(drop.x, drop.z), drop.z);
+    this.scene.add(group);
+    return { drop, group, gem, glow, t: 0 };
+  }
+
+  disposeDroppedMesh(m) {
+    this.scene.remove(m.group);
+    m.gem.geometry.dispose();
+    m.gem.material.dispose();
+    m.glow.material.dispose();
+  }
+
+  removeDroppedMesh(drop) {
+    const i = this.droppedMeshes.findIndex((m) => m.drop === drop);
+    if (i < 0) return;
+    this.disposeDroppedMesh(this.droppedMeshes[i]);
+    this.droppedMeshes.splice(i, 1);
+  }
+
+  // Rebuild the ground markers from the save when a journey starts or resumes.
+  syncDroppedMeshes() {
+    for (const m of this.droppedMeshes) this.disposeDroppedMesh(m);
+    this.droppedMeshes = [];
+    if (!Array.isArray(this.state.dropped)) this.state.dropped = [];
+    for (const drop of this.state.dropped) this.droppedMeshes.push(this.spawnDroppedMesh(drop));
+  }
+
+  updateDropped(dt) {
+    for (const m of this.droppedMeshes) {
+      m.t += dt;
+      m.gem.rotation.y += dt * 1.5;
+      const y = 0.42 + Math.sin(m.t * 2.2) * 0.07;
+      m.gem.position.y = y;
+      m.glow.position.y = y;
+      const s = 1.05 + Math.sin(m.t * 2.2 + 0.6) * 0.1;
+      m.glow.scale.set(s, s, 1);
+    }
+  }
+
+  pickUpDropped(drop) {
+    const list = this.state.dropped || [];
+    const i = list.indexOf(drop);
+    if (i < 0) return;
+    const item = ITEMS[drop.id];
+    if (!item) { list.splice(i, 1); this.removeDroppedMesh(drop); this.save(); return; }
+    if (!this.bagAdd(drop.id, 1)) {
+      this.ui.toast("Your bag is full. <b>Make room first.</b>", "warn");
+      this.audio.deny();
+      return;
+    }
+    list.splice(i, 1);
+    this.removeDroppedMesh(drop);
+    this.fx.burst(V(drop.x, heightAt(drop.x, drop.z) + 0.5, drop.z), item.slot ? rarityOf(item).color : 0xffd27a, 8, 1.6, 0.12);
+    this.audio.pickup();
+    this.ui.toast(`Picked up <b>${item.name}</b>.`);
+    this.updateVitals();
+    this.save();
   }
 
   buyItem(id) {
