@@ -1002,6 +1002,20 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
 .pause-lead { margin: 0; font-family: var(--serif); font-size: 17px; line-height: 1.6; color: var(--cream); }
 .pause-lead b { color: var(--gold-bright); font-weight: 400; }
 .pause-glance { margin-top: 14px; }
+.pause-goals {
+  margin-top: 14px; padding: 11px 16px;
+  border: 1px solid rgba(244, 236, 216, 0.1); background: rgba(8, 24, 19, 0.3);
+}
+.pause-goals .field-label { margin-bottom: 4px; }
+.pause-goal { padding: 7px 0 1px; }
+.pause-goal + .pause-goal { margin-top: 6px; border-top: 1px solid rgba(244, 236, 216, 0.07); }
+.pause-goal-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pause-goal-tag { font-size: 8.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold); }
+.pause-goal-prog { font-size: 10px; letter-spacing: 0.08em; color: rgba(244, 236, 216, 0.6); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pause-goal.ready .pause-goal-prog { color: var(--gold-bright); }
+.pause-goal-text { margin-top: 3px; font-size: 12.5px; line-height: 1.45; color: rgba(244, 236, 216, 0.82); overflow-wrap: anywhere; }
+.pause-goal-text b { color: var(--cream); font-weight: 500; }
+.pause-goal-where { margin-left: 6px; font-size: 10.5px; color: rgba(244, 236, 216, 0.48); white-space: nowrap; }
 .pause-fusion { margin: 12px 0 0; font-size: 11px; color: rgba(244, 236, 216, 0.55); }
 .pause-fusion b { color: var(--gold-bright); font-weight: 400; }
 .cust-note.pause-hint { max-width: none; margin: 18px 0 0; font-size: 11px; }

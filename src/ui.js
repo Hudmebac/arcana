@@ -1439,6 +1439,7 @@ export class UI {
         <div class="field-label">The road ahead</div>
         <p class="pause-lead"><b>${escapeHtml(state.lead?.land || REGION.name)}</b> · ${escapeHtml(state.lead?.text || "Look around and see what the forest asks.")}</p>
       </div>
+      ${this.pauseGoalsHtml(state)}
       <div class="pstat-row pause-glance">
         <div class="pstat"><span>Level ${state.level || 1}</span><b>${li.next ? `${Math.floor(li.xp || 0)} / ${li.next} XP` : `${Math.floor(li.xp || 0)} XP`}</b><em>${li.next ? `${Math.ceil(li.toNext || 0)} XP to level ${(state.level || 1) + 1}` : "Highest level"}</em></div>
         <div class="pstat"><span>Next road</span><b>${nu ? escapeHtml(nu.name) : "All open"}</b><em>${nu ? (nu.ready ? "Ward ready to open" : `Level ${nu.reqLevel} · ${nu.gap} to go`) : "Every ward is open"}</em></div>
@@ -1446,6 +1447,42 @@ export class UI {
       <div class="goal-bar pbar"><i style="width:${((li.frac || 0) * 100).toFixed(0)}%"></i></div>
       <p class="cust-note pause-hint">Your progress saves on its own. Open <b>Loadout</b> to change spells and sigils, or <b>Settings</b> for difficulty, sound and comfort.</p>
     `;
+  }
+
+  pauseGoalsHtml(state) {
+    const rows = [];
+    const area = state.areaId || state.region || "forest";
+    const journey = JOURNEYS.find((j) => j.id === area);
+    if (journey) {
+      const js = (state.journeys && state.journeys[journey.id]) || { step: 0, count: 0, done: false };
+      const steps = journey.steps;
+      const step = js.done ? null : steps[Math.min(js.step, steps.length - 1)];
+      const tally = js.done
+        ? "Complete"
+        : step.goal.type === "bounty"
+          ? `Step ${Math.min(js.step + 1, steps.length)} / ${steps.length}`
+          : `${Math.min(js.count || 0, step.goal.count)} / ${step.goal.count}`;
+      const text = js.done
+        ? `<b>${escapeHtml(journey.name)}</b> · every step done`
+        : `<b>${escapeHtml(journey.name)}</b> · ${escapeHtml(step.label)}`;
+      rows.push(`<div class="pause-goal"><div class="pause-goal-head"><span class="pause-goal-tag">Journey</span><span class="pause-goal-prog">${tally}</span></div><div class="pause-goal-text">${text}</div></div>`);
+    }
+    const tracked = state.trackedContract
+      ? (state.contracts || []).find((c) => c.id === state.trackedContract)
+      : null;
+    const trackedOpen = tracked && (tracked.region === "forest" || !!(state.regions && state.regions[tracked.region]));
+    if (trackedOpen) {
+      const count = Math.min(Number(tracked.count) || 0, tracked.goal.count);
+      const prog = tracked.done ? "Ready to claim" : `${count} / ${tracked.goal.count}`;
+      const land = tracked.region !== area && REGIONS[tracked.region] ? `<span class="pause-goal-where">${escapeHtml(REGIONS[tracked.region].name)}</span>` : "";
+      rows.push(`<div class="pause-goal ${tracked.done ? "ready" : ""}"><div class="pause-goal-head"><span class="pause-goal-tag">Contract</span><span class="pause-goal-prog">${prog}</span></div><div class="pause-goal-text"><b>${escapeHtml(tracked.label)}</b>${land}</div></div>`);
+    }
+    if (!rows.length) return "";
+    return `
+      <div class="pause-goals">
+        <div class="field-label">Active goals</div>
+        ${rows.join("")}
+      </div>`;
   }
 
   pauseLoadoutHtml(state, loadout) {
