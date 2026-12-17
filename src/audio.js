@@ -6,7 +6,6 @@ class AudioEngine {
     this.muted = false;
     this.musicVol = 0.55;
     this.sfxVol = 1;
-    this.wind = null;
     this.ambientKey = null;
     this.last = {};
     this.musicBus = null;
@@ -220,61 +219,13 @@ class AudioEngine {
   roar() { this.tone(90, 0.8, 'sawtooth', 0.1, { to: 55, filter: 420 }); this.noise(0.7, 0.05, 300); }
   deny() { this.tone(220, 0.1, 'square', 0.04, { to: 160 }); }
 
+  // The soft sine music is the only background sound. There is no wind,
+  // hiss or drone noise bed, so nothing buzzes under or between the notes.
+  // The region key stays set so forest birds know where to sing.
   ambience(key) {
     if (!this.ensure()) return;
     this.startMusic();
-    if (this.ambientKey === key) return;
     this.ambientKey = key;
-    this.stopAmbience();
-    // A soft wind bed, tuned per region. There is no low drone tone here:
-    // the music pad is the low bed, and a second low tone would beat against
-    // the pad chords and buzz.
-    const windCenters = {
-      forest: 420,
-      caverns: 320,
-      stormpeak: 620,
-      wastes: 270,
-      highlands: 520,
-      shadow: 240,
-      village: 480,
-    };
-    const center = windCenters[key] || windCenters.forest;
-    const windLen = this.ctx.sampleRate * 2;
-    const windFade = Math.floor(this.ctx.sampleRate * 0.25);
-    const windBuf = this.ctx.createBuffer(1, windLen, this.ctx.sampleRate);
-    const wd = windBuf.getChannelData(0);
-    const raw = new Float32Array(windLen + windFade);
-    for (let i = 0; i < raw.length; i++) raw[i] = (Math.random() * 2 - 1) * 0.5;
-    // Crossfade the ends so the loop has no click.
-    for (let i = 0; i < windFade; i++) {
-      const k = i / windFade;
-      wd[i] = raw[i] * k + raw[windLen + i] * (1 - k);
-    }
-    for (let i = windFade; i < windLen; i++) wd[i] = raw[i];
-    const wind = this.ctx.createBufferSource();
-    wind.buffer = windBuf;
-    wind.loop = true;
-    const wf = this.ctx.createBiquadFilter();
-    wf.type = 'bandpass';
-    wf.frequency.value = center;
-    wf.Q.value = 0.6;
-    const wg = this.ctx.createGain();
-    wg.gain.value = 0.018;
-    wind.connect(wf);
-    wf.connect(wg);
-    wg.connect(this.sfxBus || this.master);
-    wind.start();
-    this.wind = { wind, wg };
-  }
-
-  stopAmbience() {
-    if (!this.wind || !this.ctx) return;
-    const t = this.now();
-    try {
-      this.wind.wg.gain.setTargetAtTime(0, t, 0.4);
-      this.wind.wind.stop(t + 1.6);
-    } catch (e) { /* already stopped */ }
-    this.wind = null;
   }
 }
 
