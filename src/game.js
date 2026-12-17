@@ -5388,6 +5388,7 @@ export class Game {
       this.updateVitals();
       this.save();
       this.refreshBagScreen();
+      this.refreshShopScreen();
       return;
     }
     const slot = item.slot;
@@ -5408,6 +5409,7 @@ export class Game {
     this.updateVitals();
     this.save();
     this.refreshBagScreen();
+    this.refreshShopScreen();
   }
 
   unequipItem(slot) {
