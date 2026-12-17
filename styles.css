@@ -556,6 +556,7 @@ canvas { display: block; }
   overscroll-behavior: contain;
 }
 .screen.open { display: block; animation: screen-fade 0.55s ease; }
+.screen.no-fade.open { animation: none; }
 @keyframes screen-fade { from { opacity: 0; } }
 
 .screen.dim {
@@ -961,21 +962,80 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
 .mjump-btn:hover, .mjump-btn:focus-visible { border-color: var(--gold-bright); color: var(--gold-bright); box-shadow: 0 0 16px rgba(230, 201, 143, 0.2); }
 
 /* pause */
-.pause-wrap { max-width: 1040px; margin: 0 auto; padding: 3vh 5vw 3vh; }
-/* Tight gaps inside the pause only: everything must sit above the fold at 900 px. */
-.pause-wrap .field { margin-top: 14px !important; }
-.pause-wrap .field-label[style] { margin-top: 16px !important; }
-.pause-wrap .controls { margin-top: 12px; gap: 6px 22px; }
-.pause-wrap .pause-actions { margin-top: 16px !important; }
-.pause-wrap .pause-actions + .pause-actions { margin-top: 8px !important; }
-.pause-wrap .train-row { padding: 7px 0; }
-/* Two columns at wide screens: the road and the controls on the left, the
-   loadout and the settings on the right. Nothing important sits below the fold. */
-.pause-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 54px; align-items: start; }
+.screen[data-screen="pause"] { overflow: hidden; }
+.pause-wrap { max-width: 940px; margin: 0 auto; padding: 5vh 5vw 5vh; height: 100%; }
+.pause-panel {
+  padding: 26px 32px 22px;
+  display: flex; flex-direction: column; min-height: 0; max-height: 100%;
+  background: radial-gradient(ellipse at 50% 0%, rgba(24, 52, 42, 0.96), rgba(7, 19, 15, 0.985) 72%);
+  border: 1px solid var(--gold-line);
+  box-shadow: 0 34px 100px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.pause-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex: 0 0 auto; }
+.pause-title { font-family: var(--serif); font-weight: 400; font-size: 38px; margin: 4px 0 0; }
+.pause-sub { color: rgba(244, 236, 216, 0.5); font-size: 11.5px; line-height: 1.7; margin: 6px 0 0; }
+.pause-tabs { display: flex; gap: 4px; margin-top: 18px; border-bottom: 1px solid var(--gold-line-soft); flex: 0 0 auto; }
+.pause-tab {
+  background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  padding: 9px 16px 11px; font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase;
+  color: rgba(244, 236, 216, 0.5); transition: color 0.18s, border-color 0.18s;
+}
+.pause-tab:hover { color: var(--cream); }
+.pause-tab.on { color: var(--gold-bright); border-bottom-color: var(--gold); }
+.pause-body {
+  padding-top: 20px; flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(230, 201, 143, 0.24) transparent;
+}
+.pause-body::-webkit-scrollbar { width: 6px; }
+.pause-body::-webkit-scrollbar-thumb { background: rgba(230, 201, 143, 0.22); border-radius: 6px; }
+.pause-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; align-items: start; }
 .pause-col { min-width: 0; }
-.pause-cols .field:first-child { margin-top: 0 !important; }
-.pause-title { font-family: var(--serif); font-size: 38px; margin: 0; }
-.pause-sub { color: rgba(244, 236, 216, 0.45); font-size: 11.5px; line-height: 1.7; margin: 6px 0 14px; }
+.pause-wrap .field { margin-top: 18px; }
+.pause-wrap .pause-col > .field:first-child { margin-top: 0 !important; }
+.pause-wrap .train-row { padding: 7px 0; }
+.pause-wrap .pause-actions { margin-top: 12px; }
+.pause-card {
+  padding: 14px 16px; background: rgba(8, 24, 19, 0.45);
+  border: 1px solid rgba(244, 236, 216, 0.1); border-left: 2px solid rgba(230, 201, 143, 0.55);
+}
+.pause-card .field-label { margin-bottom: 8px; }
+.pause-lead { margin: 0; font-family: var(--serif); font-size: 17px; line-height: 1.6; color: var(--cream); }
+.pause-lead b { color: var(--gold-bright); font-weight: 400; }
+.pause-glance { margin-top: 14px; }
+.pause-fusion { margin: 12px 0 0; font-size: 11px; color: rgba(244, 236, 216, 0.55); }
+.pause-fusion b { color: var(--gold-bright); font-weight: 400; }
+.cust-note.pause-hint { max-width: none; margin: 18px 0 0; font-size: 11px; }
+.pause-details { margin-top: 20px; border: 1px solid rgba(244, 236, 216, 0.1); background: rgba(8, 24, 19, 0.35); }
+.pause-details summary {
+  list-style: none; cursor: pointer; padding: 11px 14px;
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 9.5px; letter-spacing: 0.26em; text-transform: uppercase; color: rgba(244, 236, 216, 0.66);
+}
+.pause-details summary::-webkit-details-marker { display: none; }
+.pause-details summary::after { content: "+"; color: var(--gold); font-size: 14px; letter-spacing: 0; }
+.pause-details[open] summary::after { content: "−"; }
+.pause-details summary:hover { color: var(--gold-bright); }
+.pause-details .controls { padding: 2px 14px 14px; margin-top: 0; grid-template-columns: 1fr; gap: 7px 16px; }
+.pause-foot {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex: 0 0 auto;
+  margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--gold-line-soft);
+}
+.pause-foot .btn.primary { min-width: 150px; }
+.pause-foot [data-act="saveGame"] { min-width: 116px; }
+.pause-panel .btn.flash { border-color: rgba(159, 232, 182, 0.7); color: #d9f7de; }
+.pause-panel .btn.flash.warn { border-color: rgba(255, 154, 85, 0.8); color: #ffd0b4; }
+.pause-wallet {
+  order: 2; font-size: 8.5px; font-weight: 400; letter-spacing: 0.1em;
+  text-transform: none; color: var(--gold); white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .pause-panel { padding: 20px 16px 16px; }
+  .pause-tab { padding: 9px 10px 11px; letter-spacing: 0.16em; }
+  .pause-foot { gap: 8px; }
+  .pause-foot .btn.primary { min-width: 130px; }
+  .pause-foot .btn.small { padding: 9px 12px; }
+  .pause-foot [data-act="saveGame"] { min-width: 111px; }
+}
 .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 22px; margin: 16px 0 0; }
 .control { display: flex; align-items: center; gap: 10px; font-size: 11px; color: rgba(244, 236, 216, 0.55); }
 .control kbd {
@@ -1081,8 +1141,9 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
   .customize-panel { width: 100%; max-width: 520px; background: linear-gradient(96deg, rgba(3,12,9,.97) 60%, rgba(3,12,9,.8)); }
   .stage-hint, .stage-caption { display: none; }
   .map-body { grid-template-columns: 1fr; }
-  .pause-cols { grid-template-columns: 1fr; gap: 0; }
+  .pause-grid { grid-template-columns: 1fr; gap: 0; }
   .pause-col + .pause-col { margin-top: 4px; }
+  .pause-panel { padding: 22px 20px 18px; }
   .quest { top: 88px; max-width: 80vw; }
   .vitals { left: 18px; top: 16px; }
   .hud-tools { right: 16px; top: 16px; }
@@ -1243,17 +1304,7 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
   .wardrobe-grid { grid-template-columns: 1fr; }
 }
 
-/* ---------------- difficulty readout & pause glance ---------------- */
-.diff-readout {
-  margin-top: 9px; padding: 9px 11px; display: flex; flex-direction: column; gap: 6px;
-  background: rgba(8, 24, 19, 0.42); border: 1px solid rgba(244, 236, 216, 0.09);
-}
-.drow { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid rgba(244, 236, 216, 0.07); }
-.drow:last-child { padding-bottom: 0; border-bottom: 0; }
-.drow span { font-size: 8px; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(230, 201, 143, 0.72); }
-.drow b { font-weight: 400; font-size: 10.5px; line-height: 1.5; color: rgba(244, 236, 216, 0.72); }
-.drow.total { margin-top: 2px; padding-top: 6px; border-top: 1px solid rgba(230, 201, 143, 0.2); border-bottom: 0; }
-.drow.total b { color: var(--gold-bright); }
+/* ---------------- pause glance ---------------- */
 .pstat-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
 .pstat { padding: 8px 10px; background: rgba(8, 24, 19, 0.42); border: 1px solid rgba(244, 236, 216, 0.09); }
 .pstat span { display: block; font-size: 8px; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(244, 236, 216, 0.45); }

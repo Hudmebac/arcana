@@ -71,6 +71,8 @@ export class UI {
     this.currentScreen = null;
     this.lookDraft = null;
     this.codexTab = "elements";
+    this.pauseTab = "main";
+    this.pauseReturn = null;
     this.difficulty = "balanced";
     this.mapBuilt = false;
     this.dialogue = null;
@@ -975,6 +977,14 @@ export class UI {
 
   /* ---------------- journeys ---------------- */
   openJournal(state) {
+    // Coming back from Journeys should land on the same spot and button.
+    if (this.currentScreen === "pause") {
+      const pause = this.root.querySelector('.screen[data-screen="pause"]');
+      this.pauseReturn = {
+        scrollTop: pause?.querySelector(".pause-body")?.scrollTop || 0,
+        focus: { act: "journeys" },
+      };
+    }
     this.savedState = state;
     this.root.querySelectorAll('.screen[data-screen="journal"]').forEach((n) => n.remove());
     const el = document.createElement("section");
@@ -1318,20 +1328,59 @@ export class UI {
   }
 
   /* ---------------- pause ---------------- */
-  openPause(state) {
+  // Short feedback shown in place on a button, so it stays inside the panel.
+  flashButton(btn, label, { warn = false, hold = 2600 } = {}) {
+    if (typeof btn === "string") btn = this.root.querySelector(btn);
+    if (!btn || btn.disabled) return false;
+    const original = btn._flashLabel || btn.textContent;
+    clearTimeout(btn._flashT);
+    btn._flashLabel = original;
+    btn.textContent = label;
+    btn.classList.add("flash");
+    btn.classList.toggle("warn", !!warn);
+    btn._flashT = setTimeout(() => {
+      if (btn.isConnected) {
+        btn.textContent = original;
+        btn.classList.remove("flash", "warn");
+      }
+      btn._flashLabel = null;
+      btn._flashT = null;
+    }, hold);
+    return true;
+  }
+
+  // A refused Loadout action answers on the button that was pressed, rather
+  // than hiding a toast behind the pause screen.
+  flashPauseAction(selector, label) {
+    if (this.currentScreen !== "pause") return false;
+    return this.flashButton(`.pause-body ${selector}`, label, { warn: true, hold: 2400 });
+  }
+
+  markSaved(label = "Saved", warn = false) {
+    return this.flashButton('.pause-foot [data-act="saveGame"]', label, { warn, hold: 3000 });
+  }
+
+  openPause(state, resetScroll = false) {
     // A setting change rebuilds this screen. Remember the control that had
     // focus, so a keyboard user stays on it instead of jumping to Close.
+    const tab = this.pauseTab || "main";
     const old = this.root.querySelector('.screen[data-screen="pause"]');
     const active = document.activeElement;
-    const keepFocus = old && active && active !== old && old.contains(active) ? { ...active.dataset } : null;
+    const pending = this.pauseReturn || null;
+    this.pauseReturn = null;
+    let keepFocus = old && active && active !== old && old.contains(active) ? { ...active.dataset } : null;
+    if (!keepFocus && pending) keepFocus = pending.focus;
+    const oldScroll = pending ? pending.scrollTop : old ? old.querySelector(".pause-body")?.scrollTop || 0 : 0;
     this.root.querySelectorAll('.screen[data-screen="pause"]').forEach((n) => n.remove());
     const el = document.createElement("section");
-    el.className = "screen dim";
+    // Rebuilding after a click should not replay the opening fade: the panel
+    // would flash transparent on every setting change.
+    el.className = old ? "screen dim no-fade" : "screen dim";
     el.dataset.screen = "pause";
     const loadout = state.loadout || ["fire", "storm"];
     const owned = state.elements || ["fire", "storm"];
     const rows = [0, 1].map((slot) => `
-      <div class="field" style="margin-top:14px">
+      <div class="field" style="margin-top:12px">
         <div class="field-label">Attunement ${slot === 0 ? "I" : "II"} · ${slot === 0 ? "Key 1" : "Key 2"}</div>
         <div class="chips" data-slot="${slot}">
           ${owned.map((id) => {
@@ -1345,43 +1394,43 @@ export class UI {
     const blessCost = (n) => 60 + n * 40;
     const fusion = fusionFor(loadout[0], loadout[1]);
     const ranks = state.ranks || {};
+    const wallet = Math.max(0, Math.floor(Number(state.crystals) || 0)).toLocaleString("en-US");
     const trialRegion = state.areaId || state.region || "forest";
     const trialOpen = !!(trialRegion && state.regions && state.regions[trialRegion]);
     const trialNow = (state.trials && state.trials[trialRegion]) || 1;
     const diffNow = DIFFICULTY.find((d) => d.id === (state.difficulty || "balanced")) || DIFFICULTY[1];
     const trialDef = TRIALS.find((t) => t.id === trialNow) || TRIALS[0];
-    const regionDef = REGIONS[trialRegion] || REGIONS.forest;
     const li = state.levelInfo || { level: state.level || 1, xp: state.xp || 0, next: null, toNext: 0, frac: 0 };
     const nu = state.nextUnlock || null;
-    const allContracts = state.contracts || [];
-    const tracked = state.trackedContract ? allContracts.find((c) => c.id === state.trackedContract) : null;
-    const trackedRegion = tracked ? REGIONS[tracked.region] : null;
-    const curJourney = JOURNEYS.find((j) => j.id === trialRegion);
-    const curJs = curJourney ? (state.journeys || {})[curJourney.id] : null;
-    const curStep = curJourney && curJs && !curJs.done ? curJourney.steps[Math.min(curJs.step, curJourney.steps.length - 1)] : null;
     const trialBlock = trialOpen ? `
-        <div class="field" style="margin-top:22px">
-          <div class="field-label">Land trial · ${escapeHtml(state.area || REGIONS[trialRegion].name)}</div>
-          <div class="chips" style="margin-top:8px">
-            ${TRIALS.map((t) => `<button class="chip ${t.id === trialNow ? "on" : ""}" data-act="trial" data-region="${trialRegion}" data-level="${t.id}" title="${escapeHtml(t.note)}">${t.name}</button>`).join("")}
-          </div>
-          <p class="cust-note" style="margin-top:8px">${escapeHtml(trialDef.note)} The story stays the same.</p>
-        </div>` : "";
+      <div class="field" style="margin-top:20px">
+        <div class="field-label">Land trial · ${escapeHtml(state.area || REGIONS[trialRegion].name)}</div>
+        <div class="chips" style="margin-top:8px">
+          ${TRIALS.map((t) => `<button class="chip ${t.id === trialNow ? "on" : ""}" data-act="trial" data-region="${trialRegion}" data-level="${t.id}" title="${escapeHtml(t.note)}">${t.name}</button>`).join("")}
+        </div>
+        <p class="cust-note" style="margin-top:8px">${escapeHtml(trialDef.note)} The story stays the same.</p>
+      </div>` : "";
     const ownedSigils = [...new Set(state.sigils || [])];
     const sigilSlots = state.sigilSlots || [null, null];
-    const sigilRows = [0, 1].map((slot) => `
-      <div class="field" style="margin-top:12px">
-        <div class="field-label">Sigil ${slot === 0 ? "I" : "II"}</div>
-        <div class="chips" data-sigil-slot="${slot}">
-          ${ownedSigils.length
-            ? ownedSigils.map((id) => {
-              const s = SIGILS[id];
-              const on = sigilSlots[slot] === id;
-              return `<button class="chip ${on ? "on" : ""}" data-sigil="${id}" data-slot="${slot}" title="${s.note}" style="${on ? `border-color:${s.color};color:${s.color}` : ""}">${s.name}</button>`;
-            }).join("")
-            : `<span class="cust-note">No sigils yet. The journeys in the outer regions leave them behind.</span>`}
-        </div>
-      </div>`).join("");
+    const sigilRows = ownedSigils.length
+      ? `<div class="field" style="margin-top:0">
+          <div class="field-label">Sigils · two at a time</div>
+          ${[0, 1].map((slot) => `
+            <div class="field" style="margin-top:10px">
+              <div class="field-label">Sigil ${slot === 0 ? "I" : "II"}</div>
+              <div class="chips" data-sigil-slot="${slot}">
+                ${ownedSigils.map((id) => {
+                  const s = SIGILS[id];
+                  const on = sigilSlots[slot] === id;
+                  return `<button class="chip ${on ? "on" : ""}" data-sigil="${id}" data-slot="${slot}" title="${s.note}" style="${on ? `border-color:${s.color};color:${s.color}` : ""}">${s.name}</button>`;
+                }).join("")}
+              </div>
+            </div>`).join("")}
+        </div>`
+      : `<div class="field" style="margin-top:0">
+          <div class="field-label">Sigils · two at a time</div>
+          <p class="cust-note">No sigils yet. The journeys in the outer regions leave them behind.</p>
+        </div>`;
     const trainRows = owned.map((id) => {
       const e = ELEMENTS[id];
       const rank = ranks[id] || 1;
@@ -1395,138 +1444,163 @@ export class UI {
         <button class="btn small ${poor ? "ghost" : ""}" data-act="trainSpell" data-element="${id}" ${maxed ? "disabled" : ""}>${maxed ? "—" : "Train"}</button>
       </div>`;
     }).join("");
+    const overview = `
+      <div class="pause-card">
+        <div class="field-label">The road ahead</div>
+        <p class="pause-lead"><b>${escapeHtml(state.lead?.land || REGION.name)}</b> · ${escapeHtml(state.lead?.text || "Look around and see what the forest asks.")}</p>
+      </div>
+      <div class="pstat-row pause-glance">
+        <div class="pstat"><span>Level ${state.level || 1}</span><b>${li.next ? `${Math.floor(li.xp || 0)} / ${li.next} XP` : `${Math.floor(li.xp || 0)} XP`}</b><em>${li.next ? `${Math.ceil(li.toNext || 0)} XP to level ${(state.level || 1) + 1}` : "Highest level"}</em></div>
+        <div class="pstat"><span>Next road</span><b>${nu ? escapeHtml(nu.name) : "All open"}</b><em>${nu ? (nu.ready ? "Ward ready to open" : `Level ${nu.reqLevel} · ${nu.gap} to go`) : "Every ward is open"}</em></div>
+      </div>
+      <div class="goal-bar pbar"><i style="width:${((li.frac || 0) * 100).toFixed(0)}%"></i></div>
+      <p class="cust-note pause-hint">Your progress saves on its own. Open <b>Loadout</b> to change spells and sigils, or <b>Settings</b> for difficulty, sound and comfort.</p>
+    `;
+    const loadoutTab = `
+      <div class="pause-grid">
+        <div class="pause-col">
+          <div class="field" style="margin-top:0">
+            <div class="field-label">Attunements</div>
+            ${rows}
+            <p class="pause-fusion">Fusion ready: <b>${fusion ? fusion.name : "none"}</b>${fusion ? ` · ${fusion.cost} mana` : ""}</p>
+          </div>
+          <div class="field" style="margin-top:20px">
+            <div class="field-label">Attunement training<b class="pause-wallet">${wallet} crystals</b></div>
+            <div class="train-list">${trainRows}</div>
+            <p class="cust-note" style="margin-top:10px">Armour in the Emberfall and the Caverns shrugs off untrained spells.</p>
+          </div>
+        </div>
+        <div class="pause-col">
+          ${sigilRows}
+          <div class="field" style="margin-top:20px">
+            <div class="field-label">Shrine blessings<b class="pause-wallet">${wallet} crystals</b></div>
+            <p class="cust-note" style="margin-top:8px">${state.atShrine ? "The shrine is listening. Each offering is a small, permanent gift." : "Stand beside a shrine in the glade to make an offering."}</p>
+            <div class="pause-actions" style="margin-top:10px">
+              <button class="btn small ${state.atShrine ? "" : "ghost"}" data-act="bless" data-kind="hp" ${(bless.hp || 0) >= 5 ? "disabled" : ""}>${(bless.hp || 0) >= 5 ? "Health at its fullest" : `+8 health · ${blessCost(bless.hp || 0)} crystals`}</button>
+              <button class="btn small ${state.atShrine ? "" : "ghost"}" data-act="bless" data-kind="mana" ${(bless.mana || 0) >= 5 ? "disabled" : ""}>${(bless.mana || 0) >= 5 ? "Mana at its fullest" : `+8 mana · ${blessCost(bless.mana || 0)} crystals`}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    const controls = `
+      <div class="control"><kbd>WASD</kbd> Walk</div>
+      <div class="control"><kbd>Shift</kbd> Sprint</div>
+      <div class="control"><kbd>T</kbd> Keep sprint on / off</div>
+      <div class="control"><kbd>Space</kbd> Dodge</div>
+      <div class="control"><kbd>Q</kbd> Recentre the view</div>
+      <div class="control"><kbd>LMB</kbd> Look around</div>
+      <div class="control"><kbd>RMB</kbd> Turn the mage</div>
+      <div class="control"><kbd>LMB</kbd> + <kbd>RMB</kbd> Walk where you look</div>
+      <div class="control"><kbd>1</kbd> Cast ${ELEMENTS[loadout[0]].name}</div>
+      <div class="control"><kbd>2</kbd> Cast ${ELEMENTS[loadout[1]].name}</div>
+      <div class="control"><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd> Quick potions</div>
+      <div class="control"><kbd>F</kbd> Fusion</div>
+      <div class="control"><kbd>Click foe</kbd> Lock target (LMB / RMB)</div>
+      <div class="control"><kbd>Tab</kbd> Lock on / next target</div>
+      <div class="control"><kbd>MMB</kbd> Lock / release target</div>
+      <div class="control"><kbd>E</kbd> Interact / cleanse</div>
+      <div class="control"><kbd>B</kbd> Bag &nbsp; <kbd>R</kbd> Quick heal</div>
+      <div class="control"><kbd>C</kbd> Codex &nbsp; <kbd>M</kbd> Map &nbsp; <kbd>J</kbd> Journeys</div>
+      <div class="control"><kbd>P</kbd> or <kbd>Esc</kbd> Pause / resume</div>
+    `;
+    const settingsTab = `
+      <div class="pause-grid">
+        <div class="pause-col">
+          <div class="field" style="margin-top:0">
+            <div class="field-label">Difficulty</div>
+            <div class="chips" id="pause-diff">
+              ${DIFFICULTY.map((d) => `<button class="chip ${d.id === (state.difficulty || "balanced") ? "on" : ""}" data-act="difficulty" data-id="${d.id}" title="${escapeHtml(d.note)}">${d.name}</button>`).join("")}
+            </div>
+            <p class="cust-note" style="margin-top:8px;max-width:none">${escapeHtml(diffNow.note)}</p>
+          </div>
+          ${trialBlock}
+          <div class="field" style="margin-top:20px">
+            <div class="field-label">Comfort</div>
+            <div class="chips" style="margin-top:8px">
+              ${[[0.6, "Slow look"], [1, "Normal look"], [1.6, "Quick look"]].map(([v, label]) => `<button class="chip ${Math.abs((state.comfort?.look ?? 1) - v) < 0.01 ? "on" : ""}" data-act="comfort" data-key="look" data-value="${v}">${label}</button>`).join("")}
+            </div>
+            <div class="chips" style="margin-top:8px">
+              <button class="chip ${state.comfort?.shake !== false ? "on" : ""}" data-act="comfort" data-key="shake" data-value="1">Screen shake on</button>
+              <button class="chip ${state.comfort?.shake === false ? "on" : ""}" data-act="comfort" data-key="shake" data-value="0">Screen shake off</button>
+              <button class="chip ${state.comfort?.soft ? "on" : ""}" data-act="comfort" data-key="soft" data-value="1">Soft graphics</button>
+              <button class="chip ${!state.comfort?.soft ? "on" : ""}" data-act="comfort" data-key="soft" data-value="0">Full glow</button>
+            </div>
+          </div>
+        </div>
+        <div class="pause-col">
+          <div class="field" style="margin-top:0">
+            <div class="field-label">Sound</div>
+            <div class="chips" style="margin-top:8px">
+              <button class="chip ${!state.muted ? "on" : ""}" data-act="toggleMute" data-mute="on">Sound on</button>
+              <button class="chip ${state.muted ? "on" : ""}" data-act="toggleMute" data-mute="off">Sound off</button>
+            </div>
+            <div class="volume-row">
+              <label for="vol-music">Music</label>
+              <input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round((state.music ?? 0.55) * 100)}" data-audio="music" aria-label="Music volume" />
+              <span class="volume-val">${Math.round((state.music ?? 0.55) * 100)}%</span>
+            </div>
+            <div class="volume-row">
+              <label for="vol-sfx">Effects</label>
+              <input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round((state.sfx ?? 1) * 100)}" data-audio="sfx" aria-label="Effects volume" />
+              <span class="volume-val">${Math.round((state.sfx ?? 1) * 100)}%</span>
+            </div>
+          </div>
+          <details class="pause-details">
+            <summary>Controls</summary>
+            <div class="controls">${controls}</div>
+          </details>
+        </div>
+      </div>
+    `;
+    const body = tab === "loadout" ? loadoutTab : tab === "settings" ? settingsTab : overview;
     el.innerHTML = `
       <div class="pause-wrap">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start">
-          <div>
-            <div class="kicker">A moment to breathe</div>
-            <h2 class="pause-title">Paused</h2>
+        <div class="pause-panel">
+          <div class="pause-head">
+            <div>
+              <div class="kicker">A moment to breathe</div>
+              <h2 class="pause-title">Paused</h2>
+              <p class="pause-sub">${state.area || REGION.name} · ${state.name || "Aster"}, ${state.origin || "Shrine-Born"}. Take your time. The forest is patient.</p>
+            </div>
+            <button class="close-x" data-act="resume" aria-label="Resume" data-autofocus>✕</button>
           </div>
-          <button class="close-x" data-act="resume" aria-label="Resume" data-autofocus>✕</button>
-        </div>
-        <p class="pause-sub">${state.area || REGION.name} · ${state.name || "Aster"}, ${state.origin || "Shrine-Born"}.<br>Take your time. The forest is patient.</p>
-
-        <div class="pause-cols">
-        <div class="pause-col">
-        <div class="field" style="margin-top:0">
-          <div class="field-label">The road ahead</div>
-          <p class="cust-note" style="margin-top:8px"><b style="color:var(--gold)">${escapeHtml(state.lead?.land || REGION.name)}</b> · ${escapeHtml(state.lead?.text || "Look around and see what the forest asks.")}</p>
-        </div>
-
-        <div class="field" style="margin-top:18px">
-          <div class="field-label">At a glance</div>
-          <div class="pstat-row">
-            <div class="pstat"><span>Level ${state.level || 1}</span><b>${li.next ? `${Math.floor(li.xp || 0)} / ${li.next} XP` : `${Math.floor(li.xp || 0)} XP`}</b><em>${li.next ? `${Math.ceil(li.toNext || 0)} XP to level ${(state.level || 1) + 1}` : "Highest level"}</em></div>
-            <div class="pstat"><span>Next road</span><b>${nu ? escapeHtml(nu.name) : "All open"}</b><em>${nu ? (nu.ready ? "Ward ready to open" : `Level ${nu.reqLevel} · ${nu.gap} to go`) : "Every ward is open"}</em></div>
+          <nav class="pause-tabs" role="tablist" aria-label="Pause menu">
+            ${[["main", "Overview"], ["loadout", "Loadout"], ["settings", "Settings"]].map(([id, label]) => `<button id="pause-tab-${id}" class="pause-tab ${tab === id ? "on" : ""}" role="tab" aria-selected="${tab === id}" aria-controls="pause-panel" tabindex="${tab === id ? "0" : "-1"}" data-pause-tab="${id}">${label}</button>`).join("")}
+          </nav>
+          <div class="pause-body" id="pause-panel" role="tabpanel" aria-labelledby="pause-tab-${tab}">${body}</div>
+          <div class="pause-foot">
+            <button class="btn primary" data-act="resume">Resume</button>
+            <button class="btn small" data-act="saveGame">Save journey</button>
+            <button class="btn small" data-act="journeys">Journeys</button>
+            <button class="btn small ghost" data-act="quitToTitle" style="margin-left:auto">Return to title</button>
           </div>
-          <div class="goal-bar pbar"><i style="width:${((li.frac || 0) * 100).toFixed(0)}%"></i></div>
-          <p class="cust-note" style="margin-top:10px">${curJourney && curStep && state.regions?.[curJourney.id] ? `Journey · <b style="color:var(--gold)">${escapeHtml(curJourney.name)}</b>: ${escapeHtml(curStep.label)}${curStep.goal.type === "bounty" ? "" : ` · ${Math.min(curJs.count, curStep.goal.count)} / ${curStep.goal.count}`}` : "Journey · no open step in this land."}<br>${tracked ? `Contract · <b style="color:var(--gold)">${escapeHtml(tracked.label)}</b> (${escapeHtml(trackedRegion.name)}) · ${tracked.done ? "ready to claim in Journeys (J)" : `${Math.min(tracked.count, tracked.goal.count)} / ${tracked.goal.count}`}` : "Contract · none tracked. Pick one in Journeys (J)."}</p>
-        </div>
-
-        <div class="field" style="margin-top:22px">
-          <div class="field-label">How the forest fights</div>
-          <div class="chips" id="pause-diff">
-            ${DIFFICULTY.map((d) => `<button class="chip ${d.id === (state.difficulty || "balanced") ? "on" : ""}" data-act="difficulty" data-id="${d.id}" title="${escapeHtml(d.note)}">${d.name}</button>`).join("")}
-          </div>
-          <p class="cust-note" style="margin-top:8px">${escapeHtml(diffNow.note)}</p>
-          <div class="diff-readout">
-            <div class="drow"><span>Difficulty · ${diffNow.name}</span><b>You take ×${diffNow.dmg} damage · foes carry ×${diffNow.hp} health</b></div>
-            <div class="drow"><span>Land · ${escapeHtml(state.area || REGION.name)}</span><b>Foes ×${regionDef.hp} health · hit ×${regionDef.dmg} · yield ×${regionDef.xp} XP</b></div>
-            <div class="drow"><span>Land trial</span><b>${trialRegion === "forest" ? "None in the forest — the wood keeps its own pace" : `${trialDef.name} — foes ×${trialDef.hp} health · ×${trialDef.dmg} damage · drops ×${trialDef.loot} · XP ×${trialDef.xp}`}</b></div>
-            <div class="drow total"><span>Together here</span><b>Foe health ×${(regionDef.hp * diffNow.hp * trialDef.hp).toFixed(2)} · damage taken ×${(regionDef.dmg * diffNow.dmg * trialDef.dmg).toFixed(2)} · drops ×${trialDef.loot} · XP ×${(regionDef.xp * trialDef.xp).toFixed(2)}</b></div>
-          </div>
-        </div>
-        ${trialBlock}
-
-        <div class="field-label" style="margin-top:22px">Controls</div>
-        <div class="controls">
-          <div class="control"><kbd>WASD</kbd> Walk</div>
-          <div class="control"><kbd>Shift</kbd> Sprint</div>
-          <div class="control"><kbd>T</kbd> Keep sprint on / off</div>
-          <div class="control"><kbd>Space</kbd> Dodge</div>
-          <div class="control"><kbd>Q</kbd> Recentre the view</div>
-          <div class="control"><kbd>LMB</kbd> Look around</div>
-          <div class="control"><kbd>RMB</kbd> Turn the mage</div>
-          <div class="control"><kbd>LMB</kbd> + <kbd>RMB</kbd> Walk where you look</div>
-          <div class="control"><kbd>1</kbd> Cast ${ELEMENTS[loadout[0]].name}</div>
-          <div class="control"><kbd>2</kbd> Cast ${ELEMENTS[loadout[1]].name}</div>
-          <div class="control"><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd> Quick potions</div>
-          <div class="control"><kbd>F</kbd> Fusion</div>
-          <div class="control"><kbd>Click foe</kbd> Lock target (LMB / RMB)</div>
-          <div class="control"><kbd>Tab</kbd> Lock on / next target</div>
-          <div class="control"><kbd>MMB</kbd> Lock / release target</div>
-          <div class="control"><kbd>E</kbd> Interact / cleanse</div>
-          <div class="control"><kbd>B</kbd> Bag &nbsp; <kbd>R</kbd> Quick heal</div>
-          <div class="control"><kbd>C</kbd> Codex &nbsp; <kbd>M</kbd> Map &nbsp; <kbd>J</kbd> Journeys</div>
-          <div class="control"><kbd>P</kbd> or <kbd>Esc</kbd> Pause / resume</div>
-        </div>
-
-        <div class="field" style="margin-top:22px">
-          <div class="field-label">Comfort</div>
-          <div class="chips" style="margin-top:8px">
-            ${[[0.6, "Slow look"], [1, "Normal look"], [1.6, "Quick look"]].map(([v, label]) => `<button class="chip ${Math.abs((state.comfort?.look ?? 1) - v) < 0.01 ? "on" : ""}" data-act="comfort" data-key="look" data-value="${v}">${label}</button>`).join("")}
-          </div>
-          <div class="chips" style="margin-top:8px">
-            <button class="chip ${state.comfort?.shake !== false ? "on" : ""}" data-act="comfort" data-key="shake" data-value="1">Screen shake on</button>
-            <button class="chip ${state.comfort?.shake === false ? "on" : ""}" data-act="comfort" data-key="shake" data-value="0">Screen shake off</button>
-            <button class="chip ${state.comfort?.soft ? "on" : ""}" data-act="comfort" data-key="soft" data-value="1">Soft graphics</button>
-            <button class="chip ${!state.comfort?.soft ? "on" : ""}" data-act="comfort" data-key="soft" data-value="0">Full glow</button>
-          </div>
-        </div>
-
-        </div>
-        <div class="pause-col">
-        <div class="field" style="margin-top:0">
-          <div class="field-label">Sound</div>
-          <div class="chips" style="margin-top:8px">
-            <button class="chip ${!state.muted ? "on" : ""}" data-act="toggleMute">Sound on</button>
-            <button class="chip ${state.muted ? "on" : ""}" data-act="toggleMute">Sound off</button>
-          </div>
-          <div class="volume-row">
-            <label for="vol-music">Music</label>
-            <input id="vol-music" type="range" min="0" max="100" step="5" value="${Math.round((state.music ?? 0.55) * 100)}" data-audio="music" aria-label="Music volume" />
-            <span class="volume-val">${Math.round((state.music ?? 0.55) * 100)}%</span>
-          </div>
-          <div class="volume-row">
-            <label for="vol-sfx">Effects</label>
-            <input id="vol-sfx" type="range" min="0" max="100" step="5" value="${Math.round((state.sfx ?? 1) * 100)}" data-audio="sfx" aria-label="Effects volume" />
-            <span class="volume-val">${Math.round((state.sfx ?? 1) * 100)}%</span>
-          </div>
-        </div>
-        <div class="field-label">Loadout</div>
-        ${rows}
-        <div class="field-label" style="margin-top:22px">Attunement training</div>
-        <div class="train-list">${trainRows}</div>
-        <div class="cust-note" style="margin-top:10px">Armour in the Emberfall and the Caverns shrugs off untrained spells.</div>
-        <div class="field-label" style="margin-top:22px">Sigils · two at a time</div>
-        ${sigilRows}
-        ${ownedSigils.length
-          ? ""
-          : `<div class="cust-note" style="margin-top:10px">Sigils are earned on the roads of Gloomroot, Emberfall, the Caverns and the deep lands beyond.</div>`}
-        <div class="cust-note" style="margin-top:14px">Fusion ready: <span style="color:var(--gold)">${fusion ? fusion.name : "none"}</span> ${fusion ? `· ${fusion.cost} mana` : ""}</div>
-
-        <div class="field" style="margin-top:22px">
-          <div class="field-label">Shrine blessings</div>
-          <p class="cust-note" style="margin-top:8px">${state.atShrine ? "The shrine is listening. Each offering is a small, permanent gift." : "Stand beside a shrine in the glade to make an offering."}</p>
-          <div class="pause-actions" style="margin-top:10px">
-            <button class="btn small ${state.atShrine ? "" : "ghost"}" data-act="bless" data-kind="hp" ${(bless.hp || 0) >= 5 ? "disabled" : ""}>${(bless.hp || 0) >= 5 ? "Health at its fullest" : `+8 health · ${blessCost(bless.hp || 0)} crystals`}</button>
-            <button class="btn small ${state.atShrine ? "" : "ghost"}" data-act="bless" data-kind="mana" ${(bless.mana || 0) >= 5 ? "disabled" : ""}>${(bless.mana || 0) >= 5 ? "Mana at its fullest" : `+8 mana · ${blessCost(bless.mana || 0)} crystals`}</button>
-          </div>
-        </div>
-        </div>
-        </div>
-
-        <div class="pause-actions" style="margin-top:30px">
-          <button class="btn primary" data-act="resume">Resume</button>
-          <button class="btn small" data-act="journeys">Journeys</button>
-          <button class="btn small" data-act="saveGame">Save journey</button>
-          <button class="btn small ghost" data-act="quitToTitle" style="margin-left:auto">Return to title</button>
         </div>
       </div>
     `;
     this.root.appendChild(el);
     this.showScreen("pause", keepFocus);
+    const bodyEl = el.querySelector(".pause-body");
+    if (bodyEl && !resetScroll) bodyEl.scrollTop = oldScroll;
+    // The button that reaches the top rank becomes disabled, so it cannot
+    // hold focus. Move to the next spell still able to train, or the tab.
+    if (keepFocus?.act === "trainSpell" && (!document.activeElement || document.activeElement === document.body)) {
+      const train = [...el.querySelectorAll('[data-act="trainSpell"]')];
+      const at = train.findIndex((b) => b.dataset.element === keepFocus.element);
+      const next = train.slice(at + 1).find((b) => !b.disabled)
+        || train.find((b) => !b.disabled)
+        || el.querySelector('.pause-tab[data-pause-tab="loadout"]');
+      if (next) next.focus();
+    }
     el.addEventListener("click", (e) => {
+      const tabBtn = e.target.closest("[data-pause-tab]");
+      if (tabBtn) {
+        this.pauseTab = tabBtn.dataset.pauseTab;
+        this.openPause(state, true);
+        const next = this.root.querySelector(`.pause-tab[data-pause-tab="${this.pauseTab}"]`);
+        if (next) next.focus({ preventScroll: true });
+        return;
+      }
       const sigil = e.target.closest("[data-sigil]");
       if (sigil) {
         this.emit("sigilChange", { slot: sigil.dataset.slot, sigil: sigil.dataset.sigil });
@@ -1541,6 +1615,24 @@ export class UI {
       next[slot] = id;
       this.emit("loadoutChange", next);
       this.openPause({ ...state, loadout: next });
+    });
+    el.addEventListener("keydown", (e) => {
+      const tabBtn = e.target.closest?.("[data-pause-tab]");
+      if (!tabBtn) return;
+      const ids = ["main", "loadout", "settings"];
+      const at = ids.indexOf(tabBtn.dataset.pauseTab);
+      let nextAt = null;
+      if (e.key === "ArrowRight") nextAt = (at + 1) % ids.length;
+      else if (e.key === "ArrowLeft") nextAt = (at + ids.length - 1) % ids.length;
+      else if (e.key === "Home") nextAt = 0;
+      else if (e.key === "End") nextAt = ids.length - 1;
+      if (nextAt === null) return;
+      e.preventDefault();
+      if (ids[nextAt] === this.pauseTab) return;
+      this.pauseTab = ids[nextAt];
+      this.openPause(state, true);
+      const next = this.root.querySelector(`.pause-tab[data-pause-tab="${this.pauseTab}"]`);
+      if (next) next.focus({ preventScroll: true });
     });
   }
 

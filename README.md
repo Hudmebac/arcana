@@ -155,7 +155,7 @@ Terragorn, Guardian of Earth, fights you from inside a bad dream. You break the 
 - A spirit wolf companion that fights beside you and cannot fall.
 - A codex and a map that fill in as you explore.
 - Fast travel: open the map, then jump to the ward or the trader of any region you have opened.
-- The pause menu is two columns: the road and the controls on the left, the loadout, training, sigils, comfort and blessings on the right.
+- The pause menu has three tabs: **Overview** (the road ahead and your level), **Loadout** (attunements, training, sigils and blessings) and **Settings** (difficulty, land trial, sound, comfort and a fold-out controls list).
 - The save keeps your last spot, so **Continue** puts you back there, not at the shrine. It saves quietly while you walk, so closing the tab keeps your place.
 - A second copy of the save is kept. If the main copy cannot be read, the game restores it from the copy. **New Journey** asks before it replaces an old save, and the game warns you if the browser blocks saving.
 - Menus work from the keyboard: `Tab` moves through the controls, `Enter` or `Space` presses one, pause settings keep focus on the control you used, and `P` or `Esc` resumes from pause.
@@ -167,7 +167,7 @@ Terragorn, Guardian of Earth, fights you from inside a bad dream. You break the 
 - Ten sigils with two slots, and a riposte reward for a well-timed dodge.
 - Three difficulties, chosen when you make a mage and changeable in the pause menu: Story, Balanced and Brave.
 - A road ahead: the pause screen and the map name the next thing to do and the land it waits in.
-- Comfort settings in the pause menu: look speed, screen shake on or off, and soft graphics for slower laptops. If frames dip below 60 fps, the game turns off edge smoothing and sun shadows first, then lowers the render scale to a floor of 80%, and turns off bloom last.
+- Comfort settings in the pause menu's Settings tab: look speed, screen shake on or off, and soft graphics for slower laptops. If frames dip below 60 fps, the game turns off edge smoothing and sun shadows first, then lowers the render scale to a floor of 80%, and turns off bloom last.
 - Saves in `localStorage` under the key `guardians-of-arcana-v2`.
 - Procedural music and sound effects. No audio files.
 

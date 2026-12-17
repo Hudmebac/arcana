@@ -479,17 +479,22 @@ export class Game {
   // lands in the save's base numbers, so gear maths stays correct.
   bless(kind) {
     if (kind !== "hp" && kind !== "mana") return;
+    const blessSel = `[data-act="bless"][data-kind="${kind}"]`;
     if (!this.nearShrine()) {
-      this.ui.toast("Stand beside a shrine to make an offering.", "warn");
+      if (!this.ui.flashPauseAction(blessSel, "Stand at shrine")) this.ui.toast("Stand beside a shrine to make an offering.", "warn");
       this.audio.deny();
       return;
     }
     const b = this.state.blessings || (this.state.blessings = { hp: 0, mana: 0 });
     const taken = b[kind] || 0;
-    if (taken >= 5) { this.ui.toast("That blessing is as full as it goes.", "warn"); this.audio.deny(); return; }
+    if (taken >= 5) {
+      if (!this.ui.flashPauseAction(blessSel, "Already full")) this.ui.toast("That blessing is as full as it goes.", "warn");
+      this.audio.deny();
+      return;
+    }
     const cost = blessingCost(taken);
     if (this.state.crystals < cost) {
-      this.ui.toast(`An offering costs <b>${cost} crystals</b>.`, "warn");
+      if (!this.ui.flashPauseAction(blessSel, `Need ${cost} crystals`)) this.ui.toast(`An offering costs <b>${cost} crystals</b>.`, "warn");
       this.audio.deny();
       return;
     }
@@ -955,7 +960,9 @@ export class Game {
     this.ui.on("resume", () => this.resume());
     this.ui.on("screenClose", () => this.closeOverlay());
     this.ui.on("saveGame", () => {
-      if (this.save(true)) this.ui.toast("Journey saved.");
+      const ok = this.save(true);
+      if (this.ui.currentScreen === "pause") this.ui.markSaved(ok ? "Saved" : "Save failed", !ok);
+      else if (ok) this.ui.toast("Journey saved.");
     });
     this.ui.on("difficulty", ({ id }) => {
       if (this.mode === "customize") this.difficultyDraft = id;
@@ -1502,6 +1509,12 @@ export class Game {
       case "KeyR":
         this.quickHeal();
         break;
+      case "Escape":
+        // Chrome keeps Esc for releasing mouse capture, so when capture is
+        // off this is the only way Esc can pause. pause() ignores a second
+        // call once the mode is already paused.
+        this.pause();
+        break;
       case "KeyP":
         this.pause();
         break;
@@ -1521,7 +1534,8 @@ export class Game {
     this.ui.showReticle(false);
     this.ui.setLockOn(null);
     if (document.pointerLockElement) document.exitPointerLock();
-    this.ui.openPause(this.uiState());
+    this.ui.pauseTab = "main";
+    this.ui.openPause(this.uiState(), true);
     this.save();
     this.audio.ui();
   }
@@ -5904,7 +5918,7 @@ export class Game {
     if (rank >= SPELL_RANKS.max) return;
     const cost = SPELL_RANKS.cost[rank] || 0;
     if (this.state.crystals < cost) {
-      this.ui.toast(`Training needs <b>${cost} crystals</b>.`, "warn");
+      if (!this.ui.flashPauseAction(`[data-act="trainSpell"][data-element="${id}"]`, `Need ${cost} crystals`)) this.ui.toast(`Training needs <b>${cost} crystals</b>.`, "warn");
       this.audio.deny();
       return;
     }
