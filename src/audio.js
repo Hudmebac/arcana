@@ -6,7 +6,6 @@ class AudioEngine {
     this.muted = false;
     this.musicVol = 0.55;
     this.sfxVol = 1;
-    this.amb = null;
     this.wind = null;
     this.ambientKey = null;
     this.last = {};
@@ -227,41 +226,19 @@ class AudioEngine {
     if (this.ambientKey === key) return;
     this.ambientKey = key;
     this.stopAmbience();
-    const roots = {
-      forest: 110,
-      caverns: 98,
-      stormpeak: 123,
-      wastes: 87,
-      highlands: 131,
-      shadow: 82,
-      village: 131,
+    // A soft wind bed, tuned per region. There is no low drone tone here:
+    // the music pad is the low bed, and a second low tone would beat against
+    // the pad chords and buzz.
+    const windCenters = {
+      forest: 420,
+      caverns: 320,
+      stormpeak: 620,
+      wastes: 270,
+      highlands: 520,
+      shadow: 240,
+      village: 480,
     };
-    // One soft sine per region. A single tone has no beat, so it cannot buzz.
-    const f = roots[key] || roots.forest;
-    const nodes = [];
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 600;
-    osc.type = 'sine';
-    osc.frequency.value = f;
-    gain.gain.value = 0.006;
-    const lfo = this.ctx.createOscillator();
-    const lfoGain = this.ctx.createGain();
-    lfo.frequency.value = 0.05;
-    lfoGain.gain.value = 0.003;
-    lfo.connect(lfoGain);
-    lfoGain.connect(gain.gain);
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.sfxBus || this.master);
-    osc.start();
-    lfo.start();
-    nodes.push({ osc, gain, lfo });
-    this.amb = nodes;
-
-    // A soft wind bed under the drone, so the forest never sounds empty.
+    const center = windCenters[key] || windCenters.forest;
     const windLen = this.ctx.sampleRate * 2;
     const windFade = Math.floor(this.ctx.sampleRate * 0.25);
     const windBuf = this.ctx.createBuffer(1, windLen, this.ctx.sampleRate);
@@ -279,7 +256,7 @@ class AudioEngine {
     wind.loop = true;
     const wf = this.ctx.createBiquadFilter();
     wf.type = 'bandpass';
-    wf.frequency.value = 420;
+    wf.frequency.value = center;
     wf.Q.value = 0.6;
     const wg = this.ctx.createGain();
     wg.gain.value = 0.018;
@@ -291,23 +268,13 @@ class AudioEngine {
   }
 
   stopAmbience() {
-    if (!this.amb || !this.ctx) return;
+    if (!this.wind || !this.ctx) return;
     const t = this.now();
-    this.amb.forEach(({ osc, gain, lfo }) => {
-      try {
-        gain.gain.setTargetAtTime(0, t, 0.4);
-        osc.stop(t + 1.6);
-        lfo.stop(t + 1.6);
-      } catch (e) { /* already stopped */ }
-    });
-    this.amb = null;
-    if (this.wind) {
-      try {
-        this.wind.wg.gain.setTargetAtTime(0, t, 0.4);
-        this.wind.wind.stop(t + 1.6);
-      } catch (e) { /* already stopped */ }
-      this.wind = null;
-    }
+    try {
+      this.wind.wg.gain.setTargetAtTime(0, t, 0.4);
+      this.wind.wind.stop(t + 1.6);
+    } catch (e) { /* already stopped */ }
+    this.wind = null;
   }
 }
 
