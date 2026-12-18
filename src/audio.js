@@ -28,16 +28,28 @@ class AudioEngine {
     // Effects and music have their own gain, so one can be turned down alone.
     this.sfxBus = this.ctx.createGain();
     this.sfxBus.gain.value = this.sfxVol;
-    this.sfxBus.connect(this.master);
+    // Cut rumble below 55 Hz so low sound effects do not rattle a speaker.
+    const sfxHigh = this.ctx.createBiquadFilter();
+    sfxHigh.type = "highpass";
+    sfxHigh.frequency.value = 55;
+    sfxHigh.Q.value = 0.5;
+    this.sfxBus.connect(sfxHigh);
+    sfxHigh.connect(this.master);
     this.musicBus = this.ctx.createGain();
     this.musicBus.gain.value = this.musicVol;
-    // A gentle low-pass keeps the music warm and removes any harsh edge.
-    const musicFilter = this.ctx.createBiquadFilter();
-    musicFilter.type = "lowpass";
-    musicFilter.frequency.value = 1100;
-    musicFilter.Q.value = 0.4;
-    this.musicBus.connect(musicFilter);
-    musicFilter.connect(this.master);
+    // Cut low frequencies so no bass note can hum or rattle a speaker, then
+    // soften the top so the music stays warm and never harsh.
+    const musicHigh = this.ctx.createBiquadFilter();
+    musicHigh.type = "highpass";
+    musicHigh.frequency.value = 220;
+    musicHigh.Q.value = 0.5;
+    const musicLow = this.ctx.createBiquadFilter();
+    musicLow.type = "lowpass";
+    musicLow.frequency.value = 2400;
+    musicLow.Q.value = 0.3;
+    this.musicBus.connect(musicHigh);
+    musicHigh.connect(musicLow);
+    musicLow.connect(this.master);
     return true;
   }
 
@@ -56,8 +68,9 @@ class AudioEngine {
     if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.sfxVol, this.ctx.currentTime, 0.08);
   }
 
-  /* A soft, slow music bed: a warm pad that changes chord every few seconds
-     with a sparse music-box line over it. All made from plain oscillators. */
+  /* A soft, slow music-box line made from plain sine oscillators. Every note
+     is in the middle register and fades out before the next one starts, so
+     there are no low tones, overlaps or buzz. */
   startMusic() {
     if (!this.ctx || this.musicTimer) return;
     this.musicStep = 0;
@@ -84,25 +97,14 @@ class AudioEngine {
   scheduleMusic() {
     if (!this.ctx || this.ctx.state !== "running" || this.muted || this.musicVol <= 0) return;
     const step = this.musicStep++;
-    // A minor chords that sit well with the low forest drone.
-    const chords = [
-      [110.0, 220.0],   // A
-      [130.81, 261.63], // C
-      [82.41, 164.81],  // E
-      [110.0, 220.0],   // A
-    ];
-    if (step % 16 === 0) {
-      // Octave-only pad notes: no close low intervals, so no beating or buzz.
-      const chord = chords[Math.floor(step / 16) % chords.length];
-      chord.forEach((f, i) => this.musicVoice(f, 7.6, 0.03 - i * 0.01));
-    }
-    // Rest on a few steps so the melody stays light and unhurried.
+    // Rest on several steps so the line stays light and unhurried.
     const inBar = step % 16;
-    if (inBar === 4 || inBar === 12 || inBar === 15) return;
-    // A minor pentatonic in a gentle register. Short notes do not overlap.
-    const melody = [440.0, 523.25, 587.33, 523.25, 440.0, 392.0, 440.0, 523.25, 659.25, 587.33, 523.25, 440.0, 392.0, 440.0, 329.63, 440.0];
+    if (inBar === 4 || inBar === 5 || inBar === 12 || inBar === 13 || inBar === 15) return;
+    // A minor pentatonic in a gentle middle register. Each note ends well
+    // before the next starts, so notes never overlap or beat together.
+    const melody = [440.0, 523.25, 587.33, 523.25, 440.0, 392.0, 440.0, 523.25, 659.25, 587.33, 523.25, 440.0, 392.0, 440.0, 523.25, 440.0];
     const f = melody[inBar];
-    this.musicVoice(f, 0.42, 0.045);
+    this.musicVoice(f, 0.34, 0.04);
   }
 
   now() { return this.ctx ? this.ctx.currentTime : 0; }
@@ -119,7 +121,8 @@ class AudioEngine {
     const t = this.now();
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = type;
+    // Sawtooth and square waves sound harsh and buzzy, so use a soft triangle.
+    osc.type = type === 'sawtooth' || type === 'square' ? 'triangle' : type;
     osc.frequency.setValueAtTime(freq, t);
     if (opts.to) osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.to), t + dur);
     gain.gain.setValueAtTime(0.0001, t);
@@ -198,15 +201,15 @@ class AudioEngine {
   }
   heartbeat(urgent = false) {
     if (!this.throttle('heart', 500)) return;
-    this.tone(urgent ? 58 : 64, 0.14, 'sine', 0.07, { to: 40 });
-    setTimeout(() => this.tone(urgent ? 52 : 58, 0.16, 'sine', 0.045, { to: 38 }), 150);
+    this.tone(urgent ? 74 : 82, 0.14, 'sine', 0.07, { to: 58 });
+    setTimeout(() => this.tone(urgent ? 68 : 74, 0.16, 'sine', 0.045, { to: 56 }), 150);
   }
   chirp() {
     const f = 1450 + Math.random() * 800;
     this.tone(f, 0.07, 'sine', 0.012, { to: f * 1.28 });
     setTimeout(() => this.tone(f * 0.92, 0.06, 'sine', 0.009, { to: f * 1.12 }), 110 + Math.random() * 80);
   }
-  boom() { this.noise(0.5, 0.16, 320, 'lowpass'); this.tone(70, 0.4, 'sine', 0.16, { to: 40 }); }
+  boom() { this.noise(0.5, 0.16, 320, 'lowpass'); this.tone(95, 0.4, 'sine', 0.16, { to: 60 }); }
   pickup() { this.tone(880, 0.09, 'triangle', 0.05, { to: 1320 }); }
   hurt() { this.tone(180, 0.18, 'sawtooth', 0.09, { to: 90, filter: 900 }); this.noise(0.12, 0.05, 700); }
   levelUp() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, 0.4, 'triangle', 0.07), i * 90)); }
