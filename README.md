@@ -155,7 +155,7 @@ Terragorn, Guardian of Earth, fights you from inside a bad dream. You break the 
 - A spirit wolf companion that fights beside you and cannot fall.
 - A codex and a map that fill in as you explore.
 - Fast travel: open the map, then jump to the ward or the trader of any region you have opened.
-- The pause menu has three tabs: **Overview** (the road ahead, active journey and tracked contract goals, and your level), **Loadout** (attunements, training, sigils and blessings) and **Settings** (difficulty, land trial, sound, comfort and a fold-out controls list).
+- The pause menu has three tabs: **Overview** (the road ahead, active journey and tracked contract goals, and your level), **Loadout** (a build summary of your numbers, attunements, training, sigils and blessings) and **Settings** (difficulty, land trial, sound, comfort and a fold-out controls list).
 - The save keeps your last spot, so **Continue** puts you back there, not at the shrine. It saves quietly while you walk, so closing the tab keeps your place.
 - A second copy of the save is kept. If the main copy cannot be read, the game restores it from the copy. **New Journey** asks before it replaces an old save, and the game warns you if the browser blocks saving.
 - Menus work from the keyboard: `Tab` moves through the controls, `Enter` or `Space` presses one, pause settings keep focus on the control you used, and `P` or `Esc` resumes from pause.

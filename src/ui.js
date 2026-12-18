@@ -1537,6 +1537,7 @@ export class UI {
       </div>`;
     }).join("");
     return `
+      ${this.buildStatsHtml(state)}
       <div class="pause-grid">
         <div class="pause-col">
           <div class="field" style="margin-top:0">
@@ -1563,6 +1564,50 @@ export class UI {
         </div>
       </div>
     `;
+  }
+
+  // The numbers gear, sigils, blessings and level add up to, using the same
+  // rules as the game so the pause screen never promises more than a hit deals.
+  buildStatsHtml(state) {
+    const totals = gearTotals(state.gear || {});
+    const slots = Array.isArray(state.sigilSlots) ? state.sigilSlots : [];
+    const has = (id) => slots.includes(id);
+    const level = state.level || 1;
+    const powerParts = [];
+    if (level > 1) powerParts.push(`Level +${(level - 1) * 10}%`);
+    if (totals.power > 0) powerParts.push(`Gear +${Math.round(totals.power * 100)}%`);
+    if (has("keen")) powerParts.push("Keen +12%");
+    const powerMult = (1 + (level - 1) * 0.1) * (1 + totals.power) * (has("keen") ? 1.12 : 1);
+    const baseHp = Math.round(Number(state.maxHp) || 100);
+    const baseMana = Math.round(Number(state.maxMana) || 100);
+    const hp = baseHp + Math.round(totals.maxHp);
+    const mana = baseMana + Math.round(totals.maxMana);
+    const crit = Math.min(0.5, totals.crit || 0);
+    const gearResist = Math.min(0.65, totals.resist || 0);
+    const taken = 1 - (1 - gearResist) * (has("warded") ? 0.88 : 1);
+    const takenParts = [];
+    if (gearResist > 0) takenParts.push(`Gear −${Math.round(gearResist * 100)}%`);
+    if (has("warded")) takenParts.push("Warded −12%");
+    const spirit = Math.max(0, 10 + (level - 1) + (totals.spirit || 0) + (has("tide") ? 8 : 0));
+    const regen = 1.9 + spirit * 0.1;
+    const spiritParts = [];
+    if (totals.spirit > 0) spiritParts.push(`Gear +${Math.round(totals.spirit)}`);
+    if (has("tide")) spiritParts.push("Tide +8");
+    const rows = [
+      ["Spell power", `×${powerMult.toFixed(2)}`, powerParts.length ? powerParts.join(" · ") : "No bonuses yet"],
+      ["Health", `${hp}`, totals.maxHp > 0 ? `Base ${baseHp} · Gear +${Math.round(totals.maxHp)}` : `Base ${baseHp} · no gear`],
+      ["Mana", `${mana}`, totals.maxMana > 0 ? `Base ${baseMana} · Gear +${Math.round(totals.maxMana)}` : `Base ${baseMana} · no gear`],
+      ["Critical chance", `${(crit * 100).toFixed(1).replace(/\.0$/, "")}%`, crit > 0 ? "From gear · crits deal ×1.5" : "No gear crit yet"],
+      ["Damage taken", taken > 0 ? `−${Math.round(taken * 100)}%` : "0%", takenParts.length ? takenParts.join(" · ") : "No protection yet"],
+      ["Mana recovery", `${regen.toFixed(1)} /s`, spiritParts.length ? `Spirit ${spirit} · ${spiritParts.join(" · ")}` : `Spirit ${spirit} · no Spirit gear`],
+    ];
+    return `
+      <div class="build-stats">
+        <div class="field-label">Build summary</div>
+        <div class="build-grid">
+          ${rows.map(([label, value, note]) => `<div class="build-stat"><span>${label}</span><b>${value}</b><em>${note}</em></div>`).join("")}
+        </div>
+      </div>`;
   }
 
   pauseSettingsHtml(state, loadout) {
@@ -1924,7 +1969,7 @@ function mapRow(label, done, state) {
 }
 
 function gearTotals(gear) {
-  const t = { power: 0, maxHp: 0, maxMana: 0, resist: 0, crit: 0 };
+  const t = { power: 0, maxHp: 0, maxMana: 0, resist: 0, crit: 0, spirit: 0 };
   for (const s of GEAR_SLOTS) {
     const it = ITEMS[gear && gear[s.id]];
     if (!it || !it.mods) continue;

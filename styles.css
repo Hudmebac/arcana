@@ -1016,6 +1016,16 @@ h2.screen-title { font-family: var(--serif); font-size: clamp(32px, 4vw, 52px); 
 .pause-goal-text { margin-top: 3px; font-size: 12.5px; line-height: 1.45; color: rgba(244, 236, 216, 0.82); overflow-wrap: anywhere; }
 .pause-goal-text b { color: var(--cream); font-weight: 500; }
 .pause-goal-where { margin-left: 6px; font-size: 10.5px; color: rgba(244, 236, 216, 0.48); white-space: nowrap; }
+.build-stats { margin-bottom: 20px; }
+.build-stats .field-label { margin-bottom: 8px; }
+.build-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.build-stat {
+  min-width: 0; padding: 8px 10px; background: rgba(8, 24, 19, 0.42);
+  border: 1px solid rgba(244, 236, 216, 0.09);
+}
+.build-stat span { display: block; font-size: 8px; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(244, 236, 216, 0.45); }
+.build-stat b { display: block; margin-top: 2px; font-family: var(--serif); font-weight: 400; font-size: 16px; color: var(--gold-bright); }
+.build-stat em { display: block; margin-top: 2px; font-style: normal; font-size: 9px; line-height: 1.4; color: rgba(244, 236, 216, 0.52); overflow-wrap: anywhere; }
 .pause-fusion { margin: 12px 0 0; font-size: 11px; color: rgba(244, 236, 216, 0.55); }
 .pause-fusion b { color: var(--gold-bright); font-weight: 400; }
 .cust-note.pause-hint { max-width: none; margin: 18px 0 0; font-size: 11px; }
