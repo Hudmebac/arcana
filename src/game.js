@@ -11,7 +11,7 @@ import {
   OUTER_REGIONS, regionSealRadius, JOURNEYS, SIGILS, ITEMS, GEAR_SLOTS, BAG, SHOPS, CHESTS, CHEST_LOOT, itemSummary, healScale, rarityOf, enhanceCost,
   journeyReward, journeyBonus,
   DIFFICULTY, TRIALS, MATERIALS, NODE_KINDS, RECIPES, CONTRACTS, SUBBOSSES, ENEMY_DROPS, ENEMY_DAMAGE,
-  ENEMY_AGGRO_RANGE, ENEMY_LEASH_RANGE,
+  ENEMY_AGGRO_RANGE, ENEMY_LEASH_RANGE, KEY_ACTIONS, keyMap, keyLabel,
 } from "./data.js";
 import {
   createMage, createElder, createTerragorn, createEliteMark, glowTexture,
@@ -94,6 +94,8 @@ function freshState(look) {
     dropped: [],
     difficulty: "balanced",
     comfort: { look: 1, shake: true, soft: false },
+    // Key changes from the pause menu. Empty means the default keys.
+    keys: {},
     blessings: { hp: 0, mana: 0 },
     // The pouch counts gathered things; it takes no bag space.
     materials: {},
@@ -412,6 +414,59 @@ export class Game {
     return { look: 1, shake: true, soft: false, ...(this.state?.comfort || {}) };
   }
 
+  /* ---------------- key bindings ---------------- */
+  keyMap() { return keyMap(this.state?.keys || {}); }
+
+  boundKey(action) { return this.keyMap()[action] || ""; }
+
+  // The action bound to a key code. A changed key beats a default one, and the
+  // unbound sprint key accepts Shifts on both sides of the keyboard.
+  actionForCode(code, ignore = null) {
+    const custom = this.state?.keys || {};
+    for (const a of KEY_ACTIONS) {
+      if (a.id !== ignore && custom[a.id] === code) return a.id;
+    }
+    for (const a of KEY_ACTIONS) {
+      if (a.id !== ignore && !custom[a.id] && a.def === code) return a.id;
+    }
+    if (!custom.sprint && ignore !== "sprint" && (code === "ShiftLeft" || code === "ShiftRight")) return "sprint";
+    return null;
+  }
+
+  setKey(action, code) {
+    if (!this.state || !code) return;
+    if (!KEY_ACTIONS.some((a) => a.id === action) || !this.state) return;
+    // Esc always pauses and closes a menu, so it is never a key to bind.
+    if (code === "Escape") return;
+    if (!this.state.keys || typeof this.state.keys !== "object") this.state.keys = {};
+    const prev = this.boundKey(action);
+    const other = this.actionForCode(code, action);
+    // A key already in use swaps with the old key of this action.
+    if (other && other !== action) this.state.keys[other] = prev;
+    this.state.keys[action] = code;
+    // Drop overrides that match the default, to keep the save small.
+    for (const a of KEY_ACTIONS) {
+      if (this.state.keys[a.id] === a.def) delete this.state.keys[a.id];
+    }
+    this.keys.clear();
+    this.player.sprinting = false;
+    this.ui.applyKeys(this.keyMap());
+    this.save();
+    this.refreshPause();
+    this.audio.ui();
+  }
+
+  resetKeys() {
+    if (!this.state) return;
+    this.state.keys = {};
+    this.keys.clear();
+    this.player.sprinting = false;
+    this.ui.applyKeys(this.keyMap());
+    this.save();
+    this.refreshPause();
+    this.audio.ui();
+  }
+
   setComfort(key, value) {
     const c = this.comfort();
     if (key === "look") c.look = clamp(Number(value) || 1, 0.4, 2);
@@ -547,7 +602,7 @@ export class Game {
       return {
         land: REGIONS[tracked.region].name,
         text: st.done
-          ? `Contract ready to claim: ${tracked.label}. Open Journeys (J).`
+          ? `Contract ready to claim: ${tracked.label}. Open Journeys (${keyLabel(this.boundKey("journal"))}).`
           : `Contract: ${tracked.label} · ${Math.min(st.count, tracked.goal.count)} / ${tracked.goal.count}.`,
       };
     }
@@ -968,6 +1023,8 @@ export class Game {
       else this.setDifficulty(id);
     });
     this.ui.on("comfort", ({ key, value }) => this.setComfort(key, key === "look" ? value : value === "1"));
+    this.ui.on("rebind", ({ action, code }) => this.setKey(action, code));
+    this.ui.on("resetKeys", () => this.resetKeys());
     this.ui.on("bless", ({ kind }) => this.bless(kind));
     this.ui.on("toggleMute", () => this.toggleMute());
     this.ui.on("audioVolume", ({ kind, value }) => this.setAudioVolume(kind, value));
@@ -1056,6 +1113,7 @@ export class Game {
     this.syncRegion();
     this.syncRanks();
     this.updateCamera(1 / 60);
+    this.ui.applyKeys(this.keyMap());
     this.ui.showHUD(true);
     this.ui.showReticle(true);
     this.ui.letterbox(false);
@@ -1225,7 +1283,7 @@ export class Game {
     window.addEventListener("keydown", (e) => this.onKeyDown(e));
     window.addEventListener("keyup", (e) => {
       this.keys.delete(e.code);
-      if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.player.sprinting = false;
+      if (this.actionForCode(e.code) === "sprint") this.player.sprinting = false;
     });
     window.addEventListener("blur", () => {
       this.keys.clear();
@@ -1431,90 +1489,88 @@ export class Game {
     }
     if (this.ui.currentScreen) {
       const screen = this.ui.currentScreen;
-      if (e.repeat && (e.code === "Escape" || e.code === "KeyP")) return;
+      const pauseKey = this.boundKey("pause");
+      if (e.repeat && (e.code === "Escape" || e.code === pauseKey)) return;
       if (e.code === "Escape") {
         if (screen === "pause") { this.resume(); return; }
         if (screen === "confirm-new") { this.showTitleScene(); return; }
         if (["codex", "map", "journal", "bag", "shop", "craft"].includes(screen)) { this.closeOverlay(); return; }
         return;
       }
-      if (e.code === "KeyP" && !e.repeat && screen === "pause") { this.resume(); return; }
+      if (pauseKey && e.code === pauseKey && !e.repeat && screen === "pause") { this.resume(); return; }
       // Tab, Space and Enter belong to the open menu, not to the game.
       return;
     }
     if (this.mode !== "play") return;
-    if (e.code === "Tab") e.preventDefault();
-
-    if (["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "ShiftRight"].includes(e.code)) this.keys.add(e.code);
+    // Esc always pauses and is never rebound, so a menu is never out of reach.
+    if (e.code === "Escape") { this.pause(); return; }
+    const action = this.actionForCode(e.code);
+    if (!action) return;
+    // These keys are held down to move or run.
+    const held = action === "forward" || action === "left" || action === "back" || action === "right" || action === "sprint";
+    if (held) this.keys.add(e.code);
+    e.preventDefault();
     // A held key must not fire, dodge or eat a bandage again and again: each
     // shot needs its own press, and the spell cooldown paces the rest.
-    if (e.repeat) {
-      if (["KeyE", "Space", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "KeyF", "KeyR", "KeyQ", "KeyT"].includes(e.code)) return;
-    }
-    switch (e.code) {
-      case "Space":
-        e.preventDefault();
+    if (e.repeat && !held) return;
+    switch (action) {
+      case "dodge":
         this.dodge();
         break;
-      case "KeyQ":
+      case "recentre":
         // Put the view back behind the mage in one press.
         this.cam.yaw = this.player.rot + Math.PI;
         this.lookHold = Math.max(this.lookHold, 0.5);
         break;
-      case "KeyT":
-        // Sprint on a toggle, for hands that cannot hold Shift the whole way.
+      case "toggleSprint":
+        // Sprint on a toggle, for hands that cannot hold a key the whole way.
         this.autoSprint = !this.autoSprint;
         this.audio.ui();
         this.ui.toast(this.autoSprint
-          ? "Sprint stays on. Press <b>T</b> to walk again."
-          : "Sprint is back on the <b>Shift</b> key.");
+          ? `Sprint stays on. Press <b>${keyLabel(this.boundKey("toggleSprint"))}</b> to walk again.`
+          : `Sprint is back on the <b>${keyLabel(this.boundKey("sprint"))}</b> key.`);
         break;
-      case "Digit1":
+      case "cast1":
         this.castSlot(0);
         break;
-      case "Digit2":
+      case "cast2":
         this.castSlot(1);
         break;
-      case "Digit3":
+      case "quick1":
         this.useQuickSlot(0);
         break;
-      case "Digit4":
+      case "quick2":
         this.useQuickSlot(1);
         break;
-      case "Digit5":
+      case "quick3":
         this.useQuickSlot(2);
         break;
-      case "KeyE":
+      case "interact":
         this.interact();
         break;
-      case "KeyF":
+      case "fusion":
         this.castFusion();
         break;
-      case "Tab":
+      case "lock":
         this.toggleLock();
         break;
-      case "KeyC":
+      case "codex":
         this.openCodex();
         break;
-      case "KeyM":
+      case "map":
         this.openMap();
         break;
-      case "KeyJ":
+      case "journal":
         this.openJournal();
         break;
-      case "KeyB":
+      case "bag":
         this.openBag();
         break;
-      case "KeyR":
+      case "heal":
         this.quickHeal();
         break;
-      case "Escape":
-        // Chrome keeps Esc for releasing mouse capture, so when capture is
-        // off this is the only way Esc can pause. pause() ignores a second
-        // call once the mode is already paused.
-        this.pause();
-        break;
-      case "KeyP":
+      case "pause":
+        // pause() ignores a second call once the mode is already paused.
         this.pause();
         break;
       default:
@@ -1726,6 +1782,7 @@ export class Game {
       muted: this.state.muted,
       music: this.state.music ?? 0.55,
       sfx: this.state.sfx ?? 1,
+      keys: this.keyMap(),
       flowers: this.state.blooms,
     };
   }
@@ -1750,7 +1807,7 @@ export class Game {
     this.ui.showReticle(true);
     this.ui.letterbox(false);
     if (id === "intro") {
-      this.ui.toast("Find <b>Elder Maren</b> beside the shrine. Aim the mouse at a foe and <b>click</b> to lock on, or press <b>Tab</b>. Hold <b>LMB</b> to look, <b>RMB</b> to turn, and press <b>1</b> or <b>2</b> to cast.", "arcane");
+      this.ui.toast(`Find <b>Elder Maren</b> beside the shrine. Aim the mouse at a foe and <b>click</b> to lock on, or press <b>${keyLabel(this.boundKey("lock"))}</b>. Hold <b>LMB</b> to look, <b>RMB</b> to turn, and press <b>${keyLabel(this.boundKey("cast1"))}</b> or <b>${keyLabel(this.boundKey("cast2"))}</b> to cast.`, "arcane");
       this.save();
     } else if (id === "maren") {
       this.state.metMaren = true;
@@ -1857,7 +1914,7 @@ export class Game {
         <div class="goal-kicker">Contract · ${REGIONS[c.region].name}</div>
         <div class="goal-line">${c.label}</div>
         <div class="goal-bar"><i style="width:${(frac * 100).toFixed(0)}%"></i></div>
-        <div class="goal-foot"><span>${st.done ? "Ready — claim in Journeys (J)" : `${Math.min(st.count, c.goal.count)} / ${c.goal.count}`}</span><span>${bits.join(" · ")}</span></div>
+        <div class="goal-foot"><span>${st.done ? `Ready — claim in Journeys (${keyLabel(this.boundKey("journal"))})` : `${Math.min(st.count, c.goal.count)} / ${c.goal.count}`}</span><span>${bits.join(" · ")}</span></div>
       </div>`);
     }
     this.ui.setJourney(blocks.join(""));
@@ -2318,10 +2375,11 @@ export class Game {
 
     let ix = 0, iz = 0;
     if (!this.channel) {
-      if (this.keys.has("KeyD")) ix += 1;
-      if (this.keys.has("KeyA")) ix -= 1;
-      if (this.keys.has("KeyW")) iz += 1;
-      if (this.keys.has("KeyS")) iz -= 1;
+      const keys = this.keyMap();
+      if (this.keys.has(keys.right)) ix += 1;
+      if (this.keys.has(keys.left)) ix -= 1;
+      if (this.keys.has(keys.forward)) iz += 1;
+      if (this.keys.has(keys.back)) iz -= 1;
       // Both mouse buttons held: walk the way the view is pointed.
       if (this.mouseBtn.left && this.mouseBtn.right) iz += 1;
     }
@@ -2331,8 +2389,11 @@ export class Game {
     if (wish.lengthSq() > 0) wish.normalize();
 
     const moving = wish.lengthSq() > 0.01;
-    const holdingSprint = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
-    // An empty bar stops the run for a moment, so Shift cannot be tapped back
+    let holdingSprint = false;
+    for (const code of this.keys) {
+      if (this.actionForCode(code) === "sprint") { holdingSprint = true; break; }
+    }
+    // An empty bar stops the run for a moment, so sprint cannot be tapped back
     // to full speed from nothing.
     const wantSprint = (holdingSprint || this.autoSprint) && moving && !this.channel && p.stamina > 8 && !p.winded;
     // The run ramps up rather than snapping, so a long sprint feels earned.
@@ -3863,7 +3924,7 @@ export class Game {
       touched = true;
       if (st.count >= c.goal.count) {
         st.done = true;
-        this.ui.toast(`<b>Contract ready</b> · ${c.label}. Claim <b>${this.contractLine(c)}</b> in Journeys (J).`, "arcane");
+        this.ui.toast(`<b>Contract ready</b> · ${c.label}. Claim <b>${this.contractLine(c)}</b> in Journeys (${keyLabel(this.boundKey("journal"))}).`, "arcane");
       }
     }
     if (touched) {
@@ -3882,7 +3943,7 @@ export class Game {
       touched = true;
       if (st.count >= c.goal.count) {
         st.done = true;
-        this.ui.toast(`<b>Contract ready</b> · ${c.label}. Claim <b>${this.contractLine(c)}</b> in Journeys (J).`, "arcane");
+        this.ui.toast(`<b>Contract ready</b> · ${c.label}. Claim <b>${this.contractLine(c)}</b> in Journeys (${keyLabel(this.boundKey("journal"))}).`, "arcane");
       }
     }
     if (touched) {
@@ -5370,10 +5431,12 @@ export class Game {
   }
 
   quickHud() {
+    const keys = this.keyMap();
     return this.quickSlots().map((id, i) => {
-      if (!id) return { key: i + 3, id: null, count: 0 };
+      const key = keyLabel(keys["quick" + (i + 1)]);
+      if (!id) return { key, id: null, count: 0 };
       const it = ITEMS[id];
-      return { key: i + 3, id, name: it.name, glyph: it.glyph, count: this.bagCount(id) };
+      return { key, id, name: it.name, glyph: it.glyph, count: this.bagCount(id) };
     });
   }
 
@@ -5382,7 +5445,7 @@ export class Game {
     if (this.player.hp <= 0) return;
     const id = this.quickSlots()[index];
     if (!id) {
-      this.ui.toast(`Key <b>${index + 3}</b> is empty. Drag a potion onto it in the bag.`, "warn");
+      this.ui.toast(`<b>${keyLabel(this.boundKey("quick" + (index + 1)))}</b> is empty. Drag a potion onto it in the bag.`, "warn");
       this.audio.deny();
       return;
     }
@@ -6017,7 +6080,7 @@ export class Game {
     if (this.state.lore.includes(id)) return false;
     this.state.lore.push(id);
     const l = LORE.find((x) => x.id === id);
-    this.ui.toast(`<b>Lore added · ${l.name}</b>. Read it in the Codex (C).`, "arcane");
+    this.ui.toast(`<b>Lore added · ${l.name}</b>. Read it in the Codex (${keyLabel(this.boundKey("codex"))}).`, "arcane");
     return true;
   }
 

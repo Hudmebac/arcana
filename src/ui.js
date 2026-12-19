@@ -5,6 +5,7 @@ import {
   SPELL_RANKS, REGIONS, OUTER_REGIONS, JOURNEYS, SIGILS, SIGIL_ORDER,
   ITEMS, GEAR_SLOTS, RARITIES, rarityOf, gearSlotName, BAG, itemSummary, SHOPS, CHESTS, DIFFICULTY, TIER_LABELS, enhanceCost,
   MATERIALS, MATERIAL_ORDER, CONTRACTS, TRIALS, blessingCost, journeyReward, journeyBonus,
+  KEY_ACTIONS, keyMap, keyLabel,
 } from "./data.js";
 
 const svg = (inner, w = 24) => `<svg viewBox="0 0 ${w} ${w}" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
@@ -79,6 +80,8 @@ export class UI {
     this.mapBuilt = false;
     this.dialogue = null;
     this.savedState = null;
+    this.keys = keyMap();
+    this.rebind = null;
     this.buildHUD();
     this.bindGlobal();
   }
@@ -92,6 +95,7 @@ export class UI {
       if (!el) return;
       const act = el.dataset.act;
       if (el.disabled) return;
+      if (act === "rebind") { this.startRebind(el); return; }
       if (act === "resume") { this.emit("resume"); return; }
       if (act === "close" || act === "closeScreens") { this.closeScreens(); this.emit("screenClose"); return; }
       this.emit(act, { ...el.dataset, el });
@@ -109,6 +113,64 @@ export class UI {
       if (!el) return;
       this.emit("audioCommit", { kind: el.dataset.audio });
     });
+    // While a key button listens, the next key press is the new binding. The
+    // capture phase stops the game from also acting on that key.
+    document.addEventListener("keydown", (e) => {
+      if (!this.rebind) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      const { action, el } = this.rebind;
+      if (e.code === "Escape") { this.cancelRebind(); return; }
+      this.rebind = null;
+      if (el) el.classList.remove("listening");
+      this.emit("rebind", { action, code: e.code });
+    }, true);
+  }
+
+  startRebind(el) {
+    if (this.rebind) this.cancelRebind();
+    if (!el || !el.isConnected) return;
+    this.rebind = { action: el.dataset.action, el };
+    el.textContent = "Press a key…";
+    el.classList.add("listening");
+  }
+
+  cancelRebind() {
+    if (!this.rebind) return;
+    const { el } = this.rebind;
+    this.rebind = null;
+    if (el && el.isConnected) {
+      el.textContent = keyLabel(this.keys[el.dataset.action]);
+      el.classList.remove("listening");
+    }
+  }
+
+  // Show the current keys on the HUD after a change or when a journey loads.
+  applyKeys(map) {
+    this.keys = keyMap(map || {});
+    if (this.rebind) this.cancelRebind();
+    const c = this.hudCache;
+    if (!c) return;
+    const k = (id) => keyLabel(this.keys[id]);
+    const btn = (act) => this.hudEl.querySelector(`[data-act="${act}"]`);
+    if (btn("bag")) btn("bag").title = `Bag (${k("bag")})`;
+    if (btn("codex")) btn("codex").title = `Codex (${k("codex")})`;
+    if (btn("map")) btn("map").title = `Map (${k("map")})`;
+    if (btn("journeys")) btn("journeys").title = `Journeys, goals & contracts (${k("journal")})`;
+    const pKey = k("pause");
+    if (btn("pause")) btn("pause").title = pKey === "Esc" ? "Pause (Esc)" : `Pause (Esc or ${pKey})`;
+    if (c.runeA) {
+      const kbd = c.runeA.querySelector(".kbd");
+      if (kbd) kbd.textContent = k("cast1");
+      c.runeA.title = k("cast1");
+    }
+    if (c.runeB) {
+      const kbd = c.runeB.querySelector(".kbd");
+      if (kbd) kbd.textContent = k("cast2");
+      c.runeB.title = k("cast2");
+    }
+    if (c.quick) c.quick.forEach((el, i) => { el.dataset.key = k(`quick${i + 1}`); });
   }
 
   /* ---------------- HUD ---------------- */
@@ -263,7 +325,7 @@ export class UI {
     const c = this.hudCache;
     if (!c || !c.bag) return;
     c.bag.textContent = used;
-    c.bag.parentElement.title = `Bag (B) · ${used} / ${capacity} kinds`;
+    c.bag.parentElement.title = `Bag (${keyLabel(this.keys.bag)}) · ${used} / ${capacity} kinds`;
     c.bag.parentElement.classList.toggle("full", used >= capacity);
   }
 
@@ -274,7 +336,7 @@ export class UI {
     (list || []).forEach((s, i) => {
       const el = c.quick[i];
       if (!el) return;
-      const sig = `${s.id}|${s.count}`;
+      const sig = `${s.id}|${s.count}|${s.key}`;
       if (el.dataset.sig === sig) return;
       el.dataset.sig = sig;
       const bound = s.id && s.count > 0;
@@ -283,7 +345,7 @@ export class UI {
       el.innerHTML = s.id
         ? `<span class="qk">${s.key}</span><span class="qg">${ICONS[s.glyph] || ICONS.spark}</span><span class="qn">${s.count}</span>`
         : `<span class="qk">${s.key}</span><span class="qg"></span>`;
-      el.title = s.id ? `Key ${s.key} · ${s.name} × ${s.count}` : `Key ${s.key} · empty. Drag a potion onto it in the bag.`;
+      el.title = s.id ? `${s.key} · ${s.name} × ${s.count}` : `${s.key} · empty. Drag a potion onto it in the bag.`;
       el.setAttribute("aria-label", el.title);
       el.setAttribute("aria-disabled", bound ? "false" : "true");
     });
@@ -360,8 +422,8 @@ export class UI {
     if (!btn) return;
     btn.classList.toggle("alert", count > 0);
     btn.title = count > 0
-      ? `Journeys, goals & contracts (J) · ${count} reward${count === 1 ? "" : "s"} ready to claim`
-      : "Journeys, goals & contracts (J)";
+      ? `Journeys, goals & contracts (${keyLabel(this.keys.journal)}) · ${count} reward${count === 1 ? "" : "s"} ready to claim`
+      : `Journeys, goals & contracts (${keyLabel(this.keys.journal)})`;
   }
 
   // The badge under the area name: world difficulty and the land's trial.
@@ -377,13 +439,15 @@ export class UI {
     const paint = (el, id) => {
       const e = ELEMENTS[id] || ELEMENTS.fire;
       el.style.setProperty("--rune-color", e.css);
-      el.innerHTML = `<span class="cd"></span><div class="ename">${e.name}</div>${ICONS[id] || ICONS.fire}<span class="mp">${e.spell.cost}</span><span class="kbd">${el === c.runeA ? "1" : "2"}</span>`;
+      const slotKey = keyLabel(el === c.runeA ? this.keys.cast1 : this.keys.cast2);
+      el.innerHTML = `<span class="cd"></span><div class="ename">${e.name}</div>${ICONS[id] || ICONS.fire}<span class="mp">${e.spell.cost}</span><span class="kbd">${escapeHtml(slotKey)}</span>`;
+      el.title = `${slotKey} · Cast ${e.name}`;
       el.classList.add("active");
     };
     paint(c.runeA, slotA);
     paint(c.runeB, slotB);
     c.fusionName.textContent = fusion ? fusion.name : "No fusion";
-    c.fusionKey.textContent = fusion ? "F · Fusion" : "Needs two elements";
+    c.fusionKey.textContent = fusion ? `${keyLabel(this.keys.fusion)} · Fusion` : "Needs two elements";
     c.fusion.classList.toggle("ready", !!fusion);
   }
 
@@ -397,7 +461,7 @@ export class UI {
     } else {
       c.fusion.classList.remove("cooling");
       c.fusion.classList.add("ready");
-      c.fusionKey.textContent = "F · Fusion";
+      c.fusionKey.textContent = `${keyLabel(this.keys.fusion)} · Fusion`;
     }
   }
 
@@ -558,6 +622,11 @@ export class UI {
 
   /* ---------------- title ---------------- */
   showTitle(hasSave, savedName, savedPlace) {
+    const tkeys = keyMap(this.savedState?.keys || {});
+    const tmove = ["forward", "left", "back", "right"].map((id) => tkeys[id]);
+    const twalk = tmove.every((code) => code.startsWith("Key"))
+      ? tmove.map((code) => code.slice(3)).join("")
+      : tmove.map((code) => keyLabel(code)).join(" ");
     this.root.querySelectorAll('.screen[data-screen="title"]').forEach((n) => n.remove());
     const el = document.createElement("section");
     el.className = "screen title open";
@@ -579,11 +648,11 @@ export class UI {
         ${hasSave ? `<div class="saved-note">A journey already begun waits in ${savedPlace || "the shrine glade"}.</div>` : `<div class="saved-note">A quiet adventure for curious mages, ages 10 and up.</div>`}
       </div>
       <div class="title-foot">
-        <span><kbd>WASD</kbd> Walk</span>
+        <span><kbd>${twalk}</kbd> Walk</span>
         <span><kbd>LMB</kbd> Look · <kbd>RMB</kbd> Turn</span>
-        <span><kbd>1</kbd>/<kbd>2</kbd> Cast</span>
-        <span><kbd>F</kbd> Fuse</span>
-        <span><kbd>Tab</kbd> / <kbd>Click foe</kbd> Target</span>
+        <span><kbd>${keyLabel(tkeys.cast1)}</kbd>/<kbd>${keyLabel(tkeys.cast2)}</kbd> Cast</span>
+        <span><kbd>${keyLabel(tkeys.fusion)}</kbd> Fuse</span>
+        <span><kbd>${keyLabel(tkeys.lock)}</kbd> / <kbd>Click foe</kbd> Target</span>
         <span><kbd>Esc</kbd> Pause</span>
       </div>
     `;
@@ -950,7 +1019,7 @@ export class UI {
               <div class="jstat"><span>Contracts</span><b>${st.contractsReady || 0}</b><em>ready to claim</em></div>
             </div>
             <p class="map-hint">${nu ? (nu.ready ? `<b style="color:var(--gold)">${escapeHtml(nu.name)}</b> is ready — open its ward gate.` : `Next road: <b style="color:var(--gold)">${escapeHtml(nu.name)}</b> at level ${nu.reqLevel} (you are ${st.level || 1}, ${nu.gap} level${nu.gap === 1 ? "" : "s"} to go).`) : "Every ward is open."}</p>
-            ${tc ? `<p class="map-hint">Tracked contract: <b style="color:var(--gold)">${escapeHtml(tc.label)}</b> · ${tc.done ? "ready to claim in Journeys (J)" : `${Math.min(tc.count, tc.goal.count)} / ${tc.goal.count} · ${escapeHtml(REGIONS[tc.region].name)}`}</p>` : ""}
+            ${tc ? `<p class="map-hint">Tracked contract: <b style="color:var(--gold)">${escapeHtml(tc.label)}</b> · ${tc.done ? `ready to claim in Journeys (${keyLabel(this.keys.journal)})` : `${Math.min(tc.count, tc.goal.count)} / ${tc.goal.count} · ${escapeHtml(REGIONS[tc.region].name)}`}</p>` : ""}
             <div class="field-label">What next</div>
             <p class="map-hint"><b style="color:var(--gold)">${escapeHtml(st.lead?.land || REGION.name)}</b> · ${escapeHtml(st.lead?.text || "Look around and see what the forest asks.")}</p>
             <div class="divider" style="margin:16px 0"></div>
@@ -1363,6 +1432,8 @@ export class UI {
   }
 
   openPause(state, resetScroll = false) {
+    // Keep the HUD key hints and key buttons in step with the save.
+    this.applyKeys(state.keys || {});
     // A setting change rebuilds this screen. Remember the control that had
     // focus, so a keyboard user stays on it instead of jumping to Close.
     const tab = this.pauseTab || "main";
@@ -1489,7 +1560,7 @@ export class UI {
     const owned = state.elements || ["fire", "storm"];
     const rows = [0, 1].map((slot) => `
       <div class="field" style="margin-top:12px">
-        <div class="field-label">Attunement ${slot === 0 ? "I" : "II"} · ${slot === 0 ? "Key 1" : "Key 2"}</div>
+        <div class="field-label">Attunement ${slot === 0 ? "I" : "II"} · ${slot === 0 ? keyLabel(this.keys.cast1) : keyLabel(this.keys.cast2)}</div>
         <div class="chips" data-slot="${slot}">
           ${owned.map((id) => {
             const e = ELEMENTS[id];
@@ -1624,27 +1695,38 @@ export class UI {
         </div>
         <p class="cust-note" style="margin-top:8px">${escapeHtml(trialDef.note)} The story stays the same.</p>
       </div>` : "";
+    const keymap = keyMap(state.keys || {});
+    const k = (id) => keyLabel(keymap[id]);
+    const moveKeys = ["forward", "left", "back", "right"].map((id) => keymap[id]);
+    const wasd = moveKeys.every((code) => code.startsWith("Key"))
+      ? moveKeys.map((code) => code.slice(3)).join("")
+      : moveKeys.map((code) => keyLabel(code)).join(" ");
     const controls = `
-      <div class="control"><kbd>WASD</kbd> Walk</div>
-      <div class="control"><kbd>Shift</kbd> Sprint</div>
-      <div class="control"><kbd>T</kbd> Keep sprint on / off</div>
-      <div class="control"><kbd>Space</kbd> Dodge</div>
-      <div class="control"><kbd>Q</kbd> Recentre the view</div>
+      <div class="control"><kbd>${wasd}</kbd> Walk</div>
+      <div class="control"><kbd>${k("sprint")}</kbd> Sprint</div>
+      <div class="control"><kbd>${k("toggleSprint")}</kbd> Keep sprint on / off</div>
+      <div class="control"><kbd>${k("dodge")}</kbd> Dodge</div>
+      <div class="control"><kbd>${k("recentre")}</kbd> Recentre the view</div>
       <div class="control"><kbd>LMB</kbd> Look around</div>
       <div class="control"><kbd>RMB</kbd> Turn the mage</div>
       <div class="control"><kbd>LMB</kbd> + <kbd>RMB</kbd> Walk where you look</div>
-      <div class="control"><kbd>1</kbd> Cast ${ELEMENTS[loadout[0]].name}</div>
-      <div class="control"><kbd>2</kbd> Cast ${ELEMENTS[loadout[1]].name}</div>
-      <div class="control"><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd> Quick potions</div>
-      <div class="control"><kbd>F</kbd> Fusion</div>
+      <div class="control"><kbd>${k("cast1")}</kbd> Cast ${ELEMENTS[loadout[0]].name}</div>
+      <div class="control"><kbd>${k("cast2")}</kbd> Cast ${ELEMENTS[loadout[1]].name}</div>
+      <div class="control"><kbd>${k("quick1")}</kbd><kbd>${k("quick2")}</kbd><kbd>${k("quick3")}</kbd> Quick potions</div>
+      <div class="control"><kbd>${k("fusion")}</kbd> Fusion</div>
       <div class="control"><kbd>Click foe</kbd> Lock target (LMB / RMB)</div>
-      <div class="control"><kbd>Tab</kbd> Lock on / next target</div>
+      <div class="control"><kbd>${k("lock")}</kbd> Lock on / next target</div>
       <div class="control"><kbd>MMB</kbd> Lock / release target</div>
-      <div class="control"><kbd>E</kbd> Interact / cleanse</div>
-      <div class="control"><kbd>B</kbd> Bag &nbsp; <kbd>R</kbd> Quick heal</div>
-      <div class="control"><kbd>C</kbd> Codex &nbsp; <kbd>M</kbd> Map &nbsp; <kbd>J</kbd> Journeys</div>
-      <div class="control"><kbd>P</kbd> or <kbd>Esc</kbd> Pause / resume</div>
+      <div class="control"><kbd>${k("interact")}</kbd> Interact / cleanse</div>
+      <div class="control"><kbd>${k("bag")}</kbd> Bag &nbsp; <kbd>${k("heal")}</kbd> Quick heal</div>
+      <div class="control"><kbd>${k("codex")}</kbd> Codex &nbsp; <kbd>${k("map")}</kbd> Map &nbsp; <kbd>${k("journal")}</kbd> Journeys</div>
+      <div class="control"><kbd>Esc</kbd> or <kbd>${k("pause")}</kbd> Pause / resume</div>
     `;
+    const rebindRows = KEY_ACTIONS.map((a) => `
+      <div class="rebind-row">
+        <span>${a.label}</span>
+        <button class="key-btn" data-act="rebind" data-action="${a.id}" aria-label="Change key for ${a.label}">${escapeHtml(k(a.id))}</button>
+      </div>`).join("");
     return `
       <div class="pause-grid">
         <div class="pause-col">
@@ -1690,6 +1772,14 @@ export class UI {
           <details class="pause-details">
             <summary>Controls</summary>
             <div class="controls">${controls}</div>
+            <div class="rebind-wrap">
+              <div class="rebind-head">
+                <div class="field-label" style="margin:0">Change keys</div>
+                <button class="btn small ghost" data-act="resetKeys">Reset keys</button>
+              </div>
+              <p class="cust-note" style="max-width:none;margin-top:6px">Click a key, then press the new key. Esc cancels. If the new key is already in use, the two keys swap.</p>
+              <div class="rebind-grid">${rebindRows}</div>
+            </div>
           </details>
         </div>
       </div>

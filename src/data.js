@@ -1336,3 +1336,61 @@ export const INTERACT = {
   shrine: "Rest at the shrine",
   core: "Restore Terragorn",
 };
+
+// Keys the player can change in the pause menu. Each value is a keyboard
+// event code, so the binding works on every keyboard layout.
+export const KEY_ACTIONS = [
+  { id: "forward", label: "Walk forward", def: "KeyW" },
+  { id: "left", label: "Walk left", def: "KeyA" },
+  { id: "back", label: "Walk back", def: "KeyS" },
+  { id: "right", label: "Walk right", def: "KeyD" },
+  { id: "sprint", label: "Sprint (hold)", def: "ShiftLeft" },
+  { id: "toggleSprint", label: "Keep sprint on / off", def: "KeyT" },
+  { id: "dodge", label: "Dodge", def: "Space" },
+  { id: "recentre", label: "Recentre the view", def: "KeyQ" },
+  { id: "cast1", label: "Cast spell 1", def: "Digit1" },
+  { id: "cast2", label: "Cast spell 2", def: "Digit2" },
+  { id: "quick1", label: "Use quick item 1", def: "Digit3" },
+  { id: "quick2", label: "Use quick item 2", def: "Digit4" },
+  { id: "quick3", label: "Use quick item 3", def: "Digit5" },
+  { id: "fusion", label: "Fusion", def: "KeyF" },
+  { id: "interact", label: "Interact / cleanse", def: "KeyE" },
+  { id: "lock", label: "Lock on / next target", def: "Tab" },
+  { id: "heal", label: "Quick heal", def: "KeyR" },
+  { id: "bag", label: "Bag", def: "KeyB" },
+  { id: "codex", label: "Codex", def: "KeyC" },
+  { id: "map", label: "Map", def: "KeyM" },
+  { id: "journal", label: "Journeys", def: "KeyJ" },
+  { id: "pause", label: "Pause (Esc always works)", def: "KeyP" },
+];
+
+// Default keys with the saved changes laid over them. Unknown or empty values
+// fall back to the default, so an old save or a damaged entry never breaks input.
+export function keyMap(overrides = {}) {
+  const map = {};
+  for (const a of KEY_ACTIONS) {
+    const custom = overrides && typeof overrides[a.id] === "string" ? overrides[a.id] : "";
+    map[a.id] = custom || a.def;
+  }
+  return map;
+}
+
+const KEY_NAMES = {
+  Space: "Space", Tab: "Tab", Enter: "Enter", Backspace: "Backspace", Escape: "Esc",
+  ShiftLeft: "Shift", ShiftRight: "Shift", ControlLeft: "Ctrl", ControlRight: "Ctrl",
+  AltLeft: "Alt", AltRight: "Alt", MetaLeft: "Meta", MetaRight: "Meta",
+  ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→",
+  Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'",
+  BracketLeft: "[", BracketRight: "]", Backquote: "`", Minus: "-", Equal: "=", Backslash: "\\",
+  Insert: "Insert", Delete: "Delete", Home: "Home", End: "End", PageUp: "Page Up", PageDown: "Page Down",
+};
+
+// A short label for a key code, such as KeyW -> W or ShiftLeft -> Shift.
+export function keyLabel(code) {
+  if (!code) return "—";
+  if (KEY_NAMES[code]) return KEY_NAMES[code];
+  if (code.startsWith("Key")) return code.slice(3);
+  if (code.startsWith("Digit")) return code.slice(5);
+  if (code.startsWith("Numpad")) return `Num ${code.slice(6)}`;
+  return code;
+}
