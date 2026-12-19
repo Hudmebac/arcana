@@ -1,5 +1,10 @@
 node_modules/
 dist/
+desktop/app/
+desktop/dist/
+*.pfx
+*.p12
+*.pvk
 .freebuff/
 *.log
 .DS_Store

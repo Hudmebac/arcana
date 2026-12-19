@@ -622,6 +622,13 @@ export class UI {
 
   /* ---------------- title ---------------- */
   showTitle(hasSave, savedName, savedPlace) {
+    // The desktop shell opens the page with ?desktop=1. Hide its own download link there.
+    let inApp = false;
+    try {
+      inApp = new URLSearchParams(location.search).has("desktop");
+    } catch {
+      inApp = false;
+    }
     const tkeys = keyMap(this.savedState?.keys || {});
     const tmove = ["forward", "left", "back", "right"].map((id) => tkeys[id]);
     const twalk = tmove.every((code) => code.startsWith("Key"))
@@ -644,8 +651,10 @@ export class UI {
                <button class="btn" data-act="newGame">New Journey</button>`
             : `<button class="btn primary" data-act="newGame">Begin the Journey</button>`}
           <button class="btn ghost small" data-act="titleCodex">The Arcana</button>
+          ${inApp ? "" : `<a class="btn ghost small title-download" href="./downloads/GuardiansOfArcana-Setup.exe" download>Download for Windows</a>`}
         </div>
         ${hasSave ? `<div class="saved-note">A journey already begun waits in ${savedPlace || "the shrine glade"}.</div>` : `<div class="saved-note">A quiet adventure for curious mages, ages 10 and up.</div>`}
+        ${inApp ? "" : `<div class="saved-note title-download-note">Play here in your browser, or download the Windows game to install and play offline.</div>`}
       </div>
       <div class="title-foot">
         <span><kbd>${twalk}</kbd> Walk</span>

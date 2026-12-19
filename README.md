@@ -22,6 +22,61 @@ To check that the code bundles, run:
 bun build src/main.js --target browser --outdir dist
 ```
 
+## Play on the desktop (Windows)
+
+The title screen has a **Download for Windows** button. It downloads `downloads/GuardiansOfArcana-Setup.exe`.
+
+The installer lets the player pick the install folder, then adds **Guardians of Arcana** to the Start menu and the desktop. The finish screen has a **Run Guardians of Arcana** box, and after that the game starts from the new shortcut. The app runs in its own window with no browser and no internet needed. `F11` toggles fullscreen. Desktop saves are kept separately from browser saves.
+
+The desktop app lives in `desktop/`. It is an Electron shell (`main.cjs`) that serves the same game files over a private `app://` address. To build the installer again:
+
+```bash
+cd desktop
+npm install
+npm run dist    # writes dist/GuardiansOfArcana-Setup.exe
+cp dist/GuardiansOfArcana-Setup.exe ../downloads/
+```
+
+`npm start` runs the app from source. `node make-icon.mjs` redraws `assets/icon.ico` and `assets/icon.png` (the icon is drawn in code, like the game art).
+
+### Sign the installer (optional)
+
+The build signs the app files, the uninstaller and `GuardiansOfArcana-Setup.exe` on its own when a code-signing certificate is in the environment. Without one, the build makes the same unsigned installer as before.
+
+You need a Windows code-signing certificate with its private key in a `.pfx` or `.p12` file. Do not put that file in this folder: `*.pfx`, `*.p12` and `*.pvk` are ignored by git so a certificate is not committed by mistake.
+
+1. Put the certificate file somewhere safe on your computer, for example `C:\keys\guardians.pfx`.
+2. Open PowerShell and set the two variables for the build:
+
+   ```powershell
+   $env:WIN_CSC_LINK = "C:\keys\guardians.pfx"
+   $env:WIN_CSC_KEY_PASSWORD = "your-certificate-password"
+   ```
+
+   `CSC_LINK` and `CSC_KEY_PASSWORD` also work. `WIN_CSC_LINK` can also be a base64 copy of the file or a URL. To keep the variables between PowerShell windows, use `setx WIN_CSC_LINK "C:\keys\guardians.pfx"` and `setx WIN_CSC_KEY_PASSWORD "your-certificate-password"`, then open a new window.
+3. Build as usual:
+
+   ```bash
+   cd desktop
+   npm run dist
+   cp dist/GuardiansOfArcana-Setup.exe ../downloads/
+   ```
+
+   The build prints `Code signing: on (...)` at the start. Signing uses SHA-256 and adds a time stamp from DigiCert.
+4. Check the signature before you upload the installer:
+
+   ```powershell
+   Get-AuthenticodeSignature dist\GuardiansOfArcana-Setup.exe | Format-List Status, SignerCertificate
+   ```
+
+   `Status` is `Valid` when the signature checks out, and `SignerCertificate` shows the name on the certificate.
+
+To stop the build when no certificate is set, run it with `REQUIRE_SIGNING=1` in the environment. Without that flag, a build with no certificate makes an unsigned installer.
+
+An EV certificate on a USB token cannot be exported to a file. Install its driver so Windows sees the certificate, leave `WIN_CSC_LINK` unset, and add `"certificateSubjectName": "<the Issued to name on the certificate>"` inside `win.signtoolOptions` in `desktop/package.json`. electron-builder then signs with the certificate from the Windows certificate store.
+
+A standard certificate can still show a SmartScreen warning until enough copies are downloaded. An EV certificate shows no warning right away. The signature only proves who published the file and that it was not changed after signing.
+
 ## Controls
 
 | Input | Action |

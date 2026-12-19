@@ -1,0 +1,63 @@
+{
+  "name": "guardians-of-arcana-desktop",
+  "productName": "Guardians of Arcana",
+  "version": "1.0.0",
+  "description": "Guardians of Arcana — a stylized low-poly fantasy action-adventure.",
+  "author": "Guardians of Arcana",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "prepare-app": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "dist": "node build.mjs && electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "^37.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.guardiansofarcana.app",
+    "productName": "Guardians of Arcana",
+    "copyright": "Guardians of Arcana",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.cjs",
+      "app/**/*",
+      "assets/icon.ico",
+      "assets/icon.png"
+    ],
+    "asar": true,
+    "compression": "maximum",
+    "electronLanguages": ["en-US"],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "GuardiansOfArcana-Setup.exe",
+      "signtoolOptions": {
+        "signingHashAlgorithms": ["sha256"],
+        "rfc3161TimeStampServer": "http://timestamp.digicert.com"
+      }
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Guardians of Arcana",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "GuardiansOfArcana-Setup.exe"
+    }
+  }
+}

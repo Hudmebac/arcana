@@ -616,6 +616,8 @@ canvas { display: block; }
 .title-actions .btn { display: inline-flex; align-items: center; justify-content: center; }
 .title-actions .btn { padding: 15px 34px; font-size: 10.5px; }
 .title-actions .btn.small { padding: 15px 24px; font-size: 9px; letter-spacing: 0.26em; }
+.title-actions a.btn { text-decoration: none; cursor: pointer; }
+.title-download-note { margin-top: 14px; text-transform: none; letter-spacing: 0.04em; font-size: 11px; color: rgba(244, 236, 216, 0.42); }
 .title-foot {
   position: absolute; left: 8vw; bottom: 34px; display: flex; gap: 26px;
   font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(244, 236, 216, 0.48); text-shadow: 0 1px 8px rgba(0,0,0,.6);
@@ -626,7 +628,7 @@ canvas { display: block; }
 
 /* buttons */
 .btn {
-  appearance: none; background: rgba(6, 20, 16, 0.4);
+  appearance: none; background: rgba(6, 20, 16, 0.4); cursor: pointer;
   border: 1px solid rgba(230, 201, 143, 0.42); border-radius: 2px;
   padding: 13px 30px; font-size: 10px; letter-spacing: 0.32em; text-transform: uppercase;
   color: var(--cream); transition: 0.25s ease; backdrop-filter: blur(6px);
